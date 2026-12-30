@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Upload assets/world-images/*.webp into D1 table world_images.
+"""Upload assets/world-images-v3/*.webp into D1 table world_images.
+(Pass a directory name under assets/ as argv[1] to upload another set.)
 
 Images are stored base64 in a TEXT column; the Worker decodes them on
 GET /img/world/:id.
@@ -14,7 +15,7 @@ import base64, gzip, json, secrets, subprocess, sys, time, urllib.error, urllib.
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-IMG_DIR = ROOT / "assets" / "world-images"
+IMG_DIR = ROOT / "assets" / (sys.argv[1] if len(sys.argv) > 1 else "world-images-v3")
 UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) "
       "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1")
 

@@ -155,7 +155,7 @@ ctx.S.profile = { name: '測試旅人', gender: '不透露', completed_worlds: [
 ctx.S.view = 'atlas'; ctx.S.atlasTab = 'starter'; ctx.render();
 ok(!els.app.innerHTML.includes('世界觀') || els.app.innerHTML.includes('唔劇透'), '圖鑑唔顯示世界觀劇透');
 ok(!els.app.innerHTML.includes('角色名錄') && !els.app.innerHTML.includes('主線三章'), '圖鑑無角色名錄/主線章節入口');
-ok(els.app.innerHTML.includes('<img src="/img/world/s01"') && els.app.innerHTML.includes('loading="lazy"') && els.app.innerHTML.includes('onerror'), '圖鑑卡有世界圖lazy載入+漸變fallback');
+ok(els.app.innerHTML.includes('<img src="/img/world/s01?v=3"') && els.app.innerHTML.includes('loading="lazy"') && els.app.innerHTML.includes('onerror'), '圖鑑卡有世界圖lazy載入+漸變fallback');
 ctx.S.detail = { world: ctx.S.worlds[0], completed: false }; ctx.S.view = 'detail'; ctx.render();
 ok(els.app.innerHTML.includes('唔喺圖鑑劇透') && !els.app.innerHTML.includes('秘密：'), '世界詳情無劇透內容');
 // 自訂世界門檻提示

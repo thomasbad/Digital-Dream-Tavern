@@ -48,8 +48,10 @@ details.changes summary{cursor:pointer;color:var(--mut);letter-spacing:.1em}
 .stat:last-child{border-bottom:none}
 .grid{display:grid;grid-template-columns:1fr;gap:12px}
 .world{cursor:pointer;padding:0;overflow:hidden;text-align:left;width:100%}
-.world .art{height:150px;position:relative}
-.world .art svg{position:absolute;inset:0;width:100%;height:100%}
+.art{position:relative;aspect-ratio:16/9;overflow:hidden}
+.world .art{height:150px;aspect-ratio:auto}
+.art svg{position:absolute;inset:0;width:100%;height:100%}
+.art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .world .meta{padding:12px 16px}
 .pin{text-align:center;font-size:30px;letter-spacing:.6em}
 .err{color:var(--red);min-height:1.4em;text-align:center}
@@ -384,7 +386,7 @@ function worldArt(w){var dh=DOMAIN_HUE[w.domain]||[36,30],hue=dh[0],sat=dh[1];
  +'<path d="M0,150 L70,'+peak+' L140,118 L215,'+(peak-18)+' L300,112 L400,64 L400,150 Z" fill="rgba(0,0,0,.42)"/>'
  +'<path d="M0,150 L110,'+(peak+34)+' L230,126 L400,96 L400,150 Z" fill="rgba(0,0,0,.55)"/>'
  +'<path d="M0,138 Q60,130 120,138 T240,138 T400,138 L400,150 L0,150 Z" fill="rgba(255,255,255,.10)"/>'
- +'</svg></div>'}
+ +'</svg><img src="/img/world/'+w.id+'" alt="" loading="lazy" onerror="this.remove()"></div>'}
 function worldLocked(w){return !w.starter&&!unlocked()}
 function viewAtlas(){var q=(S.q||''),d=S.domain||'全部',tab=S.atlasTab;
  var domains=['全部','星塵商路','古神邊境','劍與王冠','霓虹廢土','山海異聞','深海王庭','時鐘塔群','無主之地'];

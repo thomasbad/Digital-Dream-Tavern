@@ -26,6 +26,10 @@ CREATE TABLE IF NOT EXISTS usage (
 CREATE TABLE IF NOT EXISTS login_attempts (
   ip TEXT PRIMARY KEY, fails INTEGER DEFAULT 0, locked_until INTEGER DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS world_images (
+  world_id TEXT PRIMARY KEY, mime TEXT DEFAULT 'image/webp',
+  data TEXT NOT NULL, updated_at INTEGER DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS profile (
   id INTEGER PRIMARY KEY CHECK(id=1), name TEXT DEFAULT '', gender TEXT DEFAULT '',
   prologue_done_at INTEGER DEFAULT 0, completed_worlds_json TEXT DEFAULT '[]',

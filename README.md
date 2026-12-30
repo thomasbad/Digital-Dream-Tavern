@@ -14,6 +14,7 @@
 - 親密情節以隱義方式淡出過場，不描寫露骨細節，也不彈出警告打斷故事；涉及未成年、非自願或暴力侵害的內容改以故事內轉折避開。
 - 進入世界時不能預設技能或道具；技能與物品只能在遊玩過程中按玩家的編寫學習、拾取或打造，並附來源驗證。角色卡可以忘記技能，背包卡可以丟掉物品。
 - 多存檔、書籤回溯、匯出紀錄、私人界域、擂台、諸界圖鑑；右上角齒輪為事務選單，右下浮動掣為故事選項。
+- 諸界圖鑑每界有一張世界圖（1024×576 電影感繪畫風，配合該界題材與地貌），圖存 D1 的 `world_images` 表，經 `/img/world/:id` 長快取供應；沒有圖時自動退回漸變底圖，自訂世界暫用漸變底圖。
 - 閱讀主題一鍵循環：🌙 夜（黑）／☀️ 醒（白）／⭐️ 霧（灰），字號與行距可調。
 
 ## 架構
@@ -34,6 +35,13 @@
 5. 把 `src/` 四個模組部署為 Worker（主模組 `index.js`），開啟 workers.dev 子網域即可遊玩。
 
 `scripts/deploy.py` 是作者環境的部署腳本（透過 Muse 的 Cloudflare 連接器部署，首次部署自動生成 PIN 與 secret，之後保留不變）；用 Wrangler 部署的話按上面步驟手動設定即可，`wrangler.toml` 已附基本設定（D1 的 `database_id` 需填自己的）。
+
+## 世界圖生成
+
+95 張世界圖不在 GitHub 倉庫內（避免二進位檔膨脹），存於部署者自己的 D1。重新生成需要 Modal 帳戶與已部署的 Z-Image 模型（`muse-models` app 的 `ZImageModel`，CyberRealistic Z-Image Turbo v10，L4，9 steps，不開 LoRA）：
+
+1. `scripts/gen-world-images.py --all`：同一個程序 warm batch 連續生成 95 張（1024×576，種子由世界 id 確定性推導，每界場景 brief 寫在腳本內），轉 WebP 存 `assets/world-images/`，逐張寫 checkpoint manifest；有估算用量上限保護（預設估算到 US$0.80 即停），失敗每張最多重試一次。可用 `--starters`／`--advanced`／`--only s01,w32` 分批，`--contact-sheet starters` 出對照圖檢查。
+2. `scripts/upload-world-images.py`：把 WebP 以 base64 上傳入 D1 `world_images` 表。腳本會生成一次性上傳 token、以 secret 形式部署 Worker（保留原有 PIN／session secret）、逐張 POST 到 `/api/admin/world-image`、完成後即刪除 token secret 停用該端點；token 不落盤、不列印。用 Wrangler 的話自行把圖片寫入同一張表即可，欄位見 `schema.sql`。
 
 ## 測試
 

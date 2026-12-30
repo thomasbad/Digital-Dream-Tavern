@@ -34,6 +34,7 @@ async function ensureSchema(env) {
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS usage (day TEXT PRIMARY KEY, neurons REAL DEFAULT 0, calls INTEGER DEFAULT 0)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS login_attempts (ip TEXT PRIMARY KEY, fails INTEGER DEFAULT 0, locked_until INTEGER DEFAULT 0)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS profile (id INTEGER PRIMARY KEY CHECK(id=1), name TEXT DEFAULT '', gender TEXT DEFAULT '', prologue_done_at INTEGER DEFAULT 0, completed_worlds_json TEXT DEFAULT '[]', last_world_id TEXT DEFAULT '')`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS world_images (world_id TEXT PRIMARY KEY, mime TEXT DEFAULT 'image/webp', data TEXT NOT NULL, updated_at INTEGER DEFAULT 0)`),
   ]);
   try { await env.DB.prepare(`ALTER TABLE profile ADD COLUMN completed_worlds_json TEXT DEFAULT '[]'`).run(); } catch {}
   try { await env.DB.prepare(`ALTER TABLE profile ADD COLUMN last_world_id TEXT DEFAULT ''`).run(); } catch {}
@@ -546,8 +547,40 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     const path = url.pathname;
+    const mImg = path.match(/^\/img\/world\/([a-z][0-9]{2})$/);
+    if (mImg && req.method === 'GET') {
+      // Public atlas artwork only; no other data is exposed here.
+      try {
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS world_images (world_id TEXT PRIMARY KEY, mime TEXT DEFAULT 'image/webp', data TEXT NOT NULL, updated_at INTEGER DEFAULT 0)`).run();
+        const row = await env.DB.prepare('SELECT mime, data, updated_at FROM world_images WHERE world_id=?').bind(mImg[1]).first();
+        if (!row) return new Response('not found', { status: 404 });
+        const etag = `"${mImg[1]}-${row.updated_at}"`;
+        if (req.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers: { etag } });
+        const bin = atob(row.data);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return new Response(bytes, { headers: {
+          'content-type': row.mime || 'image/webp', etag,
+          'cache-control': 'public, max-age=604800, immutable' } });
+      } catch { return new Response('not found', { status: 404 }); }
+    }
     if (!path.startsWith('/api/')) return new Response(HTML, { headers: { 'content-type': 'text/html; charset=utf-8' } });
     await ensureSchema(env);
+    if (path === '/api/admin/world-image' && req.method === 'POST') {
+      // Disabled unless the deployer sets IMAGE_UPLOAD_TOKEN (upload script
+      // sets it for one run, then deletes the secret again).
+      if (!env.IMAGE_UPLOAD_TOKEN) return err('not found', 404);
+      if (req.headers.get('x-upload-token') !== env.IMAGE_UPLOAD_TOKEN) return err('未授權。', 401);
+      const b = await req.json().catch(() => ({}));
+      if (!WORLDS.some(w => w.id === b.id)) return err('世界不存在。', 404);
+      if (typeof b.data !== 'string' || b.data.length < 100 || b.data.length > 300000)
+        return err('圖片資料不合規格。', 400);
+      await env.DB.prepare(`INSERT INTO world_images(world_id, mime, data, updated_at)
+        VALUES(?, 'image/webp', ?, ?)
+        ON CONFLICT(world_id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at`)
+        .bind(b.id, b.data, Date.now()).run();
+      return json({ ok: true, id: b.id });
+    }
     const body = req.method === 'GET' ? {} : await req.json().catch(() => ({}));
     try {
       if (path === '/api/login' && req.method === 'POST') {

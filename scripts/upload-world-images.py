@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""Upload assets/world-images/*.webp into D1 table world_images.
+
+Images are stored base64 in a TEXT column; the Worker decodes them on
+GET /img/world/:id.
+
+How: generate a one-run upload token, deploy the Worker with it as the
+IMAGE_UPLOAD_TOKEN secret (existing PIN/session secrets are preserved via
+keep_bindings), POST each image to /api/admin/world-image, then delete
+the token secret again so the endpoint is disabled. The token is never
+written to disk or printed. Never touches saves or other secrets.
+"""
+import base64, gzip, json, secrets, subprocess, sys, time, urllib.error, urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+IMG_DIR = ROOT / "assets" / "world-images"
+UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) "
+      "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1")
+
+files = sorted(IMG_DIR.glob("*.webp"))
+if not files:
+    sys.exit("no webp images found; run scripts/gen-world-images.py first")
+print(f"{len(files)} images, {sum(f.stat().st_size for f in files)//1024}KB total")
+
+token = secrets.token_urlsafe(32)
+modules = {n: (ROOT / "src" / n).read_text()
+           for n in ["index.js", "worlds.js", "static.js", "bible.js"]}
+schema = (ROOT / "schema.sql").read_text()
+payload = base64.b64encode(gzip.compress(json.dumps(
+    {"modules": modules, "schema": schema, "token": token},
+    ensure_ascii=False).encode(), 9)).decode()
+
+deploy_code = """
+async () => {
+  const gz = Uint8Array.from(atob(%s), c => c.charCodeAt(0));
+  const P = JSON.parse(await new Response(
+    new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+  const accounts = await cloudflare.request({method:'GET', path:'/accounts'});
+  const aid = accounts.result[0].id;
+  const dbs = await cloudflare.request({method:'GET',
+    path:`/accounts/${aid}/d1/database`, query:{per_page:100}});
+  const db = dbs.result.find(d => d.name === 'qianjie-mengxing');
+  if (!db) throw new Error('D1 qianjie-mengxing not found');
+  for (const stmt of P.schema.split(';').map(s => s.trim()).filter(Boolean)) {
+    await cloudflare.request({method:'POST',
+      path:`/accounts/${aid}/d1/database/${db.uuid}/query`, body:{sql: stmt}});
+  }
+  const bindings = [
+    {type:'d1', name:'DB', id: db.uuid},
+    {type:'ai', name:'AI'},
+    {type:'plain_text', name:'MODEL', text:'@cf/zai-org/glm-4.7-flash'},
+    {type:'plain_text', name:'DAILY_NEURON_CAP', text:'8000'},
+    {type:'secret_text', name:'IMAGE_UPLOAD_TOKEN', text: P.token},
+  ];
+  const metadata = { main_module:'index.js', compatibility_date:'2025-12-01',
+                     bindings, keep_bindings:['secret_text'] };
+  const form = new FormData();
+  form.append('metadata', new Blob([JSON.stringify(metadata)], {type:'application/json'}));
+  for (const [name, src] of Object.entries(P.modules))
+    form.append(name, new Blob([src], {type:'application/javascript+module'}), name);
+  await cloudflare.request({method:'PUT',
+    path:`/accounts/${aid}/workers/scripts/qianjie-mengxing`, body:form});
+  const sub = await cloudflare.request({method:'GET', path:`/accounts/${aid}/workers/subdomain`});
+  return { deployed:true, url:'https://qianjie-mengxing.' + sub.result.subdomain + '.workers.dev' };
+}
+""" % json.dumps(payload)
+
+cleanup_code = """
+async () => {
+  const accounts = await cloudflare.request({method:'GET', path:'/accounts'});
+  const aid = accounts.result[0].id;
+  let deleted = false;
+  try {
+    await cloudflare.request({method:'DELETE',
+      path:`/accounts/${aid}/workers/scripts/qianjie-mengxing/secrets/IMAGE_UPLOAD_TOKEN`});
+    deleted = true;
+  } catch (e) { deleted = 'error: ' + e.message; }
+  const settings = await cloudflare.request({method:'GET',
+    path:`/accounts/${aid}/workers/scripts/qianjie-mengxing/settings`});
+  const names = (settings.result.bindings || []).map(b => b.name);
+  const dbs = await cloudflare.request({method:'GET',
+    path:`/accounts/${aid}/d1/database`, query:{per_page:100}});
+  const db = dbs.result.find(d => d.name === 'qianjie-mengxing');
+  const count = await cloudflare.request({method:'POST',
+    path:`/accounts/${aid}/d1/database/${db.uuid}/query`,
+    body:{sql:'SELECT COUNT(*) AS n, SUM(LENGTH(data)) AS chars FROM world_images'}});
+  return { token_deleted: deleted, bindings: names,
+           table: count.result[0].results[0] };
+}
+"""
+
+def cf_execute(code, label):
+    r = subprocess.run(["/opt/hatch/bin/cloudflare", "execute", "--arguments-json",
+                        json.dumps({"code": code})],
+                       capture_output=True, text=True, timeout=900)
+    print(label, r.stdout[-700:])
+    if r.returncode != 0 or '"isError":true' in r.stdout:
+        print(r.stderr[-1000:], file=sys.stderr)
+        raise SystemExit(f"{label} failed")
+    return r.stdout
+
+out = cf_execute(deploy_code, "deploy with one-run token:")
+import re
+url = re.search(r"https://qianjie-mengxing\.[\w-]+\.workers\.dev", out).group(0)
+try:
+    for i, f in enumerate(files, 1):
+        body = json.dumps({"id": f.stem,
+                           "data": base64.b64encode(f.read_bytes()).decode()}).encode()
+        # Secret/binding propagation can lag the deploy by some seconds.
+        for attempt in range(20):
+            req = urllib.request.Request(
+                url + "/api/admin/world-image", data=body, method="POST",
+                headers={"content-type": "application/json", "user-agent": UA,
+                         "x-upload-token": token})
+            try:
+                with urllib.request.urlopen(req, timeout=60) as resp:
+                    assert resp.status == 200, (f.name, resp.status)
+                break
+            except urllib.error.HTTPError as e:
+                if e.code in (401, 404, 502, 503) and attempt < 19:
+                    time.sleep(5)
+                    continue
+                raise
+            except (urllib.error.URLError, ConnectionError):
+                if attempt < 19:
+                    time.sleep(5)
+                    continue
+                raise
+        if i % 20 == 0 or i == len(files):
+            print(f"uploaded {i}/{len(files)}")
+finally:
+    cf_execute(cleanup_code, "token cleanup + table count:")
+print("done")

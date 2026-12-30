@@ -2,7 +2,7 @@
 import worker from '../src/index.js';
 import { gzipSync } from 'node:zlib';
 
-const tables = { saves: [], turns: [], bookmarks: [], custom_worlds: [], usage: [], login_attempts: [], profile: [] };
+const tables = { saves: [], turns: [], bookmarks: [], custom_worlds: [], usage: [], login_attempts: [], profile: [], world_images: [] };
 let turnSeq = 0;
 function stmt(sql, args = []) {
   return {
@@ -95,6 +95,7 @@ function exec(sql, args) {
 }
 function query(sql, args) {
   sql = sql.replace(/\s+/g, ' ').trim();
+  if (sql.includes('FROM world_images')) return tables.world_images.filter(x => x.world_id === args[0]);
   if (sql.includes('FROM usage')) return tables.usage.filter(x => x.day === args[0]);
   if (sql.includes('FROM login_attempts')) return tables.login_attempts.filter(x => x.ip === args[0]);
   if (sql.includes('FROM profile')) return tables.profile;
@@ -166,6 +167,13 @@ async function call(path, method = 'GET', body) {
 let fail = 0;
 const ok = (cond, label) => { console.log((cond ? 'PASS ' : 'FAIL ') + label); if (!cond) fail++; };
 
+tables.world_images.push({ world_id: 's01', mime: 'image/webp', data: Buffer.from('RIFFfake-webp').toString('base64'), updated_at: 123 });
+const imgRes = await worker.fetch(new Request('https://x/img/world/s01'), env);
+ok(imgRes.status === 200 && imgRes.headers.get('content-type') === 'image/webp' && (imgRes.headers.get('cache-control') || '').includes('max-age=604800'), '世界圖路由公開200+webp+長快取');
+const img304 = await worker.fetch(new Request('https://x/img/world/s01', { headers: { 'if-none-match': imgRes.headers.get('etag') } }), env);
+ok(img304.status === 304, '世界圖etag 304');
+ok((await worker.fetch(new Request('https://x/img/world/w99'), env)).status === 404, '無圖世界404 fallback');
+ok((await worker.fetch(new Request('https://x/api/admin/world-image', { method: 'POST', body: '{}' }), env)).status === 404, '上傳端點無token secret時停用404');
 ok((await call('/api/worlds')).status === 401, '未登入401');
 ok((await call('/api/login', 'POST', { pin: '999999' })).status === 401, '錯PIN401');
 ok((await call('/api/login', 'POST', { pin: '000000' })).status === 200, '登入');

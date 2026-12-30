@@ -1,0 +1,4 @@
+.wrangler/
+.dev.vars
+*.muse-github-snapshot-sync.json
+*.muse-github-snapshot-sync.json.tmp-*

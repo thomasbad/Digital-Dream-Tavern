@@ -1,0 +1,122 @@
+// 前端 DOM stub 驗證：序章捲動揭示、夢門卡、捲動流、行動卡摺疊、reveal、選項面板。
+import vm from 'node:vm';
+import { HTML } from '../src/static.js';
+const script = HTML.match(/<script>([\s\S]*)<\/script>/)[1];
+const els = {};
+const mkEl = () => ({ innerHTML: '', textContent: '', value: '', style: { setProperty() {} },
+  setAttribute() {}, focus() {}, setSelectionRange() {}, scrollHeight: 60, offsetTop: 0 });
+const fetchStub = async url => {
+  const data = url.includes('/api/saves') ? { saves: [] }
+    : url.includes('/api/worlds') ? { worlds: [], count: 95, completed_worlds: [], advanced_unlocked: false }
+    : url.includes('/api/custom') ? { worlds: [] }
+    : url.includes('/api/usage') ? { neurons: 0, cap: 8000 }
+    : { profile: { name: '', gender: '', prologue_done_at: 0, completed_worlds: [], advanced_unlocked: false } };
+  return { ok: true, json: async () => data };
+};
+const ctx = {
+  console, setTimeout, setInterval, clearInterval, Promise, JSON, Math, Date,
+  localStorage: { getItem: () => null, setItem() {} },
+  document: { documentElement: { ...mkEl(), scrollHeight: 2000 },
+    getElementById: id => (els[id] ||= mkEl()),
+    addEventListener() {}, querySelector: () => mkEl(), querySelectorAll: () => [] },
+  window: { innerWidth: 390, innerHeight: 780, scrollY: 0, addEventListener() {}, scrollTo() {}, location: '' },
+  fetch: fetchStub, alert() {}, confirm: () => true, prompt: () => null,
+};
+ctx.window.document = ctx.document;
+vm.createContext(ctx);
+vm.runInContext(script, ctx);
+await new Promise(r => setTimeout(r, 50));
+let fail = 0;
+const ok = (c, l) => { console.log((c ? 'PASS ' : 'FAIL ') + l); if (!c) fail++; };
+
+// 序章：約1500字、捲動揭示、內嵌名字/性別
+const proText = ctx.PROLOGUE.join('').split('{name}').join('旅人');
+const proCount = proText.replace(/\s/g, '').length;
+ok(proCount >= 1450 && proCount <= 1550, '序章字數1450-1550 (' + proCount + ')');
+ok(els.app.innerHTML.includes('電子幻夢館'), '序章標題電子幻夢館');
+ok(els.app.innerHTML.includes('繼 續') && els.app.innerHTML.includes('跳過序章'), '序章捲動揭示+跳過');
+ok(!els.app.innerHTML.includes('class="reader"'), '序章唔再翻頁');
+ctx.proNext();
+ok(ctx.S.pro.shown === 2, '序章逐段揭示');
+ctx.S.pro.shown = 7; ctx.render();
+ok(els.app.innerHTML.includes('夢中名字') && els.app.innerHTML.includes('inlineCard'), '序章內嵌名字卡');
+els.proName = { ...mkEl(), value: '測試旅人' };
+ctx.proName();
+ok(ctx.S.pro.named && els.app.innerHTML.includes('夢中形相'), '序章內嵌性別卡');
+ctx.S.pro.gender = '不透露'; ctx.proGender();
+ctx.S.pro.shown = 10; ctx.render();
+ok(els.app.innerHTML.includes('推 開 第 一 扇 門'), '序章結尾夢門掣');
+ok(els.app.innerHTML.includes('測試旅人'), '序章後段用返個名');
+
+// 夢門派界卡
+ctx.S.gate = { saveId: null, world: { id: 's01', name: '潮汐港的無名船', genre: '跨界冒險',
+  hook: '退潮時醒來。', danger: 3, chapter1: { title: '入局·退潮碼頭', goal: '站穩腳跟。' } } };
+ctx.S.view = 'gate'; ctx.render();
+ok(els.app.innerHTML.includes('夢 門 已 為 你 揀 選'), '夢門派界卡標題');
+ok(els.app.innerHTML.includes('進 入 此 界') && els.app.innerHTML.includes('自己揀世界'), '夢門進入/自己揀雙掣');
+ok(els.app.innerHTML.includes('主線第一章'), '夢門卡主線第一章目標');
+
+// 遊戲捲動流
+ctx.S.save = { id: 'x', char_name: '測試旅人', gender: '不透露', world_name: '潮汐港的無名船',
+  turn_count: 3, realm: 1, realm_name: '入夢',
+  state: { money: 10, hp: 42, maxhp: 50, mp: 35, maxmp: 50, injury: '', location: '退潮碼頭', time: '第一日黃昏',
+    stats: { body: 10, mind: 11, luck: 1, charm: 10 },
+    virtues: { benevolence: 2, wrath: 0, fame: 1, secrecy: 3 },
+    skills: [{ name: '辨潮步', level: 1, proficiency: 20, source: '學藝', rarity: '普通', mpCost: 5 }],
+    items: [{ name: '粗繩', qty: 2, rarity: '普通', source: '拾取' }],
+    companions: [], relations: [], quests: [], reputation: {}, knownChars: [],
+    chapter: { worldId: 's01', idx: 1, turnsInWorld: 3, done: false },
+    options: ['繼續觀察', '打聽消息', '主動出擊', '撤退'], arena: null } };
+ctx.S.turns = [
+  { n: 2, action: '我先觀察', narrative: '第一段舊事。\n\n第二段舊事。', check: {}, consequences: [] },
+  { n: 3, action: '我沿碼頭走', narrative: '潮水退去，碼頭露出石階。\n\n遠處有人影晃動。\n\n你握緊拳頭慢慢向前。',
+    check: { stat: '心智', difficulty: '中', result: '成功', reason: '做法具體' }, consequences: ['夢識 -5'] }];
+ctx.S.hasMore = true; ctx.S.oldestN = 2; ctx.S.view = 'game'; ctx.S.reveal = null;
+ctx.render();
+ok(els.app.innerHTML.includes('第一段舊事') && els.app.innerHTML.includes('潮水退去'), '捲動流歷史+新回合同流');
+ok(els.app.innerHTML.includes('載入更早回合'), '載入更早掣');
+ok(els.app.innerHTML.includes('actionCard'), '行動卡');
+for (const k of ['體魄','心智','機運','魅力','仁德','戾氣','名聲','隱秘','夢識','夢氣','入夢'])
+  ok(els.app.innerHTML.includes(k), '行動卡有' + k);
+ok(els.app.innerHTML.includes('jumpBtns') && els.app.innerHTML.includes('jumpTurn(-1)'), '上下捷徑掣');
+ok(els.app.innerHTML.includes('toBottom') && els.app.innerHTML.includes('回到底部'), '回到底部pill');
+ok(els.app.innerHTML.includes('charCount') && els.app.innerHTML.includes('0/500'), '輸入字數顯示');
+ok(els.app.innerHTML.includes('optFab') && els.app.innerHTML.includes('選項'), '浮動選項掣');
+ok(!els.app.innerHTML.includes('class="reader"'), '遊戲唔再翻頁');
+
+// 行動卡摺疊
+ctx.toggleCard(3, true);
+ok(!els.app.innerHTML.includes('statGrid'), '行動卡摺疊收起八格');
+ok(els.app.innerHTML.includes('夢識') && els.app.innerHTML.includes('入夢'), '摺疊保留境界+雙bar');
+ctx.toggleCard(3, true);
+ok(els.app.innerHTML.includes('statGrid'), '行動卡展開八格');
+
+// 逐段 reveal
+ctx.startReveal(3); ctx.render();
+ok(els.app.innerHTML.includes('潮水退去') && !els.app.innerHTML.includes('握緊拳頭'), '新正文逐段reveal');
+ok(els.app.innerHTML.includes('撳正文顯示全部'), 'reveal撳一下顯示全部提示');
+ctx.revealAll();
+ok(els.app.innerHTML.includes('握緊拳頭') && els.app.innerHTML.includes('actionCard'), 'reveal完成出行動卡');
+
+// 選項面板編號即送
+ctx.S.optSheet = true; ctx.renderLayers();
+ok(els.layers.innerHTML.includes('點一項就送出') && els.layers.innerHTML.includes('<b>1</b>'), '選項面板編號即送');
+ctx.S.optSheet = false;
+
+// 送出中：樂觀行動+載入+禁用
+ctx.S.pendingTurn = true;
+ctx.S.turns.push({ n: 4, action: '我跳起', narrative: '', pending: true, check: {}, consequences: [] });
+ctx.render();
+ok(els.app.innerHTML.includes('我跳起') && els.app.innerHTML.includes('夢境編織中'), '送出即顯示行動+載入指示');
+ok(els.app.innerHTML.includes('disabled'), '送出中輸入禁用');
+ctx.S.turns.pop(); ctx.S.pendingTurn = false; ctx.render();
+
+// 角色卡 / 背包卡
+ctx.S.panel = 'char'; ctx.renderLayers();
+ok(els.layers.innerHTML.includes('角色卡') && els.layers.innerHTML.includes('忘記'), '角色卡+忘記掣');
+ctx.S.panel = 'bag'; ctx.renderLayers();
+ok(els.layers.innerHTML.includes('背包卡') && els.layers.innerHTML.includes('丟掉'), '背包卡+丟掉掣');
+ctx.S.panel = 'reset'; ctx.S.resetFor = 'x'; ctx.renderLayers();
+ok(els.layers.innerHTML.includes('重置遊戲') && els.layers.innerHTML.includes('連序章一齊重置'), '重置確認面板');
+console.log(fail ? `frontend FAIL (${fail})` : 'frontend ALL PASS');
+process.exit(fail ? 1 : 0);

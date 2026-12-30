@@ -1,0 +1,18 @@
+name = "qianjie-mengxing"
+main = "src/index.js"
+compatibility_date = "2025-12-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "qianjie-mengxing"
+# database_id filled by scripts/deploy.py at deploy time (looked up by name)
+
+[ai]
+binding = "AI"
+
+[vars]
+MODEL = "@cf/zai-org/glm-4.7-flash"
+DAILY_NEURON_CAP = "8000"
+# Secrets (set by deploy.py on first deploy only, preserved after):
+#   GAME_PIN, SESSION_SECRET

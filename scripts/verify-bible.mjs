@@ -1,0 +1,45 @@
+// 世界聖經 verifier：95界字數/20角色/deterministic/查重/context長度。
+import { createHash } from 'node:crypto';
+import { WORLDS } from '../src/worlds.js';
+import { getWorldBible, bibleContext, __clearBibleCache } from '../src/bible.js';
+
+let fail = 0;
+const counts = [], hashes = new Set();
+let maxDup = 0, totalChars = 0, maxContext = 0;
+for (const w of WORLDS) {
+  const b = getWorldBible(w);
+  counts.push(b.charCount); totalChars += b.characters.length;
+  if (b.charCount < 10000) { console.error(`FAIL ${w.id} ${w.name} 字數 ${b.charCount} < 10000`); fail++; }
+  if (b.characters.length !== 20) { console.error(`FAIL ${w.id} 角色 ${b.characters.length} != 20`); fail++; }
+  if (new Set(b.characters.map(c => c.name)).size !== 20) { console.error(`FAIL ${w.id} 角色名重複`); fail++; }
+  if (b.places.length < (w.starter ? 12 : 8)) { console.error(`FAIL ${w.id} 地點 ${b.places.length}`); fail++; }
+  if (b.mainline.length !== 3) { console.error(`FAIL ${w.id} 主線 != 3`); fail++; }
+  for (const ch of b.mainline) for (const n of ch.keyCharacters)
+    if (!b.characters.some(c => c.name === n)) { console.error(`FAIL ${w.id} 主線關鍵人物 ${n} 不在名錄`); fail++; }
+  if (!b.fullText.includes(w.hook) || !b.fullText.includes(w.rule) || !b.fullText.includes(w.cost)) {
+    console.error(`FAIL ${w.id} hook/rule/cost 未入文`); fail++;
+  }
+  const hash = createHash('sha256').update(b.fullText).digest('hex');
+  if (hashes.has(hash)) { console.error(`FAIL ${w.id} 文本與他界相同`); fail++; }
+  hashes.add(hash);
+  const sentences = b.fullText.split(/[。！？；\n]/).map(s => s.trim()).filter(s => s.length >= 8);
+  const dup = sentences.length - new Set(sentences).size;
+  const ratio = sentences.length ? dup / sentences.length : 0;
+  if (ratio > maxDup) maxDup = ratio;
+  if (ratio >= 0.02) { console.error(`FAIL ${w.id} 重複句比例 ${(ratio * 100).toFixed(2)}%`); fail++; }
+  const ctx = bibleContext(w, { chapterIdx: 2, location: b.places[1].name, action: '去找' + b.characters[5].name, knownNames: [b.characters[6].name] });
+  if (ctx.length > maxContext) maxContext = ctx.length;
+  if (ctx.length > 1500) { console.error(`FAIL ${w.id} context ${ctx.length} > 1500`); fail++; }
+}
+// deterministic：清 cache 重新生成，hash 必須一致
+const before = WORLDS.map(w => createHash('sha256').update(getWorldBible(w).fullText).digest('hex'));
+__clearBibleCache();
+const after = WORLDS.map(w => createHash('sha256').update(getWorldBible(w).fullText).digest('hex'));
+if (JSON.stringify(before) !== JSON.stringify(after)) { console.error('FAIL deterministic'); fail++; }
+
+counts.sort((a, b) => a - b);
+const avg = Math.round(counts.reduce((a, b) => a + b, 0) / counts.length);
+console.log(`worlds=${WORLDS.length} charCount min=${counts[0]} avg=${avg} max=${counts[counts.length - 1]}`);
+console.log(`characters total=${totalChars} maxDupSentenceRatio=${(maxDup * 100).toFixed(3)}% maxContextChars=${maxContext}`);
+console.log(fail ? `verify-bible FAIL (${fail})` : 'verify-bible ALL PASS');
+process.exit(fail ? 1 : 0);

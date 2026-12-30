@@ -1,0 +1,715 @@
+import { WORLDS } from './worlds.js';
+import { HTML } from './static.js';
+import { getWorldBible, bibleContext } from './bible.js';
+
+const REALMS = ['入夢','立足','行遠','凝界','跨海','鎮域','掌局','立規','極境'];
+const RARITIES = ['普通','稀有','珍貴','傳說'];
+const SKILL_SOURCES = ['學藝','拜師','頓悟','傳承','實戰領悟'];
+const ITEM_SOURCES = ['拾取','購買','打造','受贈','戰利品','交換'];
+const SKILL_CAP = 12, BAG_CAP = 40;
+const json = (o, s = 200, extra = {}) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', ...extra } });
+const err = (m, s = 400) => json({ error: m }, s);
+const uid = () => crypto.randomUUID();
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
+const str = (v, max = 200) => String(v ?? '').slice(0, max);
+
+async function hmac(secret, msg) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(msg));
+  return [...new Uint8Array(sig)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+async function authed(req, env) {
+  const cookie = req.headers.get('cookie') || '';
+  const m = cookie.match(/qj_session=([0-9]+)\.([a-f0-9]+)/);
+  if (!m || +m[1] < Date.now()) return false;
+  return (await hmac(env.SESSION_SECRET, m[1])) === m[2];
+}
+async function ensureSchema(env) {
+  await env.DB.batch([
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS saves (id TEXT PRIMARY KEY, note TEXT DEFAULT '', world_id TEXT, custom_world_id TEXT, char_name TEXT, gender TEXT, background TEXT DEFAULT '', opening TEXT DEFAULT '', state_json TEXT NOT NULL, summary TEXT DEFAULT '', turn_count INTEGER DEFAULT 0, created_at INTEGER, updated_at INTEGER)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS turns (id INTEGER PRIMARY KEY AUTOINCREMENT, save_id TEXT, n INTEGER, action TEXT, narrative TEXT, options_json TEXT, check_json TEXT, consequences_json TEXT, state_json TEXT, created_at INTEGER)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS bookmarks (id TEXT PRIMARY KEY, save_id TEXT, label TEXT, turn_n INTEGER, state_json TEXT, summary TEXT, created_at INTEGER)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS custom_worlds (id TEXT PRIMARY KEY, name TEXT, intro TEXT DEFAULT '', genre TEXT DEFAULT '其他', doc TEXT, event_freq TEXT DEFAULT 'mid', time_system TEXT DEFAULT 'auto', protagonist_card TEXT DEFAULT '', npc_cards_json TEXT DEFAULT '[]', created_at INTEGER, updated_at INTEGER)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS usage (day TEXT PRIMARY KEY, neurons REAL DEFAULT 0, calls INTEGER DEFAULT 0)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS login_attempts (ip TEXT PRIMARY KEY, fails INTEGER DEFAULT 0, locked_until INTEGER DEFAULT 0)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS profile (id INTEGER PRIMARY KEY CHECK(id=1), name TEXT DEFAULT '', gender TEXT DEFAULT '', prologue_done_at INTEGER DEFAULT 0, completed_worlds_json TEXT DEFAULT '[]', last_world_id TEXT DEFAULT '')`),
+  ]);
+  try { await env.DB.prepare(`ALTER TABLE profile ADD COLUMN completed_worlds_json TEXT DEFAULT '[]'`).run(); } catch {}
+  try { await env.DB.prepare(`ALTER TABLE profile ADD COLUMN last_world_id TEXT DEFAULT ''`).run(); } catch {}
+}
+const dayKey = () => new Date().toISOString().slice(0, 10);
+async function getUsage(env) {
+  const cap = num(env.DAILY_NEURON_CAP, 8000);
+  const row = await env.DB.prepare('SELECT neurons, calls FROM usage WHERE day=?').bind(dayKey()).first();
+  return { neurons: row?.neurons || 0, calls: row?.calls || 0, cap };
+}
+async function addUsage(env, neurons) {
+  await env.DB.prepare('INSERT INTO usage(day,neurons,calls) VALUES(?,?,1) ON CONFLICT(day) DO UPDATE SET neurons=neurons+excluded.neurons, calls=calls+1')
+    .bind(dayKey(), neurons).run();
+}
+function neuronsFor(promptChars, outChars, usage) {
+  const inTok = usage?.prompt_tokens ?? Math.ceil(promptChars * 0.7);
+  const outTok = usage?.completion_tokens ?? Math.ceil(outChars * 0.7);
+  return { neurons: inTok * 5500 / 1e6 + outTok * 36400 / 1e6, estimated: !usage };
+}
+async function getProfile(env) {
+  const p = await env.DB.prepare('SELECT name, gender, prologue_done_at, completed_worlds_json, last_world_id FROM profile WHERE id=1').first();
+  const completed = p ? JSON.parse(p.completed_worlds_json || '[]') : [];
+  const unlocked = completed.some(id => WORLDS.find(w => w.id === id)?.starter);
+  return { name: p?.name || '', gender: p?.gender || '', prologue_done_at: p?.prologue_done_at || 0,
+    completed_worlds: completed, advanced_unlocked: unlocked, last_world_id: p?.last_world_id || '' };
+}
+async function markWorldCompleted(env, worldId) {
+  const prof = await getProfile(env);
+  if (!prof.completed_worlds.includes(worldId)) {
+    prof.completed_worlds.push(worldId);
+    await env.DB.prepare('INSERT INTO profile(id,completed_worlds_json) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET completed_worlds_json=excluded.completed_worlds_json')
+      .bind(JSON.stringify(prof.completed_worlds)).run();
+  }
+  return prof.completed_worlds;
+}
+async function setLastWorld(env, worldId) {
+  await env.DB.prepare("INSERT INTO profile(id,last_world_id) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET last_world_id=excluded.last_world_id")
+    .bind(worldId).run();
+}
+// 隨機起始世界：只出14起始，盡量唔重複上一界同指定排除界
+function pickRandomStarter(excludeIds) {
+  const starters = WORLDS.filter(w => w.starter);
+  const pool = starters.filter(w => !(excludeIds || []).includes(w.id));
+  const list = pool.length ? pool : starters;
+  return list[Math.floor(Math.random() * list.length)];
+}
+function gateCard(world) {
+  const bible = getWorldBible(world);
+  const ch = bible.mainline[0];
+  return { id: world.id, name: world.name, domain: world.domain, genre: world.genre,
+    hook: world.hook, danger: world.danger, starter: !!world.starter,
+    chapter1: { title: ch.title, goal: ch.goal, place: ch.place } };
+}
+async function createSaveRecord(env, world, custom, charName, gender) {
+  const state = initialState(world, custom);
+  const open = openingScene(world, custom, charName, state);
+  state.options = open.options;
+  const id = uid(), now = Date.now();
+  await env.DB.prepare('INSERT INTO saves(id,world_id,custom_world_id,char_name,gender,background,opening,state_json,summary,turn_count,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,0,?,?)')
+    .bind(id, world?.id || null, custom?.id || null, charName, gender, '', '', JSON.stringify(state), '', now, now).run();
+  await env.DB.prepare('INSERT INTO turns(save_id,n,action,narrative,options_json,check_json,consequences_json,state_json,created_at) VALUES(?,0,?,?,?,?,?,?,?)')
+    .bind(id, '', open.narrative, JSON.stringify(open.options), '{}', '[]', JSON.stringify(state), now).run();
+  if (world) await setLastWorld(env, world.id);
+  return getSave(env, id);
+}
+function migrateState(state, worldId) {
+  const st = state || {};
+  st.stats = st.stats || {};
+  if (st.stats.charm === undefined) st.stats.charm = st.stats.bond ?? 10;
+  delete st.stats.bond;
+  for (const k of ['body','mind','luck','charm']) st.stats[k] = clamp(Math.round(num(st.stats[k], k === 'luck' ? 0 : 10)), 0, 40);
+  st.virtues = st.virtues || {};
+  for (const k of ['benevolence','wrath','fame','secrecy']) st.virtues[k] = clamp(Math.round(num(st.virtues[k])), -100, 100);
+  st.maxhp = st.maxhp || 50; st.hp = clamp(st.hp ?? st.maxhp, 0, st.maxhp);
+  st.maxmp = st.maxmp || 50; st.mp = clamp(st.mp ?? st.maxmp, 0, st.maxmp);
+  st.money = Math.max(0, Math.round(num(st.money)));
+  st.skills = (st.skills || []).map(s => ({ name: str(s.name, 30), level: clamp(Math.round(num(s.level, 1)), 1, 12),
+    proficiency: clamp(Math.round(num(s.proficiency)), 0, 99), source: str(s.source || '舊存檔', 20),
+    rarity: RARITIES.includes(s.rarity) ? s.rarity : '普通', mpCost: clamp(Math.round(num(s.mpCost, 5)), 0, 30) })).filter(s => s.name);
+  st.items = (st.items || []).map(i => ({ name: str(i.name, 40), qty: Math.max(1, Math.round(num(i.qty, 1))),
+    slot: str(i.slot, 10), rarity: RARITIES.includes(i.rarity) ? i.rarity : '普通', source: str(i.source || '舊存檔', 20) })).filter(i => i.name);
+  st.companions = st.companions || []; st.relations = st.relations || []; st.quests = st.quests || [];
+  st.reputation = st.reputation || {}; st.options = st.options || []; st.train = st.train || {};
+  st.knownChars = st.knownChars || [];
+  st.completedWorlds = st.completedWorlds || [];
+  if (!st.chapter || st.chapter.worldId !== (st.worldId || worldId)) {
+    const wid = st.worldId || worldId || null;
+    st.chapter = { worldId: wid, idx: 1, turnsInWorld: 0, done: st.completedWorlds.includes(wid) };
+  }
+  st.chapter.idx = clamp(Math.round(num(st.chapter.idx, 1)), 1, 3);
+  st.chapter.turnsInWorld = Math.max(0, Math.round(num(st.chapter.turnsInWorld)));
+  return st;
+}
+function initialState(world, custom) {
+  const bible = world ? getWorldBible(world) : null;
+  return migrateState({
+    worldId: world?.id || null, money: 0, hp: 50, maxhp: 50, mp: 50, maxmp: 50, injury: '',
+    stats: { body: 10, mind: 10, luck: 0, charm: 10 },
+    virtues: { benevolence: 0, wrath: 0, fame: 0, secrecy: 0 },
+    skills: [], items: [], companions: [], relations: [], quests: [], knownChars: [], completedWorlds: [],
+    reputation: Object.fromEntries((world?.rep || ['本地聲望','勢力關係','秘名']).map(r => [r, 0])),
+    location: bible ? bible.places[0].name : (custom ? custom.name : '未知之地'), time: '第一日',
+    chapter: { worldId: world?.id || null, idx: 1, turnsInWorld: 0, done: false },
+    options: [], arena: null, train: {},
+  }, world?.id);
+}
+function openingScene(world, custom, name, state) {
+  if (custom) return {
+    narrative: `${name}在「${custom.name}」睜開眼睛。${custom.intro || ''}\n你身上沒有現成的本事，背包也是空的。這個世界的規矩正在你身邊運轉，能學到什麼、拿到什麼，要看你接下來怎麼做。第一個選擇已經擺在面前。`,
+    options: ['先摸清周圍環境與規矩', '找最近的人打聽消息', '留意有沒有能學藝或謀生的門路', '直接朝最熱鬧的地方走去'] };
+  const bible = getWorldBible(world);
+  const ch = bible.mainline[0];
+  const key = bible.characters.find(c => c.name === ch.keyCharacters[0]) || bible.characters[0];
+  return {
+    narrative: `${name}來到${world.name}，站在${bible.places[0].name}。${world.hook}\n你身上沒有現成的本事，背包也是空的——在《電子幻夢館》，技能與道具不能預先設定，只能在故事裡學、賺、拾、受贈。這裡的規矩是：${world.rule}而代價寫得很清楚：${world.cost}\n主線第一章「${ch.title}」已經展開：${ch.goal}附近有人留意到你，${key.name}（${key.role}）的目光在你身上停了一瞬。`,
+    options: ['先觀察周圍，摸清規矩與危險', `上前向${key.name}打聽消息`, '留意能學藝、謀生或拾取器物的門路', '主動捲入眼前的事件，搶先手'] };
+}
+async function getSave(env, id) {
+  const s = await env.DB.prepare('SELECT * FROM saves WHERE id=?').bind(id).first();
+  if (!s) return null;
+  s.state = migrateState(JSON.parse(s.state_json), s.world_id);
+  s.realm = clamp(1 + Math.floor(s.turn_count / 15), 1, 9);
+  s.realm_name = REALMS[s.realm - 1];
+  if (s.custom_world_id) {
+    const c = await env.DB.prepare('SELECT name FROM custom_worlds WHERE id=?').bind(s.custom_world_id).first();
+    s.world_name = c?.name || '自訂世界';
+  } else s.world_name = WORLDS.find(w => w.id === s.state.worldId)?.name || WORLDS.find(w => w.id === s.world_id)?.name || '';
+  return s;
+}
+function publicSave(s) {
+  return { id: s.id, note: s.note, char_name: s.char_name, gender: s.gender, world_name: s.world_name,
+    world_id: s.state.worldId || s.world_id, custom_world_id: s.custom_world_id,
+    turn_count: s.turn_count, realm: s.realm, realm_name: s.realm_name, state: s.state,
+    updated_at: s.updated_at, created_at: s.created_at };
+}
+async function worldContext(env, save, action) {
+  if (save.custom_world_id) {
+    const c = await env.DB.prepare('SELECT * FROM custom_worlds WHERE id=?').bind(save.custom_world_id).first();
+    if (c) return { name: c.name, genre: c.genre, danger: 5, doc: c.doc.slice(0, 2600), event_freq: c.event_freq,
+      time_system: c.time_system, protagonist_card: c.protagonist_card,
+      npc_cards: JSON.parse(c.npc_cards_json || '[]'), custom: true, mainline: null };
+  }
+  const w = WORLDS.find(x => x.id === save.state.worldId) || WORLDS.find(x => x.id === save.world_id);
+  const bible = getWorldBible(w);
+  const doc = bibleContext(w, { chapterIdx: save.state.chapter.idx, location: save.state.location,
+    action: action || '', knownNames: save.state.knownChars });
+  return { name: w.name, genre: w.genre, domain: w.domain, danger: w.danger, world: w, bible,
+    doc, event_freq: 'mid', time_system: 'auto', npc_cards: [], mainline: bible.mainline };
+}
+function buildPrompt(ctx, save, recent, action, arenaMode) {
+  const st = save.state;
+  const ch = ctx.mainline ? ctx.mainline[st.chapter.idx - 1] : null;
+  const sys = `你是《電子幻夢館》文字RPG的敘事與裁決引擎。用繁體中文書面語寫小說式正文（250-450字），每回合推進劇情、留懸念。
+裁決原則：玩家寫得越具體（指出破綻、用現場物件、假話加暗算、運用已有技能物品）結果越好，可越階翻盤；空泛硬拚要付出代價。**粗體宣告**是玩家想達成的結果，按實力、處境、世界規則裁決：不合理的要求（無限刷錢、秒殺強敵、改寫世界規則、憑空獲得神器或神功、跳過主線章節、即刻完成世界）必須部分成功或失敗並附代價，絕不照單全收。
+世界聖經是權威的：重要角色與地點必須用給定的固定名字，不可改名或另創同名人物；新路人可以加，但重要劇情優先用名錄角色。狀態是權威的：錢、傷勢、物品、技能、關係不能與給定狀態矛盾，沒寫在背包的東西不能憑空使用，沒學過的技能不能施展。
+技能與道具只能在故事過程獲得：技能來源只限學藝/拜師/頓悟/傳承/實戰領悟，物品來源只限拾取/購買/打造/受贈/戰利品/交換，而且正文必須寫出獲得過程。玩家宣告「我學會神功/執到神器」本身不構成來源，沒有過程就不要授予。技能上限${SKILL_CAP}個、背包上限${BAG_CAP}格，滿了不要再授予，改在後果提示先忘記技能或丟掉物品。
+主線章節：${ch ? `當前第${st.chapter.idx}章「${ch.title}」，目標：${ch.goal}` : '自訂世界，無固定主線'}。只有目標在正文中實質達成，才可把 milestone.chapter_complete 設為 true；每回合最多完成一章，不可跳章。
+事件頻率：${ctx.event_freq === 'low' ? '日常為主，衝突少' : ctx.event_freq === 'high' ? '頻繁衝突與轉折' : '適中'}。時間系統：${ctx.time_system}。
+只輸出一個JSON物件，不要任何其他文字、不要markdown圍欄。格式：
+{"narrative":"正文","options":["選項1","選項2","選項3","選項4"],"check":{"stat":"體魄/心智/機運/魅力其一","skill":"相關技能或空","difficulty":"易/中/難/險","result":"大成功/成功/部分成功/失敗/大失敗","reason":"一句裁決理由"},"deltas":{"money":0,"hp":0,"mp":0,"injury":"","stats":{"body":0,"mind":0,"luck":0,"charm":0},"virtues":{"benevolence":0,"wrath":0,"fame":0,"secrecy":0},"reputation":{}},"items_add":[{"name":"","qty":1,"source":"拾取","rarity":"普通"}],"items_remove":[{"name":"","qty":1}],"skills_add":[{"name":"","source":"學藝","rarity":"普通","mp_cost":5}],"skills_used":[{"name":""}],"relations":[{"name":"","stance":"恩/怨/友/敵/中立","score":0}],"characters_met":["固定角色名"],"companions_add":[{"name":"","note":""}],"quests":[{"title":"","status":"進行中/完成/失敗"}],"milestone":{"chapter_complete":false,"note":""},"location":"","time":"","consequences":["後果1"],"memory_note":"一句值得長期記住的事實或空字串"${arenaMode ? ',"arena":{"opp_hp":0,"opp_morale":0}' : ''}}
+夢氣是血量（hp），夢識是氣（mp）：施展技能術法按技能 mp_cost 消耗夢識，強行行動也要消耗；休息、調息、進食可回復。夢識不足時強行施術要失敗或改扣夢氣。仁德/戾氣/名聲/隱秘按行為增減（行善仁德升、殺戮戾氣升、揚名名聲升、藏匿隱秘升）。數值增減要克制：金錢單回合 -200..300，夢氣 -40..40，夢識 -30..30，四維各 -2..2，仁德戾氣名聲隱秘各 -5..5。後果清單用夢氣／夢識叫法。`;
+  const mentioned = (ctx.npc_cards || []).filter(n => n.name && action.includes(n.name)).slice(0, 4);
+  const user = `【世界聖經節錄】\n${ctx.doc}
+${ctx.protagonist_card ? '【主角人物卡】' + ctx.protagonist_card.slice(0, 800) + '\n' : ''}${mentioned.length ? '【相關人物卡】' + mentioned.map(n => n.name + '：' + n.card).join('\n') + '\n' : ''}【角色】${save.char_name}（${save.gender}）
+【權威狀態】${JSON.stringify({ money: st.money, dream_qi_hp: st.hp, max_dream_qi: st.maxhp, dream_sense_mp: st.mp, max_dream_sense: st.maxmp, injury: st.injury, stats: st.stats, virtues: st.virtues, skills: st.skills, items: st.items, companions: st.companions, relations: st.relations, quests: st.quests, reputation: st.reputation, location: st.location, time: st.time, realm: save.realm_name, chapter: st.chapter, knownChars: st.knownChars, turn: save.turn_count + 1, arena: arenaMode ? st.arena : undefined })}
+【長期摘要】${(save.summary || '（尚無）').slice(-900)}
+【最近回合】${recent.map(t => `玩家：${t.action}\n正文：${String(t.narrative).slice(0, 220)}`).join('\n---\n') || '（開局）'}
+【玩家行動】${action}
+${arenaMode ? '這是擂台對決回合：描寫雙方拆招，arena.opp_hp/opp_morale 是對手變化（負數為受創）。' : ''}
+/no_think`;
+  return [{ role: 'system', content: sys }, { role: 'user', content: user }];
+}
+function parseModel(text) {
+  if (!text) return null;
+  let t = String(text).replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+  const a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (a < 0 || b <= a) return null;
+  try { return JSON.parse(t.slice(a, b + 1)); } catch { return null; }
+}
+function rarityCap(realm, danger) {
+  if (realm >= 6 && danger >= 7) return 3;
+  if (realm >= 4 || danger >= 6) return 2;
+  if (realm >= 2 || danger >= 4) return 1;
+  return 1;
+}
+function applyResult(state, r, arenaMode, ctx, realm) {
+  const d = r.deltas || {};
+  r.consequences = r.consequences || [];
+  state.money = clamp(state.money + clamp(Math.round(num(d.money)), -200, 300), 0, 999999);
+  const hpDelta = clamp(Math.round(num(d.hp)), -40, 40);
+  state.hp = clamp(state.hp + hpDelta, 0, state.maxhp);
+  const mpDelta = clamp(Math.round(num(d.mp)), -30, 30);
+  state.mp = clamp(state.mp + mpDelta, 0, state.maxmp);
+  if (hpDelta) r.consequences.push('夢氣 ' + (hpDelta > 0 ? '+' : '') + hpDelta + '（' + state.hp + '/' + state.maxhp + '）');
+  if (mpDelta) r.consequences.push('夢識 ' + (mpDelta > 0 ? '+' : '') + mpDelta + '（' + state.mp + '/' + state.maxmp + '）');
+  if (d.injury !== undefined) state.injury = str(d.injury, 60);
+  const statNames = { body: '體魄', mind: '心智', luck: '機運', charm: '魅力' };
+  for (const k of ['body','mind','luck','charm']) {
+    const dv = clamp(Math.round(num(d.stats?.[k])), -2, 2);
+    if (dv) { state.stats[k] = clamp(state.stats[k] + dv, 0, 40); r.consequences.push(statNames[k] + ' ' + (dv > 0 ? '+' : '') + dv); }
+  }
+  const virtueNames = { benevolence: '仁德', wrath: '戾氣', fame: '名聲', secrecy: '隱秘' };
+  for (const k of ['benevolence','wrath','fame','secrecy']) {
+    const dv = clamp(Math.round(num(d.virtues?.[k])), -5, 5);
+    if (dv) { state.virtues[k] = clamp(state.virtues[k] + dv, -100, 100); r.consequences.push(virtueNames[k] + ' ' + (dv > 0 ? '+' : '') + dv); }
+  }
+  for (const [k, v] of Object.entries(d.reputation || {}).slice(0, 4))
+    state.reputation[str(k, 20)] = clamp((state.reputation[k] || 0) + clamp(Math.round(num(v)), -10, 10), -100, 100);
+  const cap = rarityCap(realm || 1, ctx?.danger || 5);
+  // 技能：每回合最多新學1個，必須有合法來源，稀有度封頂，總數上限
+  for (const sk of (r.skills_add || []).slice(0, 1)) {
+    if (!sk.name) continue;
+    const name = str(sk.name, 30);
+    if (state.skills.find(s => s.name === name)) { r.consequences.push('技能「' + name + '」已經學過，熟練度提升'); continue; }
+    if (!SKILL_SOURCES.includes(sk.source)) { r.consequences.push('未學成「' + name + '」：沒有學藝／拜師／頓悟等過程，宣告本身不構成來源'); continue; }
+    if (state.skills.length >= SKILL_CAP) { r.consequences.push('技能已滿（' + SKILL_CAP + '個），先到角色卡忘記一個技能，先學到「' + name + '」'); continue; }
+    const ri = RARITIES.indexOf(sk.rarity);
+    if (ri > cap) { r.consequences.push('未學成「' + name + '」：' + sk.rarity + '級技能超出當前境界與此界危險度所能承載'); continue; }
+    state.skills.push({ name, level: 1, proficiency: 0, source: sk.source,
+      rarity: ri >= 0 ? sk.rarity : '普通', mpCost: clamp(Math.round(num(sk.mp_cost, 5)), 0, 30) });
+    r.consequences.push('學會技能「' + name + '」（' + sk.source + '）');
+  }
+  if ((r.skills_add || []).length > 1) r.consequences.push('一回合最多學一個新技能，其餘未學成');
+  for (const sk of [...(r.skills_used || []), ...(r.skills_up || [])].slice(0, 3)) {
+    const ex = state.skills.find(s => s.name === sk.name);
+    if (ex) {
+      ex.proficiency = (ex.proficiency || 0) + 15;
+      if (ex.proficiency >= 100) { ex.level = clamp(ex.level + 1, 1, 12); ex.proficiency -= 100;
+        r.consequences.push('技能「' + ex.name + '」升到 Lv.' + ex.level); }
+    }
+  }
+  // 物品：每回合最多2件，必須有合法來源，稀有度封頂，背包格上限
+  let addedItems = 0;
+  for (const it of (r.items_add || [])) {
+    if (!it.name || addedItems >= 2) continue;
+    const name = str(it.name, 40);
+    const ex = state.items.find(i => i.name === name);
+    if (!ITEM_SOURCES.includes(it.source)) { r.consequences.push('未得到「' + name + '」：沒有拾取／購買／打造／受贈等過程'); continue; }
+    const ri = RARITIES.indexOf(it.rarity);
+    if (ri > cap && !ex) { r.consequences.push('未得到「' + name + '」：' + it.rarity + '級物品超出當前境界與此界危險度所能承載'); continue; }
+    if (!ex && state.items.length >= BAG_CAP) { r.consequences.push('背包已滿（' + BAG_CAP + '格），先到背包卡丟掉物品，先裝得下「' + name + '」'); continue; }
+    if (ex) ex.qty = (ex.qty || 1) + clamp(Math.round(num(it.qty, 1)), 1, 20);
+    else state.items.push({ name, qty: clamp(Math.round(num(it.qty, 1)), 1, 20), slot: str(it.slot, 10),
+      rarity: ri >= 0 ? it.rarity : '普通', source: it.source });
+    addedItems++;
+    r.consequences.push('得到「' + name + '」（' + it.source + '）');
+  }
+  if ((r.items_add || []).length > 2) r.consequences.push('一回合最多得到兩件物品，其餘未入手');
+  for (const it of (r.items_remove || []).slice(0, 3)) {
+    const ex = state.items.find(i => i.name === it.name);
+    if (ex) { ex.qty = (ex.qty || 1) - clamp(Math.round(num(it.qty, 1)), 1, 20); if (ex.qty <= 0) state.items = state.items.filter(i => i !== ex); }
+  }
+  for (const rel of (r.relations || []).slice(0, 4)) {
+    if (!rel.name) continue;
+    const ex = state.relations.find(x => x.name === rel.name);
+    if (ex) { ex.stance = str(rel.stance || ex.stance, 10); ex.score = clamp(ex.score + clamp(Math.round(num(rel.score)), -20, 20), -100, 100); }
+    else state.relations.push({ name: str(rel.name, 30), stance: str(rel.stance || '中立', 10), score: clamp(Math.round(num(rel.score)), -20, 20) });
+    if (!state.knownChars.includes(rel.name)) state.knownChars.push(str(rel.name, 30));
+  }
+  for (const n of (r.characters_met || []).slice(0, 6))
+    if (n && !state.knownChars.includes(n)) state.knownChars.push(str(n, 30));
+  for (const c of (r.companions_add || []).slice(0, 2))
+    if (c.name && !state.companions.find(x => x.name === c.name)) state.companions.push({ name: str(c.name, 30), note: str(c.note, 80) });
+  for (const q of (r.quests || []).slice(0, 3)) {
+    if (!q.title) continue;
+    const ex = state.quests.find(x => x.title === q.title);
+    if (ex) ex.status = str(q.status || ex.status, 10);
+    else state.quests.push({ title: str(q.title, 60), status: str(q.status || '進行中', 10) });
+  }
+  if (r.location) state.location = str(r.location, 60);
+  if (r.time) state.time = str(r.time, 40);
+  state.options = (r.options || []).map(o => str(o, 120)).filter(Boolean).slice(0, 5);
+  if (state.options.length < 2) state.options = ['繼續觀察局勢', '找人打聽消息', '檢查背包與傷勢', '主動出擊'];
+  if (arenaMode && state.arena?.active) {
+    state.arena.hp = clamp(state.arena.hp + clamp(Math.round(num(r.arena?.opp_hp)), -45, 10), 0, state.arena.maxhp);
+    state.arena.morale = clamp(state.arena.morale + clamp(Math.round(num(r.arena?.opp_morale)), -30, 10), 0, 100);
+    state.arena.round += 1;
+    if (state.arena.hp <= 0 || state.arena.morale <= 0) {
+      const reward = 30 + state.arena.power * 15;
+      state.money += reward;
+      r.consequences.push('擂台獲勝，獎金 ' + reward + ' 界幣');
+      state.arena = { ...state.arena, active: false, won: true };
+    } else if (state.hp <= 5) {
+      state.hp = 5; state.injury = state.injury || '擂台重傷';
+      r.consequences.push('擂台落敗，夢氣見底，被抬下場療傷');
+      state.arena = { ...state.arena, active: false, won: false };
+    }
+  }
+  if (state.hp <= 0) {
+    state.hp = Math.ceil(state.maxhp * 0.25);
+    state.mp = Math.floor(state.maxmp / 2);
+    state.injury = '重傷昏迷';
+    state.location = '私人界域';
+    state.arena = state.arena?.active ? { ...state.arena, active: false, won: false } : state.arena;
+    r.consequences.push('夢氣歸零，你昏迷過去，在私人界域醒來（夢氣回復四分一，夢識回復一半）');
+    state.options = ['在私人界域休息療傷', '檢查傷勢與背包', '回想昏迷前發生了什麼', '勉強起身，重新出發'];
+  }
+  return state;
+}
+// 章節推進：每回合最多一章；結局章完成且該界回合>=12 先標記完成。回傳完成事件或 null。
+function applyMilestone(state, r, ctx) {
+  if (!ctx?.mainline || !r.milestone?.chapter_complete) return null;
+  const ch = state.chapter;
+  if (ch.done) return null;
+  const cur = ctx.mainline[ch.idx - 1];
+  if (ch.idx < 3) {
+    ch.idx += 1;
+    const next = ctx.mainline[ch.idx - 1];
+    r.consequences.push('主線推進：完成「' + cur.title + '」，進入第' + ch.idx + '章「' + next.title + '」');
+    return { type: 'chapter', idx: ch.idx };
+  }
+  if (ch.turnsInWorld >= 12) {
+    ch.done = true;
+    if (!state.completedWorlds.includes(ch.worldId)) state.completedWorlds.push(ch.worldId);
+    r.consequences.push('完成此界主線「' + cur.title + '」');
+    return { type: 'world_completed', worldId: ch.worldId };
+  }
+  r.consequences.push('結局已近，但在此界歷練未足（' + ch.turnsInWorld + '/12 回合），故事未肯放行，繼續走完餘下回合');
+  return { type: 'held', turnsInWorld: ch.turnsInWorld };
+}
+async function aiTurn(env, save, action, arenaMode, excludeN) {
+  const usage = await getUsage(env);
+  if (usage.neurons >= usage.cap) throw Object.assign(new Error('今日遊戲額度已用完（' + usage.cap + ' Neurons），08:00 HKT 重置。非 AI 功能照用。'), { status: 429 });
+  const ctx = await worldContext(env, save, action);
+  const recent = (await env.DB.prepare('SELECT action, narrative FROM turns WHERE save_id=? AND n<>? ORDER BY n DESC LIMIT 3').bind(save.id, excludeN ?? -1).all()).results.reverse();
+  const messages = buildPrompt(ctx, save, recent, action, arenaMode);
+  const promptChars = messages.reduce((a, m) => a + m.content.length, 0);
+  let result = null, totalNeurons = 0, lastText = '';
+  for (let attempt = 0; attempt < 2 && !result; attempt++) {
+    const msgs = attempt === 0 ? messages : [...messages, { role: 'assistant', content: lastText.slice(0, 500) },
+      { role: 'user', content: '上一個輸出不是合法JSON。只輸出符合格式的JSON物件，不要其他文字。/no_think' }];
+    const out = await env.AI.run(env.MODEL || '@cf/zai-org/glm-4.7-flash', { messages: msgs, max_tokens: 1500, temperature: 0.85, chat_template_kwargs: { enable_thinking: false } });
+    lastText = out?.response || out?.choices?.[0]?.message?.content || out?.result?.response || out?.result?.choices?.[0]?.message?.content || '';
+    const u = out?.usage || out?.result?.usage;
+    totalNeurons += u?.neurons ?? neuronsFor(promptChars, lastText.length, u).neurons;
+    result = parseModel(lastText);
+    if (result && (!result.narrative || String(result.narrative).length < 20)) result = null;
+  }
+  await addUsage(env, totalNeurons);
+  if (!result) throw Object.assign(new Error('AI 回合失敗，請再試一次。'), { status: 502 });
+  return { result, neurons: totalNeurons, ctx };
+}
+async function recordTurn(env, save, action, narrative, check, consequences) {
+  const n = save.turn_count + 1;
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO turns(save_id,n,action,narrative,options_json,check_json,consequences_json,state_json,created_at) VALUES(?,?,?,?,?,?,?,?,?)')
+      .bind(save.id, n, action, narrative, JSON.stringify(save.state.options || []), JSON.stringify(check || {}), JSON.stringify(consequences || []), JSON.stringify(save.state), Date.now()),
+    env.DB.prepare('UPDATE saves SET state_json=?, summary=?, turn_count=?, updated_at=? WHERE id=?')
+      .bind(JSON.stringify(save.state), save.summary || '', n, Date.now(), save.id),
+  ]);
+  save.turn_count = n;
+}
+async function doAiTurn(env, save, action, arenaMode, excludeN) {
+  const { result, neurons, ctx } = await aiTurn(env, save, action, arenaMode, excludeN);
+  save.state = applyResult(save.state, result, arenaMode, ctx, save.realm);
+  save.state.chapter.turnsInWorld += 1;
+  const event = arenaMode ? null : applyMilestone(save.state, result, ctx);
+  let completed = null;
+  if (event?.type === 'world_completed') {
+    const completedWorlds = await markWorldCompleted(env, event.worldId);
+    const w = WORLDS.find(x => x.id === event.worldId);
+    completed = { world_id: event.worldId, world_name: w?.name || '', starter: !!w?.starter,
+      advanced_unlocked: completedWorlds.some(id => WORLDS.find(x => x.id === id)?.starter) };
+    result.consequences.push(completed.starter
+      ? '起始世界完成，進階幻夢世界與自訂世界已經解鎖，可以跨界前往'
+      : '此界主線完成，紀錄已寫入你的角色');
+  }
+  if (result.memory_note) save.summary = ((save.summary || '') + ' ' + str(result.memory_note, 200)).slice(-1600);
+  return { result, neurons, completed };
+}
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    const path = url.pathname;
+    if (!path.startsWith('/api/')) return new Response(HTML, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+    await ensureSchema(env);
+    const body = req.method === 'GET' ? {} : await req.json().catch(() => ({}));
+    try {
+      if (path === '/api/login' && req.method === 'POST') {
+        const ip = req.headers.get('cf-connecting-ip') || 'unknown';
+        const att = await env.DB.prepare('SELECT * FROM login_attempts WHERE ip=?').bind(ip).first();
+        if (att && att.locked_until > Date.now()) return err('嘗試太多次，15 分鐘後再試。', 429);
+        if (String(body.pin || '') !== String(env.GAME_PIN)) {
+          const fails = (att?.fails || 0) + 1;
+          const locked = fails >= 5 ? Date.now() + 15 * 60000 : 0;
+          await env.DB.prepare('INSERT INTO login_attempts(ip,fails,locked_until) VALUES(?,?,?) ON CONFLICT(ip) DO UPDATE SET fails=?, locked_until=?')
+            .bind(ip, fails, locked, fails, locked).run();
+          return err('PIN 錯誤。', 401);
+        }
+        await env.DB.prepare('DELETE FROM login_attempts WHERE ip=?').bind(ip).run();
+        const exp = String(Date.now() + 30 * 86400000);
+        const sig = await hmac(env.SESSION_SECRET, exp);
+        return json({ ok: true }, 200, { 'set-cookie': `qj_session=${exp}.${sig}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000` });
+      }
+      if (path === '/api/logout') return json({ ok: true }, 200, { 'set-cookie': 'qj_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0' });
+      if (!(await authed(req, env))) return err('未登入。', 401);
+
+      if (path === '/api/worlds') {
+        const prof = await getProfile(env);
+        return json({ worlds: WORLDS, count: WORLDS.length,
+          completed_worlds: prof.completed_worlds, advanced_unlocked: prof.advanced_unlocked });
+      }
+      const mWorld = path.match(/^\/api\/worlds\/([^/]+)$/);
+      if (mWorld && req.method === 'GET') {
+        const w = WORLDS.find(x => x.id === mWorld[1]);
+        if (!w) return err('世界不存在。', 404);
+        const bible = getWorldBible(w);
+        const prof = await getProfile(env);
+        return json({ world: w, bible: { summary: bible.summary, chapters: bible.chapters,
+            characters: bible.characters, places: bible.places, factions: bible.factions,
+            mainline: bible.mainline, char_count: bible.charCount },
+          completed: prof.completed_worlds.includes(w.id), advanced_unlocked: prof.advanced_unlocked });
+      }
+      if (path === '/api/usage') return json(await getUsage(env));
+      if (path === '/api/profile' && req.method === 'GET') return json({ profile: await getProfile(env) });
+      if (path === '/api/profile/prologue' && req.method === 'POST') {
+        const name = str(body.name, 20).trim();
+        const gender = ['男','女','不透露'].includes(body.gender) ? body.gender : '';
+        if (!name) return err('夢中名字唔可以空白。');
+        if (!gender) return err('揀一個夢中形相先。');
+        await env.DB.prepare('INSERT INTO profile(id,name,gender,prologue_done_at) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, gender=excluded.gender, prologue_done_at=excluded.prologue_done_at')
+          .bind(name, gender, Date.now()).run();
+        return json({ ok: true, profile: { name, gender } });
+      }
+      if (path === '/api/start/propose' && req.method === 'POST') {
+        const prof = await getProfile(env);
+        const exclude = [prof.last_world_id, str(body.exclude_world_id, 20)].filter(Boolean);
+        const world = pickRandomStarter(exclude);
+        return json({ world: gateCard(world) });
+      }
+      if (path === '/api/saves' && req.method === 'GET') {
+        const rows = (await env.DB.prepare('SELECT id FROM saves ORDER BY updated_at DESC').all()).results;
+        const saves = [];
+        for (const r of rows) saves.push(publicSave(await getSave(env, r.id)));
+        return json({ saves });
+      }
+      if (path === '/api/saves' && req.method === 'POST') {
+        const world = body.world_id ? WORLDS.find(w => w.id === body.world_id) : null;
+        let custom = null;
+        if (body.custom_world_id) custom = await env.DB.prepare('SELECT * FROM custom_worlds WHERE id=?').bind(body.custom_world_id).first();
+        if (!world && !custom) return err('揀一個世界先。');
+        const prof = await getProfile(env);
+        if (!prof.advanced_unlocked && !(world && world.starter))
+          return err('未解鎖進階幻夢世界：第一次遊戲必須先由 14 個起始世界開始，至少完成一個起始世界主線，先可以進入進階或自訂世界。圖鑑可以先睇世界觀同角色名錄。', 403);
+        const names = ['沈行舟','陸青禾','顧長風','蘇晚晴','謝無咎','林照夜'];
+        const charName = str(body.char_name, 20).trim() || prof.name || names[Math.floor(Math.random() * names.length)];
+        const gender = ['男','女','不透露'].includes(body.gender) ? body.gender : (prof.gender || '不透露');
+        const save = await createSaveRecord(env, world, custom, charName, gender);
+        return json({ id: save.id, save: publicSave(save) });
+      }
+      const mSave = path.match(/^\/api\/saves\/([^/]+)(\/.*)?$/);
+      if (mSave) {
+        const save = await getSave(env, mSave[1]);
+        if (!save) return err('存檔不存在。', 404);
+        const sub = mSave[2] || '';
+        if (sub === '' && req.method === 'GET') {
+          const limit = clamp(Math.round(num(url.searchParams.get('limit'), 12)), 1, 50);
+          const beforeRaw = url.searchParams.get('before');
+          const before = beforeRaw == null ? null : Math.round(num(beforeRaw));
+          const rows = (before == null
+            ? await env.DB.prepare('SELECT n,action,narrative,check_json,consequences_json FROM turns WHERE save_id=? ORDER BY n DESC LIMIT ?').bind(save.id, limit).all()
+            : await env.DB.prepare('SELECT n,action,narrative,check_json,consequences_json FROM turns WHERE save_id=? AND n<? ORDER BY n DESC LIMIT ?').bind(save.id, before, limit).all()).results;
+          const turns = rows.reverse().map(t => ({ n: t.n, action: t.action, narrative: t.narrative, check: JSON.parse(t.check_json || '{}'), consequences: JSON.parse(t.consequences_json || '[]') }));
+          const oldest = turns.length ? turns[0].n : null;
+          const bookmarks = (await env.DB.prepare('SELECT id,label,turn_n,created_at FROM bookmarks WHERE save_id=? ORDER BY created_at DESC').bind(save.id).all()).results;
+          return json({ save: publicSave(save), turns, bookmarks,
+            has_more: oldest != null && oldest > 0, oldest_n: oldest });
+        }
+        if (sub === '' && req.method === 'DELETE') {
+          await env.DB.batch(['turns','bookmarks'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE save_id=?`).bind(save.id))
+            .concat([env.DB.prepare('DELETE FROM saves WHERE id=?').bind(save.id)]));
+          return json({ ok: true });
+        }
+        if (sub === '/note') { await env.DB.prepare('UPDATE saves SET note=? WHERE id=?').bind(str(body.note, 30), save.id).run(); return json({ ok: true }); }
+        if (sub === '/restart') {
+          const world = WORLDS.find(w => w.id === save.world_id);
+          let custom = null;
+          if (save.custom_world_id) custom = await env.DB.prepare('SELECT * FROM custom_worlds WHERE id=?').bind(save.custom_world_id).first();
+          const state = initialState(world, custom);
+          const open = openingScene(world, custom, save.char_name, state);
+          state.options = open.options;
+          await env.DB.batch([
+            env.DB.prepare('DELETE FROM turns WHERE save_id=?').bind(save.id),
+            env.DB.prepare('DELETE FROM bookmarks WHERE save_id=?').bind(save.id),
+            env.DB.prepare('UPDATE saves SET state_json=?, summary=?, turn_count=0, updated_at=? WHERE id=?').bind(JSON.stringify(state), '', Date.now(), save.id),
+            env.DB.prepare('INSERT INTO turns(save_id,n,action,narrative,options_json,check_json,consequences_json,state_json,created_at) VALUES(?,0,?,?,?,?,?,?,?)')
+              .bind(save.id, '', open.narrative, JSON.stringify(open.options), '{}', '[]', JSON.stringify(state), Date.now()),
+          ]);
+          return json({ ok: true });
+        }
+        if (sub === '/reset' && req.method === 'POST') {
+          // 重置遊戲：隨機（或指定）起始世界新開，completed_worlds 解鎖保留，名字性別保留
+          const prof = await getProfile(env);
+          let world = body.world_id ? WORLDS.find(w => w.id === body.world_id) : null;
+          if (body.world_id && !world) return err('世界不存在。', 404);
+          if (!world) world = pickRandomStarter([prof.last_world_id, save.state.worldId].filter(Boolean));
+          if (!prof.advanced_unlocked && !world.starter)
+            return err('未解鎖進階幻夢世界：重置都要先由起始世界開始，完成一個先解鎖進階。', 403);
+          const state = initialState(world, null);
+          const open = openingScene(world, null, save.char_name, state);
+          state.options = open.options;
+          await env.DB.batch([
+            env.DB.prepare('DELETE FROM turns WHERE save_id=?').bind(save.id),
+            env.DB.prepare('DELETE FROM bookmarks WHERE save_id=?').bind(save.id),
+            env.DB.prepare('UPDATE saves SET world_id=?, custom_world_id=NULL, state_json=?, summary=?, turn_count=0, updated_at=? WHERE id=?')
+              .bind(world.id, JSON.stringify(state), '', Date.now(), save.id),
+            env.DB.prepare('INSERT INTO turns(save_id,n,action,narrative,options_json,check_json,consequences_json,state_json,created_at) VALUES(?,0,?,?,?,?,?,?,?)')
+              .bind(save.id, '', open.narrative, JSON.stringify(open.options), '{}', '[]', JSON.stringify(state), Date.now()),
+          ]);
+          await setLastWorld(env, world.id);
+          const fresh = await getSave(env, save.id);
+          return json({ ok: true, world: gateCard(world), save: publicSave(fresh) });
+        }
+        if (sub === '/skills/forget' && req.method === 'POST') {
+          const name = str(body.name, 30);
+          const before = save.state.skills.length;
+          save.state.skills = save.state.skills.filter(s => s.name !== name);
+          if (save.state.skills.length === before) return err('搵唔到呢個技能。', 404);
+          delete save.state.train[name];
+          await env.DB.prepare('UPDATE saves SET state_json=?, updated_at=? WHERE id=?')
+            .bind(JSON.stringify(save.state), Date.now(), save.id).run();
+          return json({ ok: true, state: save.state });
+        }
+        if (sub === '/items/drop' && req.method === 'POST') {
+          const name = str(body.name, 40);
+          const ex = save.state.items.find(i => i.name === name);
+          if (!ex) return err('背包冇呢件物品。', 404);
+          const qty = body.qty === 'all' ? ex.qty : clamp(Math.round(num(body.qty, 1)), 1, ex.qty);
+          ex.qty -= qty;
+          if (ex.qty <= 0) save.state.items = save.state.items.filter(i => i !== ex);
+          await env.DB.prepare('UPDATE saves SET state_json=?, updated_at=? WHERE id=?')
+            .bind(JSON.stringify(save.state), Date.now(), save.id).run();
+          return json({ ok: true, state: save.state });
+        }
+        if (sub === '/turn' && req.method === 'POST') {
+          const action = str(body.action, 500).trim();
+          if (!action) return err('行動唔可以空白。');
+          const arenaMode = !!(body.arena && save.state.arena?.active);
+          const { result, neurons, completed } = await doAiTurn(env, save, action, arenaMode);
+          await recordTurn(env, save, action, str(result.narrative, 4000), result.check || {},
+            (result.consequences || []).map(c => str(c, 160)).slice(0, 10));
+          return json({ ok: true, neurons, usage: await getUsage(env), completed });
+        }
+        if (sub === '/undo' && req.method === 'POST') {
+          if (save.turn_count < 1) return err('未有回合可以回滾。');
+          const last = await env.DB.prepare('SELECT * FROM turns WHERE save_id=? AND n=?').bind(save.id, save.turn_count).first();
+          const prev = await env.DB.prepare('SELECT * FROM turns WHERE save_id=? AND n=?').bind(save.id, save.turn_count - 1).first();
+          if (!last || !prev) return err('搵唔到上一回合狀態。');
+          await env.DB.batch([
+            env.DB.prepare('DELETE FROM turns WHERE save_id=? AND n=?').bind(save.id, save.turn_count),
+            env.DB.prepare('UPDATE saves SET state_json=?, turn_count=?, updated_at=? WHERE id=?')
+              .bind(JSON.stringify(migrateState(JSON.parse(prev.state_json), save.world_id)), save.turn_count - 1, Date.now(), save.id),
+          ]);
+          return json({ ok: true, action: last.action });
+        }
+        if (sub === '/regenerate' && req.method === 'POST') {
+          if (save.turn_count < 1) return err('未有回合可以重新生成。');
+          const last = await env.DB.prepare('SELECT * FROM turns WHERE save_id=? AND n=?').bind(save.id, save.turn_count).first();
+          const prev = await env.DB.prepare('SELECT * FROM turns WHERE save_id=? AND n=?').bind(save.id, save.turn_count - 1).first();
+          if (!last || !prev || !last.action) return err('搵唔到上一回合。');
+          const arenaMode = !!(JSON.parse(prev.state_json).arena?.active);
+          save.state = migrateState(JSON.parse(prev.state_json), save.world_id);
+          save.turn_count = save.turn_count - 1;
+          const { result, neurons, completed } = await doAiTurn(env, save, last.action, arenaMode, last.n);
+          await env.DB.prepare('DELETE FROM turns WHERE save_id=? AND n=?').bind(save.id, last.n).run();
+          await recordTurn(env, save, last.action, str(result.narrative, 4000), result.check || {},
+            (result.consequences || []).map(c => str(c, 160)).slice(0, 10));
+          return json({ ok: true, neurons, usage: await getUsage(env), completed });
+        }
+        if (sub === '/travel' && req.method === 'POST') {
+          const target = WORLDS.find(w => w.id === body.world_id);
+          if (!target) return err('世界不存在。', 404);
+          const prof = await getProfile(env);
+          if (!prof.advanced_unlocked && !target.starter)
+            return err('未解鎖進階幻夢世界：至少完成一個起始世界主線，先可以跨界去進階世界。', 403);
+          if (save.state.worldId === target.id) return err('你已經喺呢個世界。');
+          const fare = 20 + target.danger * 5;
+          if (save.state.money < fare) return err(`船資要 ${fare} 界幣，你得 ${save.state.money}。先喺故事接委託賺錢。`);
+          save.state.money -= fare;
+          save.state.worldId = target.id;
+          save.custom_world_id = null;
+          const bible = getWorldBible(target);
+          save.state.location = bible.places[0].name;
+          save.state.arena = null;
+          save.state.chapter = { worldId: target.id, idx: 1, turnsInWorld: 0,
+            done: prof.completed_worlds.includes(target.id) };
+          for (const r of target.rep) if (!(r in save.state.reputation)) save.state.reputation[r] = 0;
+          save.state.options = ['先摸清呢界嘅規矩', '找本地人打聽消息', '找地方落腳休整', '主動捲入眼前事件'];
+          const ch = bible.mainline[0];
+          const narrative = `跨界門在身後合上，${save.char_name}踏入${target.name}（${target.domain}），站在${bible.places[0].name}。${target.hook}\n你學過的技能、背包裡的物品、同伴與恩怨都還在——入界不能重新設定本事，只能帶著一路走來的自己。這裡的規矩要重新適應：${target.rule}\n主線第一章「${ch.title}」展開：${ch.goal}`;
+          await recordTurn(env, save, `跨界前往${target.name}（船資 ${fare} 界幣）`, narrative, {},
+            [`船資 -${fare} 界幣`, '已學技能、背包物品、同伴、恩怨全部保留']);
+          await env.DB.prepare('UPDATE saves SET world_id=?, custom_world_id=NULL WHERE id=?').bind(target.id, save.id).run();
+          await setLastWorld(env, target.id);
+          return json({ ok: true });
+        }
+        if (sub === '/domain' && req.method === 'POST') {
+          const st = save.state; let message = '';
+          if (body.kind === 'rest') { const heal = Math.round(st.maxhp * 0.4); st.hp = clamp(st.hp + heal, 0, st.maxhp); const mpHeal = Math.round(st.maxmp * 0.6); st.mp = clamp(st.mp + mpHeal, 0, st.maxmp); if (st.hp > st.maxhp * 0.7) st.injury = ''; message = `休息療傷，夢氣 +${heal}（${st.hp}/${st.maxhp}），夢識 +${mpHeal}（${st.mp}/${st.maxmp}）。`; }
+          else if (body.kind === 'train') {
+            const sk = st.skills.find(s => s.name === body.skill) || st.skills[0];
+            if (!sk) return err('未有技能可演武。先喺故事入面學藝。');
+            if (st.mp < 10) return err('夢識不足（要 10），先休息回復。');
+            st.mp -= 10;
+            sk.proficiency = (sk.proficiency || 0) + 34;
+            if (sk.proficiency >= 100) { sk.level = clamp(sk.level + 1, 1, 12); sk.proficiency -= 100; message = `演武有成，${sk.name} 升到 Lv.${sk.level}，夢識 -10（${st.mp}/${st.maxmp}）。`; }
+            else message = `演武 ${sk.name}（熟練度 ${sk.proficiency}/100），夢識 -10（${st.mp}/${st.maxmp}）。`;
+          } else message = '整理好背包，心裡有數。';
+          await env.DB.prepare('UPDATE saves SET state_json=?, updated_at=? WHERE id=?').bind(JSON.stringify(st), Date.now(), save.id).run();
+          return json({ ok: true, message, state: st });
+        }
+        if (sub === '/arena/start' && req.method === 'POST') {
+          if (save.state.arena?.active) return err('已經喺擂台上面。');
+          const power = save.realm + Math.floor(Math.random() * 2);
+          const names = ['鐵臂羅漢','快劍阿七','毒掌娘子','摔跤王巴圖','影子拳手','老鏢師韓鐵'];
+          const name = names[Math.floor(Math.random() * names.length)];
+          save.state.arena = { name, power, hp: 50 + power * 18, maxhp: 50 + power * 18, morale: 80, round: 1, active: true };
+          save.state.options = ['正面硬撼，試對方深淺', '游走觀察，找對方破綻', '言語挑釁，亂對方心神', '守勢拖延，耗對方體力'];
+          await recordTurn(env, save, '上擂台挑戰' + name, `鑼聲一響，${name}躍上擂台，抱拳道：「請。」台下目光全聚過來，這一戰的獎金與名聲，都要用真本事換。`, {}, ['擂台開始']);
+          return json({ ok: true });
+        }
+        if (sub === '/bookmarks' && req.method === 'POST') {
+          const id = uid();
+          await env.DB.prepare('INSERT INTO bookmarks(id,save_id,label,turn_n,state_json,summary,created_at) VALUES(?,?,?,?,?,?,?)')
+            .bind(id, save.id, str(body.label || '書籤', 30), save.turn_count, JSON.stringify(save.state), save.summary || '', Date.now()).run();
+          return json({ ok: true, id });
+        }
+        const mMark = sub.match(/^\/bookmarks\/([^/]+)(\/rewind)?$/);
+        if (mMark) {
+          const bm = await env.DB.prepare('SELECT * FROM bookmarks WHERE id=? AND save_id=?').bind(mMark[1], save.id).first();
+          if (!bm) return err('書籤不存在。', 404);
+          if (mMark[2]) {
+            await env.DB.batch([
+              env.DB.prepare('DELETE FROM turns WHERE save_id=? AND n>?').bind(save.id, bm.turn_n),
+              env.DB.prepare('UPDATE saves SET state_json=?, summary=?, turn_count=?, updated_at=? WHERE id=?')
+                .bind(JSON.stringify(migrateState(JSON.parse(bm.state_json), save.world_id)), bm.summary, bm.turn_n, Date.now(), save.id),
+            ]);
+            return json({ ok: true });
+          }
+          await env.DB.prepare('DELETE FROM bookmarks WHERE id=?').bind(bm.id).run();
+          return json({ ok: true });
+        }
+        if (sub === '/export') {
+          const n = clamp(Math.round(num(url.searchParams.get('n'), 20)), 1, 50);
+          const turns = (await env.DB.prepare('SELECT n,action,narrative FROM turns WHERE save_id=? ORDER BY n DESC LIMIT ?').bind(save.id, n).all()).results.reverse();
+          const text = `《電子幻夢館》${save.char_name} · ${save.world_name}\n\n` + turns.map(t => `【第${t.n}回合】${t.action ? '\n你：' + t.action : ''}\n${t.narrative}`).join('\n\n');
+          return new Response(text, { headers: { 'content-type': 'text/plain; charset=utf-8', 'content-disposition': 'attachment; filename="dianzi-huanmeng-export.txt"' } });
+        }
+      }
+      if (path === '/api/custom-worlds' && req.method === 'GET') {
+        const rows = (await env.DB.prepare('SELECT * FROM custom_worlds ORDER BY updated_at DESC').all()).results;
+        return json({ worlds: rows.map(c => ({ ...c, npc_cards: JSON.parse(c.npc_cards_json || '[]') })) });
+      }
+      if ((path === '/api/custom-worlds' && req.method === 'POST') || /^\/api\/custom-worlds\/[^/]+$/.test(path)) {
+        const id = path.split('/')[3];
+        if (req.method === 'DELETE') { await env.DB.prepare('DELETE FROM custom_worlds WHERE id=?').bind(id).run(); return json({ ok: true }); }
+        if (!str(body.name, 40).trim()) return err('世界名稱必填。');
+        if (!str(body.doc, 7500).trim()) return err('世界觀文件必填。');
+        const npc = (body.npc_cards || []).slice(0, 20).map(n => ({ name: str(n.name, 30), card: str(n.card, 1200) })).filter(n => n.name);
+        const vals = [str(body.name, 40), str(body.intro, 200), str(body.genre || '其他', 20), str(body.doc, 7500),
+          ['low','mid','high'].includes(body.event_freq) ? body.event_freq : 'mid',
+          ['auto','clock','shichen'].includes(body.time_system) ? body.time_system : 'auto',
+          str(body.protagonist_card, 1200), JSON.stringify(npc), Date.now()];
+        if (req.method === 'POST') {
+          const nid = uid();
+          await env.DB.prepare('INSERT INTO custom_worlds(id,name,intro,genre,doc,event_freq,time_system,protagonist_card,npc_cards_json,updated_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+            .bind(nid, ...vals, Date.now()).run();
+          return json({ ok: true, id: nid });
+        }
+        await env.DB.prepare('UPDATE custom_worlds SET name=?,intro=?,genre=?,doc=?,event_freq=?,time_system=?,protagonist_card=?,npc_cards_json=?,updated_at=? WHERE id=?')
+          .bind(...vals, id).run();
+        return json({ ok: true, id });
+      }
+      return err('找不到呢個接口。', 404);
+    } catch (e) {
+      return err(e.message || '伺服器錯誤', e.status || 500);
+    }
+  },
+};

@@ -1,0 +1,33 @@
+CREATE TABLE IF NOT EXISTS saves (
+  id TEXT PRIMARY KEY, note TEXT DEFAULT '', world_id TEXT, custom_world_id TEXT,
+  char_name TEXT, gender TEXT, background TEXT DEFAULT '', opening TEXT DEFAULT '',
+  state_json TEXT NOT NULL, summary TEXT DEFAULT '', turn_count INTEGER DEFAULT 0,
+  created_at INTEGER, updated_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS turns (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, save_id TEXT, n INTEGER, action TEXT,
+  narrative TEXT, options_json TEXT, check_json TEXT, consequences_json TEXT,
+  state_json TEXT, created_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_turns_save ON turns(save_id, n);
+CREATE TABLE IF NOT EXISTS bookmarks (
+  id TEXT PRIMARY KEY, save_id TEXT, label TEXT, turn_n INTEGER,
+  state_json TEXT, summary TEXT, created_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS custom_worlds (
+  id TEXT PRIMARY KEY, name TEXT, intro TEXT DEFAULT '', genre TEXT DEFAULT '其他',
+  doc TEXT, event_freq TEXT DEFAULT 'mid', time_system TEXT DEFAULT 'auto',
+  protagonist_card TEXT DEFAULT '', npc_cards_json TEXT DEFAULT '[]',
+  created_at INTEGER, updated_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS usage (
+  day TEXT PRIMARY KEY, neurons REAL DEFAULT 0, calls INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS login_attempts (
+  ip TEXT PRIMARY KEY, fails INTEGER DEFAULT 0, locked_until INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS profile (
+  id INTEGER PRIMARY KEY CHECK(id=1), name TEXT DEFAULT '', gender TEXT DEFAULT '',
+  prologue_done_at INTEGER DEFAULT 0, completed_worlds_json TEXT DEFAULT '[]',
+  last_world_id TEXT DEFAULT ''
+);

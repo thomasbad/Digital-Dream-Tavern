@@ -131,8 +131,9 @@ var S={view:'login',saves:[],worlds:[],customs:[],save:null,turns:[],bookmarks:[
  drawer:false,panel:null,optSheet:false,aaOpen:false,atlasTab:'starter',pendingAction:'',pro:null,
  detail:null,detailTab:'lore',charOpen:null,completedMsg:'',gate:null,resetFor:null,pendingReset:null,
  hasMore:false,oldestN:null,pendingTurn:false,atBottom:true,cardOpen:{},reveal:null,scrollTurn:null,stickBottom:false,localMeta:null,localConflict:null,importMsg:''};
-var THEMES=[['night','夜'],['day','醒'],['fog','霧']];
+var THEMES=[['night','🌙','夜','黑'],['day','☀️','醒','白'],['fog','⭐️','霧','灰']];
 var theme=localStorage.getItem('hm_theme')||'night';
+if(!THEMES.some(function(t){return t[0]===theme}))theme='night';
 var fontKey=localStorage.getItem('hm_font')||'m';
 var lhKey=localStorage.getItem('hm_lh')||'m';
 var FONTS={s:16,m:19,l:22,xl:26}, LHS={tight:1.55,m:1.9,loose:2.3};
@@ -143,15 +144,16 @@ function cycleTheme(){var i=0;THEMES.forEach(function(t,j){if(t[0]===theme)i=j})
  theme=THEMES[(i+1)%3][0];localStorage.setItem('hm_theme',theme);applyPrefs()}
 function setFont(k){fontKey=k;localStorage.setItem('hm_font',k);applyPrefs();render()}
 function setLh(k){lhKey=k;localStorage.setItem('hm_lh',k);applyPrefs();render()}
+function disp(s){return String(s==null?'':s).replace(/夢氣/g,'血量').replace(/夢識/g,'氣脈').replace(/仁德/g,'正義').replace(/戾氣/g,'暴力').replace(/隱秘/g,'隱密')}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function api(p,m,b){return fetch(p,{method:m||'GET',headers:{'content-type':'application/json'},body:b?JSON.stringify(b):undefined}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j})})}
 function el(id){return document.getElementById(id)}
 function unlocked(){return !!(S.profile&&S.profile.advanced_unlocked)}
 function customUnlocked(){return !!(S.profile&&S.profile.custom_unlocked)}
-function renderTop(){var label='夜';THEMES.forEach(function(t){if(t[0]===theme)label=t[1]});
+function renderTop(){var cur=THEMES[0];THEMES.forEach(function(t){if(t[0]===theme)cur=t});var label=cur[1];
  var money=S.save?S.save.state.money:'—';
  var u=S.usage?Math.round(S.usage.neurons)+' / '+S.usage.cap:'—';
- el('topbar').innerHTML='<button class="themeBtn" title="切換閱讀背景：夜／醒／霧" onclick="cycleTheme()">'+label+'</button>'
+ el('topbar').innerHTML='<button class="themeBtn" title="閱讀背景：'+cur[2]+'（'+cur[3]+'），撳切換 🌙／☀️／⭐️" aria-label="閱讀背景：'+cur[2]+'（'+cur[3]+'），撳切換" onclick="cycleTheme()">'+label+'</button>'
  +'<button class="aaBtn" onclick="S.aaOpen=!S.aaOpen;renderLayers()">Aa</button><div class="sp"></div>'
  +'<span class="pill">界幣 <b>'+money+'</b></span><span class="pill" title="今日遊戲額度用量，08:00 HKT 重置">額度 <b>'+u+'</b></span>'
  +'<button class="gearBtn" title="事務選單" aria-label="事務選單" onclick="S.drawer=true;renderLayers()">'
@@ -207,7 +209,7 @@ function renderLayers(){var h='';
  if(S.aaOpen){h+='<div class="overlay" onclick="S.aaOpen=false;renderLayers()"></div><div class="aaPop">'
   +'<div class="row"><span class="mut">字號</span>'+[['s','小'],['m','中'],['l','大'],['xl','特大']].map(function(o){return '<button class="'+(fontKey===o[0]?'on':'')+'" onclick="setFont(\\''+o[0]+'\\')">'+o[1]+'</button>'}).join('')+'</div>'
   +'<div class="row"><span class="mut">行距</span>'+[['tight','緊'],['m','中'],['loose','鬆']].map(function(o){return '<button class="'+(lhKey===o[0]?'on':'')+'" onclick="setLh(\\''+o[0]+'\\')">'+o[1]+'</button>'}).join('')+'</div>'
-  +'<div class="mut">左上角「夜／醒／霧」一個掣切換黑／白／灰閱讀背景。字號行距即時生效。</div></div>'}
+  +'<div class="mut">左上角 🌙（夜／黑）／☀️（醒／白）／⭐️（霧／灰）一個掣切換閱讀背景。字號行距即時生效。</div></div>'}
  if(S.drawer)h+=viewDrawer();
  if(S.panel)h+=viewPanel();
  if(S.optSheet&&S.save){h+='<div class="overlay" onclick="S.optSheet=false;renderLayers()"></div><div class="sheet"><div class="in"><div class="optHead">點一項就送出，唔使打字</div>'
@@ -347,7 +349,7 @@ function viewShelf(){var h='<h3>存檔書架</h3>';
  h+='<button class="btn-gold" style="width:100%;padding:14px;letter-spacing:.3em" onclick="proposeGate(null)">新 人 生 · 夢 門 隨 機 派 界</button>'
   +'<div class="mut" style="text-align:center;margin:6px 0 12px">夢門會隨機揀一個起始世界俾你；想自己揀，去諸界圖鑑。</div>';
  if(!S.saves.length)h+='<div class="card">未有存檔。撳上面「新人生」，夢門即刻派界開局。</div>';
- S.saves.forEach(function(s){h+='<div class="card"><b class="gold">'+esc(s.char_name)+'</b> <span class="tag">'+esc(s.world_name)+'</span><span class="tag">第 '+s.turn_count+' 回合</span><span class="tag">'+esc(s.realm_name)+'</span>'
+ S.saves.forEach(function(s){h+='<div class="card"><b class="gold">'+esc(s.char_name)+'</b> <span class="tag">'+esc(s.world_name)+'</span><span class="tag">第 '+s.turn_count+' 回合</span><span class="tag">境界 '+(s.realm||1)+'</span>'
   +'<div class="mut">'+esc(s.note||'')+' 更新：'+new Date(s.updated_at).toLocaleString('zh-HK')+'</div>'
   +'<div class="row"><button class="btn-gold" onclick="openSave(\\''+s.id+'\\')">續玩</button>'
   +'<button onclick="noteSave(\\''+s.id+'\\')">備註</button><button onclick="resetSheet(\\''+s.id+'\\')">重置遊戲</button>'
@@ -441,7 +443,7 @@ function viewCreate(){var w=S.createWorld,c=S.createCustom;
  +(locked?'<div class="card"><b class="gold">未解鎖</b><div class="mut">'+(c?'完成至少一個進階世界十二章主線，先可以進入自訂世界。':'先完成一個起始世界十二章主線，先可以進入進階世界。')+'</div></div>'
  :'<div class="card"><label>角色姓名</label><input id="cname" maxlength="20" value="'+esc(preName)+'" placeholder="留白用夢中名字">'
  +'<label>性別</label><select id="cgender">'+['男','女','不透露'].map(function(g){return '<option'+(preGender===g?' selected':'')+'>'+g+'</option>'}).join('')+'</select>'
- +'<div class="card" style="margin:10px 0"><b>入界條件</b><div class="mut">唔可以預先設定技能、道具、身世或四維。新角色：體魄 10／心智 10／機運 0／魅力 10，仁德／戾氣／名聲／隱秘 0，夢氣夢識全滿，零技能、空背包、界幣 0。技能要喺故事入面學藝、拜師、頓悟；道具要拾取、購買、打造或受贈。</div></div>'
+ +'<div class="card" style="margin:10px 0"><b>入界條件</b><div class="mut">唔可以預先設定技能、道具、身世或四維。新角色：體魄 10／心智 10／機運 0／魅力 10，正義／暴力／名聲／隱密 0，血量氣脈全滿，零技能、空背包、界幣 0。技能要喺故事入面學藝、拜師、頓悟；道具要拾取、購買、打造或受贈。</div></div>'
  +'<div class="err" id="err"></div><button class="btn-gold" style="width:100%" onclick="createSave()">入 此 界</button></div>')}
 function createSave(){var body={world_id:S.createWorld?S.createWorld.id:null,custom_world_id:S.createCustom?S.createCustom.id:null,
   char_name:el('cname').value,gender:el('cgender').value};
@@ -506,8 +508,8 @@ function viewGuide(){return '<h3>新手教學</h3><div class="card">'
  +'第三，捲動閱讀。序章同故事都係連續捲動嘅小說流，舊回合喺上、新回合喺下；右邊上下掣跳回合，向上捲睇歷史嗰陣唔會俾人拉返落去，新內容到會出「回到底部」掣。</p><p class="narr">'
  +'第四，每回合兩種玩法。點右下「選項」開編號面板，點一項即送出；或者喺底部自己打字出手，寫得越具體越著數——指出敵人破綻、用現場物件、講大話同時暗算，都有機會越階翻盤。齋寫「我打佢」，就係硬拚食虧。用 ** 包住想達成嘅結果係粗體宣告，系統按實力裁決，唔可以跳章、唔可以憑空學神功執神器。送出後正文會逐段浮現，撳一下顯示全部。</p><p class="narr">'
  +'第五，技能道具只能玩出嚟。入界唔可以預先設定本事同裝備，新角色零技能空背包。技能要學藝、拜師、頓悟；道具要拾取、購買、打造、受贈。技能上限 12 個、背包 40 格，滿咗要去角色卡忘記技能、背包卡丟掉物品。</p><p class="narr">'
- +'第六，行動卡。每回合正文之後會出行動卡：境界、夢識（氣）、夢氣（血量）、地點時間，同體魄／心智／機運／魅力、仁德／戾氣／名聲／隱秘八格，撳卡頭可以摺疊。施展技能消耗夢識，休息同私人界域回復；夢氣歸零會昏迷，喺私人界域醒來。</p><p class="narr">'
- +'第七，左上角一個掣切換夜、醒、霧三種閱讀背景，Aa 調字號行距，右上角齒輪係事務選單，有角色卡、背包卡、諸界圖鑑、紀事重讀、書籤回溯、擂台、存檔管理同重溫序章；右下「選項」掣係故事選項。</p><p class="narr">'
+ +'第六，行動卡。每回合正文之後會出行動卡：狀態、血量、氣脈、地點時間，同體魄／心智／機運／魅力、正義／暴力／名聲／隱密八格，撳卡頭可以摺疊。施展技能消耗氣脈，休息同私人界域回復；血量歸零會昏迷，喺私人界域醒來。</p><p class="narr">'
+ +'第七，左上角一個掣切換 🌙 夜、☀️ 醒、⭐️ 霧三種閱讀背景，Aa 調字號行距，右上角齒輪係事務選單，有角色卡、背包卡、諸界圖鑑、紀事重讀、書籤回溯、擂台、存檔管理同重溫序章；右下「選項」掣係故事選項。</p><p class="narr">'
  +'第八，自訂世界同存檔。完成進階世界後，輸入簡短世界觀就可以生成自訂世界，亦可以匯入其他玩家嘅 .dreamworld；遊玩自訂世界嗰陣，事務選單有「匯出自訂幻夢」分享俾人。存檔管理可以匯出／匯入存檔，每次行動亦會自動本地存檔。親密情節會以隱義方式淡出過場，唔會出警告打斷故事。第九，額度。每回合用 Cloudflare 免費額度，遊戲每日上限 8,000 Neurons，朝早八點重置，唔使俾錢。'
  +'</p></div><div class="row"><button onclick="go(\\'shelf\\')">存檔書架</button><button onclick="go(\\'atlas\\')">諸界圖鑑</button></div>'}
 /* ---------- 遊戲（捲動小說流 + 行動卡） ---------- */
@@ -539,7 +541,7 @@ function loadEarlier(){if(!S.hasMore||S.oldestN==null)return;
  }).catch(function(e){alert(e.message)})}
 function st(){return S.save.state}
 function statGrid(x){var cells=[['體魄',x.stats.body],['心智',x.stats.mind],['機運',x.stats.luck],['魅力',x.stats.charm],
- ['仁德',x.virtues.benevolence],['戾氣',x.virtues.wrath],['名聲',x.virtues.fame],['隱秘',x.virtues.secrecy]];
+ ['正義',x.virtues.benevolence],['暴力',x.virtues.wrath],['名聲',x.virtues.fame],['隱密',x.virtues.secrecy]];
  return '<div class="statGrid">'+cells.map(function(c){
   return '<div class="statCell"><div class="k">'+c[0]+'</div><div class="v">'+c[1]+'</div></div>'}).join('')+'</div>'}
 function actionCard(t,isLast){var s=S.save,x=st();
@@ -547,10 +549,10 @@ function actionCard(t,isLast){var s=S.save,x=st();
  var ch=x.chapter||{};
  var open=S.cardOpen[t.n];if(open===undefined)open=isLast;
  var h='<div class="actionCard"><div class="cardHead" onclick="toggleCard('+t.n+','+(isLast?'true':'false')+')">'
- +'<span><span class="realm">'+esc(s.realm_name)+'</span></span>'
- +'<span class="fold">'+esc(s.char_name)+' · 第 '+t.n+' 回合 '+(open?'▴':'▾')+'</span></div>'
- +'<div class="bars"><span>夢識</span><div class="bar mp"><i style="width:'+Math.max(0,mp/maxmp*100)+'%"></i></div><span>'+mp+'</span>'
- +'<span>夢氣</span><div class="bar hp"><i style="width:'+Math.max(0,x.hp/x.maxhp*100)+'%"></i></div><span>'+x.hp+'</span></div>';
+ +'<span><span class="realm">狀態</span></span>'
+ +'<span class="fold">'+esc(s.char_name)+' · 境界 '+(s.realm||1)+' · 第 '+t.n+' 回合 '+(open?'▴':'▾')+'</span></div>'
+ +'<div class="bars"><span>血量</span><div class="bar hp"><i style="width:'+Math.max(0,x.hp/x.maxhp*100)+'%"></i></div><span>'+x.hp+'</span>'
+ +'<span>氣脈</span><div class="bar mp"><i style="width:'+Math.max(0,mp/maxmp*100)+'%"></i></div><span>'+mp+'</span></div>';
  if(open){
   h+='<div class="loc">• '+esc(x.location||s.world_name)+' · '+esc(x.time||'')+(x.injury?' · 傷勢：'+esc(x.injury):'')
   +(ch.worldId?' · 主線第'+ch.idx+'/12章（此界 '+ch.turnsInWorld+' 回合'+(ch.done?'，已完成':'')+'）':'')+'</div>'
@@ -570,12 +572,12 @@ function turnHtml(t,isLast){
  var revealing=S.reveal&&S.reveal.n===t.n&&S.reveal.idx<ps.length;
  var show=revealing?ps.slice(0,S.reveal.idx):ps;
  h+='<div class="narr"'+(revealing?' onclick="revealAll()" title="撳一下顯示全部"':'')+'>'
-  +show.map(function(pp,i){return '<p'+(revealing&&i===show.length-1?' class="revealP"':'')+'>'+esc(pp)+'</p>'}).join('')+'</div>';
+  +show.map(function(pp,i){return '<p'+(revealing&&i===show.length-1?' class="revealP"':'')+'>'+esc(disp(pp))+'</p>'}).join('')+'</div>';
  if(revealing){h+='<div class="mut" style="text-align:center">撳正文顯示全部</div></section>';return h}
  var hasCheck=t.check&&t.check.result,hasCons=t.consequences&&t.consequences.length;
  if(hasCheck||hasCons)h+='<details class="changes"'+(isLast?' open':'')+'><summary>本回合變動</summary>'
-  +(hasCheck?'<div class="check">檢定：'+esc(t.check.stat||'')+(t.check.skill?' · '+esc(t.check.skill):'')+' · 難度 '+esc(t.check.difficulty||'')+' · <b class="gold">'+esc(t.check.result)+'</b><br>'+esc(t.check.reason||'')+'</div>':'')
-  +(hasCons?'<div class="cons">'+t.consequences.map(esc).join('；')+'</div>':'')+'</details>';
+  +(hasCheck?'<div class="check">檢定：'+esc(t.check.stat||'')+(t.check.skill?' · '+esc(t.check.skill):'')+' · 難度 '+esc(t.check.difficulty||'')+' · <b class="gold">'+esc(t.check.result)+'</b><br>'+esc(disp(t.check.reason||''))+'</div>':'')
+  +(hasCons?'<div class="cons">'+t.consequences.map(function(c){return esc(disp(c))}).join('；')+'</div>':'')+'</details>';
  h+=actionCard(t,isLast);
  if(isLast&&S.save.turn_count>=1&&!S.pendingTurn)
   h+='<div style="text-align:center"><button class="btn-sm" onclick="regen()">↻ 重新生成（用額度）</button> <button class="btn-sm" onclick="undoTurn()">換個行動重寫</button></div>';
@@ -645,16 +647,16 @@ function travel(id){api('/api/saves/'+S.save.id+'/travel','POST',{world_id:id}).
 /* ---------- 角色卡 / 背包卡 ---------- */
 function viewCharCard(){var s=S.save,x=st();
  var mp=x.mp==null?50:x.mp,maxmp=x.maxmp||50;
- var h='<div class="actionCard"><span class="realm">'+esc(s.realm_name)+'</span>'
- +'<span class="mut" style="float:right">'+esc(s.char_name)+'（'+esc(s.gender)+'）· '+esc(s.world_name)+'</span>'
- +'<div class="bars"><span>夢識</span><div class="bar mp"><i style="width:'+Math.max(0,mp/maxmp*100)+'%"></i></div><span>'+mp+'/'+maxmp+'</span>'
- +'<span>夢氣</span><div class="bar hp"><i style="width:'+Math.max(0,x.hp/x.maxhp*100)+'%"></i></div><span>'+x.hp+'/'+x.maxhp+'</span></div>'
+ var h='<div class="actionCard"><span class="realm">狀態</span>'
+ +'<span class="mut" style="float:right">'+esc(s.char_name)+'（'+esc(s.gender)+'）· 境界 '+(s.realm||1)+' · '+esc(s.world_name)+'</span>'
+ +'<div class="bars"><span>血量</span><div class="bar hp"><i style="width:'+Math.max(0,x.hp/x.maxhp*100)+'%"></i></div><span>'+x.hp+'/'+x.maxhp+'</span>'
+ +'<span>氣脈</span><div class="bar mp"><i style="width:'+Math.max(0,mp/maxmp*100)+'%"></i></div><span>'+mp+'/'+maxmp+'</span></div>'
  +'<div class="loc">• '+esc(x.location||'')+' · '+esc(x.time||'')+' · 界幣 '+x.money+'</div>'
  +statGrid(x)+'</div>';
  h+='<div class="card"><h4>技能（'+x.skills.length+' / 12）</h4>';
  if(!x.skills.length)h+='<div class="mut">未學任何技能。喺故事入面學藝、拜師、頓悟，先學得到。</div>';
  x.skills.forEach(function(k,ki){h+='<div class="stat"><span><b>'+esc(k.name)+'</b> <span class="tag">'+esc(k.rarity||'普通')+'</span>'
-  +'<div class="mut">Lv.'+k.level+' · 熟練度 '+(k.proficiency||0)+'/100 · 來源：'+esc(k.source||'—')+' · 夢識消耗 '+(k.mpCost||0)+'</div></span>'
+  +'<div class="mut">Lv.'+k.level+' · 熟練度 '+(k.proficiency||0)+'/100 · 來源：'+esc(k.source||'—')+' · 氣脈消耗 '+(k.mpCost||0)+'</div></span>'
   +'<button class="btn-sm btn-red" onclick="forgetSkill('+ki+')">忘記</button></div>'});
  h+='<div class="mut">忘記技能不可逆，唔食額度。跨界保留技能原名。</div></div>';
  h+='<div class="card"><h4>聲望</h4>'+Object.keys(x.reputation||{}).map(function(k){
@@ -698,9 +700,9 @@ function viewQuest(){var x=st();var h='<div class="card">';
  h+='</div><div class="card"><h4>匯出紀錄</h4><label>最近幾回合（1–50）</label><input id="expn" type="number" value="20" min="1" max="50"><button onclick="exportTxt()">下載 txt</button></div>';return h}
 function exportTxt(){window.location='/api/saves/'+S.save.id+'/export?n='+(parseInt(el('expn').value)||20)}
 function viewDomain(){var x=st();var mp=x.mp==null?50:x.mp;
- return '<div class="card"><div class="mut">脫戰後免費返回，唔食 AI 額度。夢氣 '+x.hp+'/'+x.maxhp+' · 夢識 '+mp+'/'+(x.maxmp||50)+'</div>'
- +'<div class="row"><button onclick="domainAct(\\'rest\\')">休息療傷（回夢氣夢識）</button><button onclick="domainAct(\\'tidy\\')">整理背包</button></div>'
- +(x.skills.length?'<label>演武技能（消耗 10 夢識，提升熟練度）</label><select id="trainSkill">'+x.skills.map(function(k){return '<option>'+esc(k.name)+'</option>'}).join('')+'</select>'
+ return '<div class="card"><div class="mut">脫戰後免費返回，唔食 AI 額度。血量 '+x.hp+'/'+x.maxhp+' · 氣脈 '+mp+'/'+(x.maxmp||50)+'</div>'
+ +'<div class="row"><button onclick="domainAct(\\'rest\\')">休息療傷（回血量氣脈）</button><button onclick="domainAct(\\'tidy\\')">整理背包</button></div>'
+ +(x.skills.length?'<label>演武技能（消耗 10 氣脈，提升熟練度）</label><select id="trainSkill">'+x.skills.map(function(k){return '<option>'+esc(k.name)+'</option>'}).join('')+'</select>'
  +'<button style="width:100%" onclick="domainAct(\\'train\\')">演武</button>'
  :'<div class="mut">未有技能可演武。先喺故事入面學藝。</div>')
  +'<div class="mut" id="domMsg"></div></div>'}
@@ -708,11 +710,11 @@ function domainAct(kind){api('/api/saves/'+S.save.id+'/domain','POST',{kind:kind
  S.save.state=r.state;render();S.panel='domain';renderLayers();var m=el('domMsg');if(m)m.textContent=r.message}).catch(function(e){alert(e.message)})}
 function viewArena(){var x=st(),a=x.arena;
  if(a&&a.active)return '<div class="card"><h4>擂台：'+esc(a.name)+'</h4>'
-  +'<div class="stat"><span>對手夢氣</span><div class="bar hp"><i style="width:'+Math.max(0,a.hp/a.maxhp*100)+'%"></i></div><span>'+a.hp+'/'+a.maxhp+'</span></div>'
+  +'<div class="stat"><span>對手血量</span><div class="bar hp"><i style="width:'+Math.max(0,a.hp/a.maxhp*100)+'%"></i></div><span>'+a.hp+'/'+a.maxhp+'</span></div>'
   +'<div class="stat"><span>對手氣勢</span><span>'+a.morale+'</span></div>'
-  +'<div class="mut">第 '+a.round+' 招。返去故事，點「選項」或者喺底部打字拆招；施展技能會消耗夢識。</div>'
+  +'<div class="mut">第 '+a.round+' 招。返去故事，點「選項」或者喺底部打字拆招；施展技能會消耗氣脈。</div>'
   +'<button class="btn-gold" style="width:100%" onclick="S.panel=null;renderLayers()">返去拆招</button></div>';
- return '<div class="card"><div class="mut">同 NPC 逐回合拆招，贏咗有界幣，輸咗夢氣見底要療傷。對手強度跟你境界。</div><button class="btn-gold" style="width:100%" onclick="startArena()">上擂台</button></div>'}
+ return '<div class="card"><div class="mut">同 NPC 逐回合拆招，贏咗有界幣，輸咗血量見底要療傷。對手強度跟你境界。</div><button class="btn-gold" style="width:100%" onclick="startArena()">上擂台</button></div>'}
 function startArena(){api('/api/saves/'+S.save.id+'/arena/start','POST',{}).then(function(){S.panel=null;openSave(S.save.id,{reveal:true})}).catch(function(e){alert(e.message)})}
 function viewMark(){var h='<div class="card"><button class="btn-gold" onclick="addMark()">存書籤（而家呢一刻）</button>';
  (S.bookmarks||[]).forEach(function(b){h+='<div class="stat"><span>'+esc(b.label)+'（第 '+b.turn_n+' 回合）</span><span><button class="btn-sm" onclick="rewind(\\''+b.id+'\\')">回溯</button> <button class="btn-sm btn-red" onclick="delMark(\\''+b.id+'\\')">刪</button></span></div>'});

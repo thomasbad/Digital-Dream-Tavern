@@ -76,7 +76,7 @@ ctx.render();
 ok(els.app.innerHTML.includes('第一段舊事') && els.app.innerHTML.includes('潮水退去'), '捲動流歷史+新回合同流');
 ok(els.app.innerHTML.includes('載入更早回合'), '載入更早掣');
 ok(els.app.innerHTML.includes('actionCard'), '行動卡');
-for (const k of ['體魄','心智','機運','魅力','仁德','戾氣','名聲','隱秘','夢識','夢氣','入夢'])
+for (const k of ['體魄','心智','機運','魅力','正義','暴力','名聲','隱密','血量','氣脈','狀態'])
   ok(els.app.innerHTML.includes(k), '行動卡有' + k);
 ok(els.app.innerHTML.includes('jumpBtns') && els.app.innerHTML.includes('jumpTurn(-1)'), '上下捷徑掣');
 ok(els.app.innerHTML.includes('toBottom') && els.app.innerHTML.includes('回到底部'), '回到底部pill');
@@ -87,7 +87,15 @@ ok(!els.app.innerHTML.includes('class="reader"'), '遊戲唔再翻頁');
 // 行動卡摺疊
 ctx.toggleCard(3, true);
 ok(!els.app.innerHTML.includes('statGrid'), '行動卡摺疊收起八格');
-ok(els.app.innerHTML.includes('夢識') && els.app.innerHTML.includes('入夢'), '摺疊保留境界+雙bar');
+ok(els.app.innerHTML.includes('血量') && els.app.innerHTML.includes('氣脈') && els.app.innerHTML.includes('狀態'), '摺疊保留狀態標題+雙bar');
+ok(!/夢氣|夢識|仁德|戾氣|隱秘/.test(els.app.innerHTML), '行動卡無舊名殘留（舊後果自動換新名）');
+ok(els.app.innerHTML.includes('氣脈 -5'), '舊後果夢識顯示為氣脈');
+ok(/血量<\/span><div class="bar hp">[\s\S]*?<span>42<\/span>/.test(els.app.innerHTML), '血量bar係hp數值42');
+ok(/氣脈<\/span><div class="bar mp">[\s\S]*?<span>35<\/span>/.test(els.app.innerHTML), '氣脈bar係mp數值35');
+ok(els.topbar.innerHTML.includes('🌙') && els.topbar.innerHTML.includes('aria-label="閱讀背景：夜（黑）'), '主題掣🌙夜+aria');
+ctx.cycleTheme(); ok(els.topbar.innerHTML.includes('☀️'), '主題循環到☀️醒');
+ctx.cycleTheme(); ok(els.topbar.innerHTML.includes('⭐️'), '主題循環到⭐️霧');
+ctx.cycleTheme(); ok(els.topbar.innerHTML.includes('🌙'), '主題循環返🌙夜');
 ctx.toggleCard(3, true);
 ok(els.app.innerHTML.includes('statGrid'), '行動卡展開八格');
 

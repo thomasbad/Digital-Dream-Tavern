@@ -189,14 +189,14 @@ const saveId = created.j.id;
 let st = created.j.save.state;
 ok(st.skills.length === 0 && st.items.length === 0 && st.money === 0, '新角色零技能空背包零界幣（忽略傳入設定）');
 ok(st.stats.body === 10 && st.stats.mind === 10 && st.stats.luck === 0 && st.stats.charm === 10, '四維10/10/0/10');
-ok(st.virtues.benevolence === 0 && st.hp === 50 && st.mp === 50, '仁德戾氣名聲隱秘0，夢氣夢識50');
+ok(st.virtues.benevolence === 0 && st.hp === 50 && st.mp === 50, '正義暴力名聲隱密0，血量氣脈50');
 
 let r = await call(`/api/saves/${saveId}/turn`, 'POST', { action: 'NOSOURCE 我宣告學會絕世神功執到神器' });
 let got = await call(`/api/saves/${saveId}`);
 st = got.j.save.state;
 ok(st.skills.length === 0 && st.items.length === 0, '無來源技能道具被拒');
 ok(got.j.turns.at(-1).consequences.join('').includes('不構成來源'), '後果清單講明無來源');
-ok(st.virtues.benevolence === 5 && st.virtues.wrath === -5, '仁德戾氣每回合clamp±5');
+ok(st.virtues.benevolence === 5 && st.virtues.wrath === -5, '正義暴力每回合clamp±5');
 
 r = await call(`/api/saves/${saveId}/turn`, 'POST', { action: 'LEARN 跟船工學辨潮步，拾起粗繩' });
 got = await call(`/api/saves/${saveId}`); st = got.j.save.state;
@@ -239,7 +239,7 @@ tables.saves.push({ id: 'old1', note: '', world_id: 's02', custom_world_id: null
     chapter: { worldId: 's02', idx: 2, turnsInWorld: 8, done: false } }) });
 got = await call('/api/saves/old1'); st = got.j.save.state;
 ok(st.stats.charm === 14 && st.stats.bond === undefined, '舊身心運緣migrate魅力');
-ok(st.virtues && st.virtues.fame === 0 && st.mp === 50, '舊存檔補仁德戾氣名聲隱秘+夢識');
+ok(st.virtues && st.virtues.fame === 0 && st.mp === 50, '舊存檔補正義暴力名聲隱密+氣脈');
 ok(st.skills[0].source === '舊存檔' && st.items[0].name === '溫玉簡', '舊技能物品保留');
 ok(st.chapter.idx === 5 && st.chapter.turnsInWorld === 8 && st.chapter.version === 12, '舊3章遷移：第2章->第5章，回合保留');
 

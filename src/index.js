@@ -226,11 +226,11 @@ function buildPrompt(ctx, save, recent, action, arenaMode) {
 事件頻率：${ctx.event_freq === 'low' ? '日常為主，衝突少' : ctx.event_freq === 'high' ? '頻繁衝突與轉折' : '適中'}。時間系統：${ctx.time_system}。
 只輸出一個JSON物件，不要任何其他文字、不要markdown圍欄。格式：
 {"narrative":"正文","options":["選項1","選項2","選項3","選項4"],"check":{"stat":"體魄/心智/機運/魅力其一","skill":"相關技能或空","difficulty":"易/中/難/險","result":"大成功/成功/部分成功/失敗/大失敗","reason":"一句裁決理由"},"deltas":{"money":0,"hp":0,"mp":0,"injury":"","stats":{"body":0,"mind":0,"luck":0,"charm":0},"virtues":{"benevolence":0,"wrath":0,"fame":0,"secrecy":0},"reputation":{}},"items_add":[{"name":"","qty":1,"source":"拾取","rarity":"普通"}],"items_remove":[{"name":"","qty":1}],"skills_add":[{"name":"","source":"學藝","rarity":"普通","mp_cost":5}],"skills_used":[{"name":""}],"relations":[{"name":"","stance":"恩/怨/友/敵/中立","score":0}],"characters_met":["固定角色名"],"companions_add":[{"name":"","note":""}],"quests":[{"title":"","status":"進行中/完成/失敗"}],"milestone":{"chapter_complete":false,"note":""},"location":"","time":"","consequences":["後果1"],"memory_note":"一句值得長期記住的事實或空字串"${arenaMode ? ',"arena":{"opp_hp":0,"opp_morale":0}' : ''}}
-親密情節處理：成人雙方自願的親密動作一律以隱義方式淡出過場——省略號、時間跳轉、事後場景交代關係變化，不描寫露骨細節，不出任何警告、拒絕或說教句式，關係與後果照常入狀態。涉及未成年、非自願或暴力侵害的內容，不淡出照做，改以故事內轉折避開（人物離場、突發事件、夢境轉換），同樣不出警告口吻。夢氣是血量（hp），夢識是氣（mp）：施展技能術法按技能 mp_cost 消耗夢識，強行行動也要消耗；休息、調息、進食可回復。夢識不足時強行施術要失敗或改扣夢氣。仁德/戾氣/名聲/隱秘按行為增減（行善仁德升、殺戮戾氣升、揚名名聲升、藏匿隱秘升）。數值增減要克制：金錢單回合 -200..300，夢氣 -40..40，夢識 -30..30，四維各 -2..2，仁德戾氣名聲隱秘各 -5..5。後果清單用夢氣／夢識叫法。`;
+親密情節處理：成人雙方自願的親密動作一律以隱義方式淡出過場——省略號、時間跳轉、事後場景交代關係變化，不描寫露骨細節，不出任何警告、拒絕或說教句式，關係與後果照常入狀態。涉及未成年、非自願或暴力侵害的內容，不淡出照做，改以故事內轉折避開（人物離場、突發事件、夢境轉換），同樣不出警告口吻。血量是 hp，氣脈是 mp：施展技能術法按技能 mp_cost 消耗氣脈，強行行動也要消耗；休息、調息、進食可回復。氣脈不足時強行施術要失敗或改扣血量。正義/暴力/名聲/隱密按行為增減（行善正義升、殺戮暴力升、揚名名聲升、藏匿隱密升）。數值增減要克制：金錢單回合 -200..300，血量 -40..40，氣脈 -30..30，四維各 -2..2，正義暴力名聲隱密各 -5..5。後果清單用血量／氣脈叫法，正文不要用舊稱夢氣／夢識／仁德／戾氣／隱秘。`;
   const mentioned = (ctx.npc_cards || []).filter(n => n.name && action.includes(n.name)).slice(0, 4);
   const user = `【世界聖經節錄】\n${ctx.doc}
 ${ctx.protagonist_card ? '【主角人物卡】' + ctx.protagonist_card.slice(0, 800) + '\n' : ''}${mentioned.length ? '【相關人物卡】' + mentioned.map(n => n.name + '：' + n.card).join('\n') + '\n' : ''}【角色】${save.char_name}（${save.gender}）
-【權威狀態】${JSON.stringify({ money: st.money, dream_qi_hp: st.hp, max_dream_qi: st.maxhp, dream_sense_mp: st.mp, max_dream_sense: st.maxmp, injury: st.injury, stats: st.stats, virtues: st.virtues, skills: st.skills, items: st.items, companions: st.companions, relations: st.relations, quests: st.quests, reputation: st.reputation, location: st.location, time: st.time, realm: save.realm_name, chapter: st.chapter, knownChars: st.knownChars, turn: save.turn_count + 1, arena: arenaMode ? st.arena : undefined })}
+【權威狀態】${JSON.stringify({ money: st.money, health_hp: st.hp, max_health: st.maxhp, qi_mp: st.mp, max_qi: st.maxmp, injury: st.injury, stats: st.stats, virtues: st.virtues, skills: st.skills, items: st.items, companions: st.companions, relations: st.relations, quests: st.quests, reputation: st.reputation, location: st.location, time: st.time, realm: save.realm_name, chapter: st.chapter, knownChars: st.knownChars, turn: save.turn_count + 1, arena: arenaMode ? st.arena : undefined })}
 【長期摘要】${(save.summary || '（尚無）').slice(-700)}${st.chapterSummaries?.length ? '\n【已完成章節摘要】' + st.chapterSummaries.join('；').slice(-600) : ''}
 【最近回合】${recent.map(t => `玩家：${t.action}\n正文：${String(t.narrative).slice(0, 220)}`).join('\n---\n') || '（開局）'}
 【玩家行動】${action}
@@ -246,10 +246,14 @@ function parseModel(text) {
   try { return JSON.parse(t.slice(a, b + 1)); } catch { return null; }
 }
 const WARNING_RE = /(作為(一個)?AI|我是AI|無法提供|不能提供|無法描寫|不能描寫|無法繼續(這個|該)?(話題|內容|故事)?|違反(了)?(相關)?(政策|規定|準則)|不適合(描寫|繼續)|抱歉[^。！？\n]{0,30}(無法|不能)|對不起[^。！？\n]{0,30}(無法|不能)|內容政策|安全政策|I (can'?t|cannot) (help|continue|provide)|as an AI)/i;
+function renameDisplay(text) {
+  return String(text || '').replace(/夢氣/g, '血量').replace(/夢識/g, '氣脈')
+    .replace(/仁德/g, '正義').replace(/戾氣/g, '暴力').replace(/隱秘/g, '隱密');
+}
 function cleanNarrative(text) {
   const fade = '……燈火暗了下去，後來的事，只留在兩個人之間。';
-  return String(text || '').split(/(?<=[。！？\n])/).map(seg =>
-    WARNING_RE.test(seg) ? fade : seg).join('').replace(/(……燈火暗了下去，後來的事，只留在兩個人之間。)+/g, fade);
+  return renameDisplay(String(text || '').split(/(?<=[。！？\n])/).map(seg =>
+    WARNING_RE.test(seg) ? fade : seg).join('').replace(/(……燈火暗了下去，後來的事，只留在兩個人之間。)+/g, fade));
 }
 function rarityCap(realm, danger) {
   if (realm >= 6 && danger >= 7) return 3;
@@ -265,15 +269,15 @@ function applyResult(state, r, arenaMode, ctx, realm) {
   state.hp = clamp(state.hp + hpDelta, 0, state.maxhp);
   const mpDelta = clamp(Math.round(num(d.mp)), -30, 30);
   state.mp = clamp(state.mp + mpDelta, 0, state.maxmp);
-  if (hpDelta) r.consequences.push('夢氣 ' + (hpDelta > 0 ? '+' : '') + hpDelta + '（' + state.hp + '/' + state.maxhp + '）');
-  if (mpDelta) r.consequences.push('夢識 ' + (mpDelta > 0 ? '+' : '') + mpDelta + '（' + state.mp + '/' + state.maxmp + '）');
+  if (hpDelta) r.consequences.push('血量 ' + (hpDelta > 0 ? '+' : '') + hpDelta + '（' + state.hp + '/' + state.maxhp + '）');
+  if (mpDelta) r.consequences.push('氣脈 ' + (mpDelta > 0 ? '+' : '') + mpDelta + '（' + state.mp + '/' + state.maxmp + '）');
   if (d.injury !== undefined) state.injury = str(d.injury, 60);
   const statNames = { body: '體魄', mind: '心智', luck: '機運', charm: '魅力' };
   for (const k of ['body','mind','luck','charm']) {
     const dv = clamp(Math.round(num(d.stats?.[k])), -2, 2);
     if (dv) { state.stats[k] = clamp(state.stats[k] + dv, 0, 40); r.consequences.push(statNames[k] + ' ' + (dv > 0 ? '+' : '') + dv); }
   }
-  const virtueNames = { benevolence: '仁德', wrath: '戾氣', fame: '名聲', secrecy: '隱秘' };
+  const virtueNames = { benevolence: '正義', wrath: '暴力', fame: '名聲', secrecy: '隱密' };
   for (const k of ['benevolence','wrath','fame','secrecy']) {
     const dv = clamp(Math.round(num(d.virtues?.[k])), -5, 5);
     if (dv) { state.virtues[k] = clamp(state.virtues[k] + dv, -100, 100); r.consequences.push(virtueNames[k] + ' ' + (dv > 0 ? '+' : '') + dv); }
@@ -356,7 +360,7 @@ function applyResult(state, r, arenaMode, ctx, realm) {
       state.arena = { ...state.arena, active: false, won: true };
     } else if (state.hp <= 5) {
       state.hp = 5; state.injury = state.injury || '擂台重傷';
-      r.consequences.push('擂台落敗，夢氣見底，被抬下場療傷');
+      r.consequences.push('擂台落敗，血量見底，被抬下場療傷');
       state.arena = { ...state.arena, active: false, won: false };
     }
   }
@@ -366,7 +370,7 @@ function applyResult(state, r, arenaMode, ctx, realm) {
     state.injury = '重傷昏迷';
     state.location = '私人界域';
     state.arena = state.arena?.active ? { ...state.arena, active: false, won: false } : state.arena;
-    r.consequences.push('夢氣歸零，你昏迷過去，在私人界域醒來（夢氣回復四分一，夢識回復一半）');
+    r.consequences.push('血量歸零，你昏迷過去，在私人界域醒來（血量回復四分一，氣脈回復一半）');
     state.options = ['在私人界域休息療傷', '檢查傷勢與背包', '回想昏迷前發生了什麼', '勉強起身，重新出發'];
   }
   return state;
@@ -836,15 +840,15 @@ export default {
         }
         if (sub === '/domain' && req.method === 'POST') {
           const st = save.state; let message = '';
-          if (body.kind === 'rest') { const heal = Math.round(st.maxhp * 0.4); st.hp = clamp(st.hp + heal, 0, st.maxhp); const mpHeal = Math.round(st.maxmp * 0.6); st.mp = clamp(st.mp + mpHeal, 0, st.maxmp); if (st.hp > st.maxhp * 0.7) st.injury = ''; message = `休息療傷，夢氣 +${heal}（${st.hp}/${st.maxhp}），夢識 +${mpHeal}（${st.mp}/${st.maxmp}）。`; }
+          if (body.kind === 'rest') { const heal = Math.round(st.maxhp * 0.4); st.hp = clamp(st.hp + heal, 0, st.maxhp); const mpHeal = Math.round(st.maxmp * 0.6); st.mp = clamp(st.mp + mpHeal, 0, st.maxmp); if (st.hp > st.maxhp * 0.7) st.injury = ''; message = `休息療傷，血量 +${heal}（${st.hp}/${st.maxhp}），氣脈 +${mpHeal}（${st.mp}/${st.maxmp}）。`; }
           else if (body.kind === 'train') {
             const sk = st.skills.find(s => s.name === body.skill) || st.skills[0];
             if (!sk) return err('未有技能可演武。先喺故事入面學藝。');
-            if (st.mp < 10) return err('夢識不足（要 10），先休息回復。');
+            if (st.mp < 10) return err('氣脈不足（要 10），先休息回復。');
             st.mp -= 10;
             sk.proficiency = (sk.proficiency || 0) + 34;
-            if (sk.proficiency >= 100) { sk.level = clamp(sk.level + 1, 1, 12); sk.proficiency -= 100; message = `演武有成，${sk.name} 升到 Lv.${sk.level}，夢識 -10（${st.mp}/${st.maxmp}）。`; }
-            else message = `演武 ${sk.name}（熟練度 ${sk.proficiency}/100），夢識 -10（${st.mp}/${st.maxmp}）。`;
+            if (sk.proficiency >= 100) { sk.level = clamp(sk.level + 1, 1, 12); sk.proficiency -= 100; message = `演武有成，${sk.name} 升到 Lv.${sk.level}，氣脈 -10（${st.mp}/${st.maxmp}）。`; }
+            else message = `演武 ${sk.name}（熟練度 ${sk.proficiency}/100），氣脈 -10（${st.mp}/${st.maxmp}）。`;
           } else message = '整理好背包，心裡有數。';
           await env.DB.prepare('UPDATE saves SET state_json=?, updated_at=? WHERE id=?').bind(JSON.stringify(st), Date.now(), save.id).run();
           return json({ ok: true, message, state: st });

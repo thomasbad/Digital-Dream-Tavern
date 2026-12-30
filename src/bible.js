@@ -160,15 +160,15 @@ taboos: [
 '犯忌之後要補救，補救的法子只有{char2}那一輩老人知道。',
 '傳說禁忌是這座世界與居民訂的約，約破了，代價就來了。'],
 mainline: [
-'主線三章是{world}故事的骨架，第一章入局，第二章轉折，第三章結局，缺一不可。',
+'主線共十二章，是{world}故事的骨架：入局、立足、初試、結緣、暗湧、抉擇、深入、危機、轉折、決戰前夕、真相、結局，起承轉合缺一不可。',
 '入局之章始於{place}，主角要在那裡站穩腳跟，摸清{faction}與{faction2}的局。',
-'轉折之章的關鍵在{place2}，{char}的立場會在那時變得微妙。',
+'中段的抉擇與危機最考人，{char}的立場會在那時變得微妙，選錯邊的代價要自己付。',
 '結局之章要面對的是{world}最深的秘密，{rum}的真相將在那時揭曉。',
-'章節推進急不得，每回合最多走完一章，歷練不足，結局不會放行。',
+'章節推進急不得：每回合最多走完一章，每章至少歷練兩個回合，走完整個世界最少二十四回合，歷練不足，結局不會放行。',
 '粗體宣告跳不過章節，這是《電子幻夢館》的鐵律，{char2}也改變不了。',
 '主線之外支線無數，委託、恩怨、學藝都可能影響結局的走向。',
-'完成三章主線的人，會被{world}記住名字，{rep}也會隨之改寫。',
-'若在轉折章選錯邊，結局章的難度會陡然上升，老玩家都懂這個道理。',
+'完成十二章主線的人，會被{world}記住名字，{rep}也會隨之改寫。',
+'若在抉擇章選錯邊，後段章節的難度會陡然上升，老玩家都懂這個道理。',
 '主線的每一步都有代價，{cost}，這句話在結局章會得到印證。'],
 rumors: [
 '傳聞說{rum}，信的人與不信的人各佔一半。',
@@ -202,7 +202,8 @@ function uniqueNames(r, style, count) {
 function fill(t, ctx) { return t.replace(/\{(\w+)\}/g, (m, k) => ctx[k] ?? m); }
 
 export function getWorldBible(world) {
-  if (cache.has(world.id)) return cache.get(world.id);
+  const cacheKey = world.id + '|' + world.name + '|' + (world.hook || '');
+  if (cache.has(cacheKey)) return cache.get(cacheKey);
   const r = rng(hashSeed(world.id + '|' + world.name));
   const arch = ARCH[world.genre] || ARCH['跨界冒險'];
   const nPlaces = world.starter ? 12 : 9;
@@ -258,17 +259,29 @@ export function getWorldBible(world) {
   }
   places.forEach(p => { p.desc = [sentence(TPL.geography), sentence(TPL.overview), sentence(TPL.customs)].join(''); });
   factions.forEach(f => { f.desc = [sentence(TPL.factions), sentence(TPL.rules)].join(''); });
-  const mainline = [
-    { chapter: 1, title: '入局·' + places[0].name, place: places[0].name,
-      keyCharacters: [characters[0].name, characters[1].name],
-      goal: `在${places[0].name}站穩腳跟，摸清${factions[0].name}與${factions[1].name}的局，取得在此界立足的資格，並查明「${world.hook.slice(0, 24)}……」背後的緣由。` },
-    { chapter: 2, title: '轉折·' + places[1].name, place: places[1].name,
-      keyCharacters: [characters[2].name, characters[3].name],
-      goal: `前往${places[1].name}，在${factions[0].name}與${factions[1].name}的衝突中作出選擇，揭開${pick(r, arch.rum)}的一角真相，付出相應代價。` },
-    { chapter: 3, title: '結局·' + places[2].name, place: places[2].name,
-      keyCharacters: [characters[4].name, characters[0].name],
-      goal: `在${places[2].name}面對此界最深的秘密與代價（${world.cost}），完成入局時欠下的約，決定自己與${world.name}的最終關係。` },
+  const PHASES = ['入局','立足','初試','結緣','暗湧','抉擇','深入','危機','轉折','決戰前夕','真相','結局'];
+  const GOAL_TPL = [
+    '在{place}站穩腳跟，摸清{faction}與{faction2}的局，取得在此界立足的資格，並查明「{hook}……」背後的緣由。',
+    '在{place}找到落腳與謀生之道，與{char}建立初步關係，弄清本地規矩與代價。',
+    '完成第一件像樣的委託或試煉，在{place}證明自己不是過客，留意{faction}的試探。',
+    '與{char}及{char2}結下緣分或恩怨，學會在此界借力，欠下的人情要記帳。',
+    '{faction}與{faction2}的暗湧浮上檯面，在{place}查清衝突源頭，保護自己與身邊人。',
+    '在{place}面對抉擇：站邊、調停或另闢蹊徑，選擇會改寫後段走向與{rep}。',
+    '深入{place}一帶的秘地或核心地帶，追查{rum}的一角真相，付出相應代價。',
+    '危機爆發，{place}成為風暴中心，要在混亂中保住性命、關係與已得之物。',
+    '局勢在{place}逆轉，{char}的立場出現變化，抓住轉折重新佈局。',
+    '決戰前夕，在{place}集結盟友、清算恩怨、備齊所需，面對{faction}的最後通牒。',
+    '在{place}揭開此界最深的秘密，弄清{rum}的真相與代價的源頭。',
+    '在{place}面對最終代價（{cost}），完成入局時欠下的約，決定自己與{world}的最終關係。',
   ];
+  const mainline = PHASES.map((phase, i) => {
+    const place = places[i % places.length];
+    const c1 = characters[(i * 2) % 20], c2 = characters[(i * 2 + 1) % 20];
+    const ctx = { ...ctxFor(), place: place.name, char: c1.name, char2: c2.name,
+      hook: world.hook.slice(0, 24) };
+    return { chapter: i + 1, phase, title: phase + '·' + place.name, place: place.name,
+      keyCharacters: [c1.name, c2.name], goal: fill(GOAL_TPL[i], ctx) };
+  });
   const placeBook = places.map(p => `【${p.name}】${p.desc}`).join('\n\n');
   const factionBook = factions.map(f => `【${f.name}】${f.desc}`).join('\n\n');
   const chapters = [
@@ -280,25 +293,25 @@ export function getWorldBible(world) {
     { id: 'rules', title: '規則與代價', text: section(TPL.rules, 800, [`代價寫得很清楚：${world.cost}`]) },
     { id: 'customs', title: '日常風俗', text: section(TPL.customs, 900) },
     { id: 'taboos', title: '禁忌', text: section(TPL.taboos, 600) },
-    { id: 'mainline', title: '主線三章', text: mainline.map(ch =>
+    { id: 'mainline', title: '主線十二章', text: mainline.map(ch =>
         `第${ch.chapter}章「${ch.title}」：${ch.goal}關鍵地點是${ch.place}，關鍵人物是${ch.keyCharacters.join('與')}。`).join('\n\n')
-        + '\n\n' + section(TPL.mainline, 650) },
+        + '\n\n' + section(TPL.mainline, 500) },
     { id: 'places', title: '地點誌', text: placeBook },
     { id: 'rumors', title: '傳聞秘辛', text: section(TPL.rumors, 800) },
   ];
   const charCount = chapters.reduce((a, c) => a + c.text.replace(/\s/g, '').length, 0);
   const summary = (`${world.name}（${world.domain}·${world.genre}，危險度${world.danger}/9）：${world.hook}` +
     `力量規則：${world.rule}代價：${world.cost}` +
-    `主要勢力：${factions.map(f => f.name).join('、')}。主線三章：${mainline.map(c => c.title).join(' → ')}。`).slice(0, 700);
+    `主要勢力：${factions.map(f => f.name).join('、')}。主線共十二章：${mainline.map(c => c.phase).join(' → ')}。`).slice(0, 700);
   const bible = { worldId: world.id, summary, chapters, characters, places, factions, mainline, charCount,
     fullText: chapters.map(c => '【' + c.title + '】\n' + c.text).join('\n\n') };
-  cache.set(world.id, bible);
+  cache.set(cacheKey, bible);
   return bible;
 }
 
 export function bibleContext(world, opts = {}) {
   const b = getWorldBible(world);
-  const idx = Math.min(3, Math.max(1, opts.chapterIdx || 1));
+  const idx = Math.min(12, Math.max(1, opts.chapterIdx || 1));
   const ch = b.mainline[idx - 1];
   const hay = (opts.location || '') + ' ' + (opts.action || '');
   const place = b.places.find(p => hay.includes(p.name)) ||
@@ -315,7 +328,7 @@ export function bibleContext(world, opts = {}) {
     `處境：${world.hook}`,
     `力量規則：${world.rule}`,
     `代價：${world.cost}`,
-    `主線第${idx}章「${ch.title}」目標：${ch.goal}`,
+    `主線第${idx}/12章「${ch.title}」目標：${ch.goal}`,
     `相關地點【${place.name}】${place.desc.slice(0, 180)}`,
     '出場/相關固定角色（必須用固定名字，不可改名）：',
     ...chars.map(c => `- ${c.name}（${c.role}，${c.faction}）：${c.personality}；目標：${c.goal}；與主線：${c.mainline}；初登場：${c.firstPlace}`),
@@ -324,4 +337,50 @@ export function bibleContext(world, opts = {}) {
   let out = parts.join('\n');
   if (out.length > 1500) out = out.slice(0, 1500);
   return out;
+}
+
+// 自訂世界：玩家簡短世界觀 -> 官方規格（>=1萬字世界觀、20角色、12章主線），deterministic。
+export const CUSTOM_SPEC_VERSION = 1;
+const GENRE_ALIAS = { '奇幻':'西方奇幻','科幻':'科幻機甲','現代':'都市奇譚','校園':'跨界日常',
+  '末日':'末世旅途','宮廷':'宮廷權謀','歷史':'江湖市井','恐怖':'神秘恐怖','其他':'跨界冒險' };
+export function customSeed(name, genre, brief) {
+  return hashSeed([name, genre, brief].join('|')).toString(16).padStart(8, '0');
+}
+export function customWorldObject(c) {
+  const brief = String(c.brief || c.doc || '').slice(0, 500);
+  const genreIn = String(c.genre || '其他').slice(0, 20);
+  const genre = ARCH[genreIn] ? genreIn : (GENRE_ALIAS[genreIn] || '跨界冒險');
+  const seed = c.seed || customSeed(c.name, genreIn, brief);
+  const r = rng(hashSeed(seed + '|spec'));
+  const arch = ARCH[genre];
+  const firstSentence = brief.split(/[。！？\n]/).map(x => x.trim()).filter(Boolean)[0] || brief;
+  const hook = (firstSentence.length > 90 ? firstSentence.slice(0, 90) + '……' : firstSentence + '。');
+  const ruleTpl = [
+    '力量與代價成正比，' + pick(r, arch.pow) + '；玩家自訂設定「' + brief.slice(0, 60) + '」是此界核心規矩。',
+    pick(r, arch.pow) + '，而一切都要回到玩家寫下的世界觀：' + brief.slice(0, 60),
+    '本事只能在故事裡學、賺、拾、受贈；' + pick(r, arch.pow) + '。',
+  ];
+  const costTpl = [
+    pick(r, arch.tab) + '，犯者要付代價；欠下的恩怨會被此界記住。',
+    '每一次越界使用力量都要付出對應代價，' + pick(r, arch.cus) + '。',
+    '名聲與秘密都是貨幣，' + pick(r, arch.rum) + '，傳聞背後往往是真的代價。',
+  ];
+  return {
+    id: 'custom:' + seed, customId: c.id || null, name: String(c.name || '自訂世界').slice(0, 40),
+    domain: '自訂幻夢', genre, hook, brief,
+    rule: pick(r, ruleTpl), cost: pick(r, costTpl),
+    danger: 3 + Math.floor(r() * 5),
+    rep: ['本地聲望', '勢力關係', '秘名'], starter: false, custom: true, seed,
+  };
+}
+export function getCustomBible(c) {
+  const world = customWorldObject(c);
+  const bible = getWorldBible(world);
+  // 玩家簡短世界觀原文入概覽，保證生成文本承載玩家設定
+  if (world.brief && !bible.fullText.includes(world.brief.slice(0, 40))) {
+    bible.chapters[0].text = '創世者寫下的世界觀：' + world.brief + '\n\n' + bible.chapters[0].text;
+    bible.charCount = bible.chapters.reduce((a, ch) => a + ch.text.replace(/\s/g, '').length, 0);
+    bible.fullText = bible.chapters.map(ch => '【' + ch.title + '】\n' + ch.text).join('\n\n');
+  }
+  return { world, bible };
 }

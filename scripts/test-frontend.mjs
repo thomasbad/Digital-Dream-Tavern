@@ -15,7 +15,7 @@ const fetchStub = async url => {
 };
 const ctx = {
   console, setTimeout, setInterval, clearInterval, Promise, JSON, Math, Date,
-  localStorage: { getItem: () => null, setItem() {} },
+  localStorage: { store: {}, getItem(k) { return this.store[k] ?? null; }, setItem(k, v) { this.store[k] = v; } },
   document: { documentElement: { ...mkEl(), scrollHeight: 2000 },
     getElementById: id => (els[id] ||= mkEl()),
     addEventListener() {}, querySelector: () => mkEl(), querySelectorAll: () => [] },
@@ -54,7 +54,7 @@ ctx.S.gate = { saveId: null, world: { id: 's01', name: '潮汐港的無名船', 
 ctx.S.view = 'gate'; ctx.render();
 ok(els.app.innerHTML.includes('夢 門 已 為 你 揀 選'), '夢門派界卡標題');
 ok(els.app.innerHTML.includes('進 入 此 界') && els.app.innerHTML.includes('自己揀世界'), '夢門進入/自己揀雙掣');
-ok(els.app.innerHTML.includes('主線第一章'), '夢門卡主線第一章目標');
+ok(els.app.innerHTML.includes('主線共十二章') && !els.app.innerHTML.includes('站穩腳跟'), '夢門卡十二章、唔顯示章節目標劇透');
 
 // 遊戲捲動流
 ctx.S.save = { id: 'x', char_name: '測試旅人', gender: '不透露', world_name: '潮汐港的無名船',
@@ -118,5 +118,46 @@ ctx.S.panel = 'bag'; ctx.renderLayers();
 ok(els.layers.innerHTML.includes('背包卡') && els.layers.innerHTML.includes('丟掉'), '背包卡+丟掉掣');
 ctx.S.panel = 'reset'; ctx.S.resetFor = 'x'; ctx.renderLayers();
 ok(els.layers.innerHTML.includes('重置遊戲') && els.layers.innerHTML.includes('連序章一齊重置'), '重置確認面板');
+
+// 齒輪事務選單 / 送出掣 / 浮動掣美化
+ctx.render();
+ok(els.topbar.innerHTML.includes('gearBtn') && els.topbar.innerHTML.includes('事務選單'), '右上角齒輪開事務選單');
+ok(!els.app.innerHTML.includes('>事務</button>') && !els.app.innerHTML.includes('class="affair"'), '底部無事務文字掣');
+ok(els.app.innerHTML.includes('>送出</button>') && els.app.innerHTML.includes('inputWrap'), '送出掣+輸入欄同行對齊結構');
+ok(HTML.includes('.optFab{') && HTML.includes('white-space:nowrap') && HTML.includes('width:60px;height:60px'), '選項掣橫排唔斷行CSS');
+ok(HTML.includes('.jumpBtns button{width:40px;height:40px') && HTML.includes('backdrop-filter:blur(8px)'), '上下捷徑40px毛玻璃');
+ok(HTML.includes('bottom:calc(166px'), '回到底部pill偏上唔壓行動卡');
+ok(els.app.innerHTML.includes('主線第1/12章'), '行動卡顯示主線第X/12章');
+// 事務抽屜：存檔管理 + 匯出自訂幻夢條件顯示
+ctx.S.drawer = true; ctx.S.panel = null; ctx.renderLayers();
+ok(els.layers.innerHTML.includes('存檔管理'), '事務抽屜有存檔管理');
+ok(!els.layers.innerHTML.includes('匯出自訂幻夢'), '官方世界唔顯示匯出自訂幻夢');
+ctx.S.save.custom_world_id = 'c1';
+ctx.S.customs = [{ id: 'c1', name: '霧海燈塔鎮', genre: '恐怖', brief: '濃霧小鎮。', seed: 'abc' }];
+ctx.renderLayers();
+ok(els.layers.innerHTML.includes('匯出自訂幻夢'), '遊玩自訂世界顯示匯出自訂幻夢');
+ctx.S.save.custom_world_id = null; ctx.S.drawer = false;
+// 存檔管理面板
+ctx.S.panel = 'savemgr'; ctx.renderLayers();
+ok(els.layers.innerHTML.includes('本地自動存檔') && els.layers.innerHTML.includes('匯出存檔') && els.layers.innerHTML.includes('匯入存檔'), '存檔管理面板三功能');
+ctx.S.panel = null;
+// 圖鑑無劇透入口
+ctx.S.worlds = [{ id: 's01', name: '潮汐港的無名船', domain: '起始', genre: '跨界冒險', hook: '退潮時醒來。', danger: 3, starter: true }];
+ctx.S.profile = { name: '測試旅人', gender: '不透露', completed_worlds: [], advanced_unlocked: false, custom_unlocked: false };
+ctx.S.view = 'atlas'; ctx.S.atlasTab = 'starter'; ctx.render();
+ok(!els.app.innerHTML.includes('世界觀') || els.app.innerHTML.includes('唔劇透'), '圖鑑唔顯示世界觀劇透');
+ok(!els.app.innerHTML.includes('角色名錄') && !els.app.innerHTML.includes('主線三章'), '圖鑑無角色名錄/主線章節入口');
+ctx.S.detail = { world: ctx.S.worlds[0], completed: false }; ctx.S.view = 'detail'; ctx.render();
+ok(els.app.innerHTML.includes('唔喺圖鑑劇透') && !els.app.innerHTML.includes('秘密：'), '世界詳情無劇透內容');
+// 自訂世界門檻提示
+ctx.S.view = 'custom'; ctx.render();
+ok(els.app.innerHTML.includes('未解鎖自訂世界') && els.app.innerHTML.includes('進階世界'), '自訂世界未解鎖顯示條件');
+// 本地自動存檔寫入（localStorage fallback）
+ctx.S.view = 'game';
+await ctx.saveLocalSnapshot();
+const savedLocal = ctx.localStorage.store['ddt:save:x'];
+ok(!!savedLocal && JSON.parse(savedLocal).payload.format === 'ddt-save', '本地自動存檔寫入');
+ok(JSON.parse(savedLocal).payload.recent_turns.length <= 30, '本地存檔最近30回合封頂');
+
 console.log(fail ? `frontend FAIL (${fail})` : 'frontend ALL PASS');
 process.exit(fail ? 1 : 0);

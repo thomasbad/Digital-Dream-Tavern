@@ -11,7 +11,10 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Serif TC",
 .topbar .sp{flex:1}
 .themeBtn{font-size:21px;background:none;border:none;color:var(--goldink);cursor:pointer;padding:4px 8px;font-family:inherit}
 .aaBtn{font-size:19px;background:none;border:none;color:var(--ink);cursor:pointer;padding:4px 6px;font-family:inherit}
-.pill{border:1px solid var(--line);border-radius:99px;padding:3px 12px;font-size:14px;background:var(--card);color:var(--mut);white-space:nowrap}
+.pill{border:1px solid var(--line);border-radius:99px;padding:3px 10px;font-size:13px;background:var(--card);color:var(--mut);white-space:nowrap}
+.gearBtn{width:38px;height:38px;flex:0 0 38px;border-radius:50%;background:var(--card);border:1px solid var(--line);color:var(--goldink);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+.gearBtn svg{width:20px;height:20px}
+@media(max-width:480px){.topbar{gap:6px;padding:8px 8px}.pill{font-size:11.5px;padding:2px 7px}.themeBtn{font-size:19px;padding:4px}.aaBtn{font-size:16px;padding:4px 2px}}
 .pill b{color:var(--goldink)}
 .wrap{max-width:760px;margin:0 auto;padding:70px 18px 130px}
 h1{font-size:32px;letter-spacing:.35em;color:var(--goldink);text-align:center;margin:16px 0 2px;text-indent:.35em}
@@ -52,10 +55,11 @@ details.changes summary{cursor:pointer;color:var(--mut);letter-spacing:.1em}
 .err{color:var(--red);min-height:1.4em;text-align:center}
 .fixed{position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--paper);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
 .fixed .in{max-width:760px;margin:0 auto;display:flex;gap:8px;align-items:stretch}
-.fixed textarea{margin:0;resize:none;height:54px;flex:1;border-radius:27px;padding:13px 18px}
+.inputWrap{flex:1;position:relative;min-width:0}
+.fixed textarea{margin:0;resize:none;height:54px;width:100%;border-radius:27px;padding:13px 56px 13px 18px;line-height:1.45}
 .fixed .affair{border:none;background:none;color:var(--mut);font-size:16px;letter-spacing:.2em}
-.fixed .submit{border-radius:27px;padding:0 26px;letter-spacing:.4em;text-indent:.4em}
-.optFab{position:fixed;right:16px;bottom:104px;z-index:41;width:66px;height:66px;border-radius:50%;background:var(--card2);border:1px solid var(--gold);color:var(--goldink);font-size:16px;letter-spacing:.2em;box-shadow:0 4px 16px var(--shadow)}
+.fixed .submit{border-radius:27px;padding:0;width:78px;flex:0 0 78px;height:54px;letter-spacing:.25em;text-indent:.25em;font-size:17px;align-self:stretch}
+.optFab{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:calc(98px + env(safe-area-inset-bottom));z-index:41;width:60px;height:60px;border-radius:50%;background:color-mix(in srgb,var(--card2) 88%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--gold);color:var(--goldink);font-size:15px;letter-spacing:.08em;white-space:nowrap;box-shadow:0 4px 16px var(--shadow);padding:0}
 .overlay{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.45)}
 .drawer{position:fixed;top:0;right:0;bottom:0;z-index:51;width:min(340px,86vw);background:var(--paper);border-left:1px solid var(--line);overflow-y:auto;padding:18px 20px 40px;box-shadow:-6px 0 24px var(--shadow)}
 .drawer h3{letter-spacing:.4em;margin:4px 0 10px}
@@ -99,9 +103,9 @@ details.changes summary{cursor:pointer;color:var(--mut);letter-spacing:.1em}
 .loading{color:var(--mut);letter-spacing:.25em;margin:16px 0}
 .loading .dot{animation:blink 1.2s infinite}
 @keyframes blink{0%,100%{opacity:.25}50%{opacity:1}}
-.jumpBtns{position:fixed;right:16px;bottom:196px;z-index:41;display:flex;flex-direction:column;gap:6px}
-.jumpBtns button{width:46px;height:46px;border-radius:12px;background:var(--card2);border:1px solid var(--line);color:var(--mut);font-size:18px;box-shadow:0 3px 12px var(--shadow)}
-.toBottom{position:fixed;left:50%;transform:translateX(-50%);bottom:112px;z-index:42;background:var(--gold);color:#1a1409;border:none;border-radius:99px;padding:8px 20px;font-weight:700;box-shadow:0 4px 16px var(--shadow);display:none}
+.jumpBtns{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:calc(172px + env(safe-area-inset-bottom));z-index:41;display:flex;flex-direction:column;gap:8px}
+.jumpBtns button{width:40px;height:40px;border-radius:50%;background:color-mix(in srgb,var(--card) 78%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--line);color:var(--mut);font-size:16px;box-shadow:0 3px 12px var(--shadow);padding:0;opacity:.92}
+.toBottom{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(166px + env(safe-area-inset-bottom));z-index:42;background:var(--gold);color:#1a1409;border:none;border-radius:99px;padding:7px 18px;font-size:14px;font-weight:700;white-space:nowrap;box-shadow:0 4px 16px var(--shadow);display:none}
 .actionCard .cardHead{cursor:pointer;display:flex;justify-content:space-between;align-items:center}
 .actionCard .fold{color:var(--mut);font-size:15px}
 .loadEarlier{display:block;margin:6px auto 14px}
@@ -114,8 +118,8 @@ details.changes summary{cursor:pointer;color:var(--mut);letter-spacing:.1em}
 .loreSec{scroll-margin-top:76px}
 .loreSec h4{color:var(--goldink);letter-spacing:.2em;margin:20px 0 6px}
 .loreSec p{margin:0 0 1em;text-indent:2em;white-space:pre-wrap}
-.charCount{font-size:12px;color:var(--mut);text-align:right;min-width:52px}
-.fixed .in{align-items:flex-end}
+.charCount{position:absolute;right:14px;bottom:7px;font-size:11px;color:var(--mut);pointer-events:none}
+.fixed .in{align-items:stretch}
 .optHead{color:var(--mut);font-size:14px;letter-spacing:.15em;margin-bottom:4px}
 .opt b{color:var(--goldink);margin-right:10px}
 </style></head><body>
@@ -126,7 +130,7 @@ details.changes summary{cursor:pointer;color:var(--mut);letter-spacing:.1em}
 var S={view:'login',saves:[],worlds:[],customs:[],save:null,turns:[],bookmarks:[],usage:null,profile:null,
  drawer:false,panel:null,optSheet:false,aaOpen:false,atlasTab:'starter',pendingAction:'',pro:null,
  detail:null,detailTab:'lore',charOpen:null,completedMsg:'',gate:null,resetFor:null,pendingReset:null,
- hasMore:false,oldestN:null,pendingTurn:false,atBottom:true,cardOpen:{},reveal:null,scrollTurn:null,stickBottom:false};
+ hasMore:false,oldestN:null,pendingTurn:false,atBottom:true,cardOpen:{},reveal:null,scrollTurn:null,stickBottom:false,localMeta:null,localConflict:null,importMsg:''};
 var THEMES=[['night','夜'],['day','醒'],['fog','霧']];
 var theme=localStorage.getItem('hm_theme')||'night';
 var fontKey=localStorage.getItem('hm_font')||'m';
@@ -143,12 +147,15 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return
 function api(p,m,b){return fetch(p,{method:m||'GET',headers:{'content-type':'application/json'},body:b?JSON.stringify(b):undefined}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j})})}
 function el(id){return document.getElementById(id)}
 function unlocked(){return !!(S.profile&&S.profile.advanced_unlocked)}
+function customUnlocked(){return !!(S.profile&&S.profile.custom_unlocked)}
 function renderTop(){var label='夜';THEMES.forEach(function(t){if(t[0]===theme)label=t[1]});
  var money=S.save?S.save.state.money:'—';
  var u=S.usage?Math.round(S.usage.neurons)+' / '+S.usage.cap:'—';
  el('topbar').innerHTML='<button class="themeBtn" title="切換閱讀背景：夜／醒／霧" onclick="cycleTheme()">'+label+'</button>'
  +'<button class="aaBtn" onclick="S.aaOpen=!S.aaOpen;renderLayers()">Aa</button><div class="sp"></div>'
- +'<span class="pill">界幣 <b>'+money+'</b></span><span class="pill" title="今日遊戲額度用量，08:00 HKT 重置">額度 <b>'+u+'</b></span>'}
+ +'<span class="pill">界幣 <b>'+money+'</b></span><span class="pill" title="今日遊戲額度用量，08:00 HKT 重置">額度 <b>'+u+'</b></span>'
+ +'<button class="gearBtn" title="事務選單" aria-label="事務選單" onclick="S.drawer=true;renderLayers()">'
+ +'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55h.01a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg></button>'}
 function head(){return '<h1>電子幻夢館</h1><div class="sub">九十五界 · 自由落筆 · 無付費牆</div>'}
 function go(v){S.view=v;S.drawer=false;S.panel=null;S.resetFor=null;render();window.scrollTo(0,0)}
 /* ---------- 捲動流工具 ---------- */
@@ -215,29 +222,30 @@ function viewDrawer(){function item(panel,label){return '<button class="item" on
  +(inGame?'<div class="grp">角 色</div>'+item('char','角色卡')+item('bag','背包卡')+item('quest','任務簿')
   +'<div class="grp">諸 界</div>'+navItem('atlas','諸界圖鑑')+item('people','紀事恩怨 · 同伴')+item('history','紀事重讀')
   +'<div class="grp">歲 月</div>'+item('mark','回溯書籤')+item('domain','私人界域')+item('arena','擂台'):'')
- +'<div class="grp">館 外</div>'+navItem('shelf','存檔書架')+navItem('custom','自訂世界')+navItem('guide','新手教學')
+ +(inGame&&S.save.custom_world_id?'<div class="grp">自 訂 幻 夢</div><button class="item" onclick="exportCustomWorld()"><span>匯出自訂幻夢</span><span class="mut">◇</span></button>':'')
+ +'<div class="grp">館 外</div>'+navItem('shelf','存檔書架')+navItem('custom','自訂世界')+item('savemgr','存檔管理')+navItem('guide','新手教學')
  +'<button class="item" onclick="rewatchPrologue()"><span>重溫序章</span><span class="mut">◇</span></button>'
  +'<button class="item" onclick="logout()"><span>登出</span><span class="mut">◇</span></button>'
  +'</div>'}
 function openPanel(p){S.panel=p;S.drawer=false;if(p==='history')S.histTurn=null;renderLayers()}
-function viewPanel(){var titles={char:'角色卡',bag:'背包卡',people:'紀事恩怨 · 同伴',quest:'任務簿',domain:'私人界域',arena:'擂台',mark:'回溯書籤',history:'紀事重讀',reset:'重置遊戲'};
+function viewPanel(){var titles={char:'角色卡',bag:'背包卡',people:'紀事恩怨 · 同伴',quest:'任務簿',domain:'私人界域',arena:'擂台',mark:'回溯書籤',history:'紀事重讀',reset:'重置遊戲',savemgr:'存檔管理'};
  var body='';
  if(S.panel==='char')body=viewCharCard();else if(S.panel==='bag')body=viewBag();
  else if(S.panel==='people')body=viewPeople();else if(S.panel==='quest')body=viewQuest();
  else if(S.panel==='domain')body=viewDomain();else if(S.panel==='arena')body=viewArena();
- else if(S.panel==='mark')body=viewMark();else if(S.panel==='history')body=viewHistory();else if(S.panel==='reset')body=viewReset();
+ else if(S.panel==='mark')body=viewMark();else if(S.panel==='history')body=viewHistory();else if(S.panel==='reset')body=viewReset();else if(S.panel==='savemgr')body=viewSaveMgr();
  return '<div class="panel"><div class="in"><div style="display:flex;justify-content:space-between;align-items:center"><h3>'+titles[S.panel]+'</h3><button onclick="S.panel=null;render()">關閉</button></div>'+body+'</div></div>'}
 function login(){api('/api/login','POST',{pin:el('pin').value}).then(boot).catch(function(e){el('err').textContent=e.message})}
 function logout(){api('/api/logout','POST',{}).then(function(){S.view='login';S.save=null;S.drawer=false;render()})}
 function boot(){return Promise.all([api('/api/saves'),api('/api/worlds'),api('/api/custom-worlds'),api('/api/usage'),api('/api/profile')]).then(function(r){
  S.saves=r[0].saves;S.worlds=r[1].worlds;S.customs=r[2].worlds;S.usage=r[3];S.profile=r[4].profile;
  S.profile.completed_worlds=r[1].completed_worlds||S.profile.completed_worlds||[];
- S.profile.advanced_unlocked=r[1].advanced_unlocked;
+ S.profile.advanced_unlocked=r[1].advanced_unlocked;S.profile.custom_unlocked=r[1].custom_unlocked;
  if(!S.profile.prologue_done_at){startPrologue(false)}else{S.view='shelf';render()}
  }).catch(function(){S.view='login';render()})}
 function refreshLists(){return Promise.all([api('/api/saves'),api('/api/custom-worlds'),api('/api/usage'),api('/api/worlds'),api('/api/profile')]).then(function(r){
  S.saves=r[0].saves;S.customs=r[1].worlds;S.usage=r[2];S.worlds=r[3].worlds;S.profile=r[4].profile;
- S.profile.completed_worlds=r[3].completed_worlds||[];S.profile.advanced_unlocked=r[3].advanced_unlocked;render()})}
+ S.profile.completed_worlds=r[3].completed_worlds||[];S.profile.advanced_unlocked=r[3].advanced_unlocked;S.profile.custom_unlocked=r[3].custom_unlocked;render()})}
 /* ---------- 序章（捲動揭示，約1500字） ---------- */
 var PROLOGUE=[
 '凌晨三點十七分，你還沒有睡。你順著一串早就失效的連結往下點，繞過三個跳轉頁，點到一個連搜尋引擎都找不到的地方。那是一個沒有名字的論壇，版面黑得像一口井，只有白字一行一行往上爬。沒有廣告，沒有註冊按鈕，訪客欄永遠顯示：一個人正在閱讀。你想退出，手指卻比理智慢了一拍。',
@@ -309,11 +317,11 @@ function viewGate(){var g=S.gate;if(!g)return '<div class="card">夢門編織中
  var h=head()+'<div class="mut" style="text-align:center;letter-spacing:.4em">夢 門 已 為 你 揀 選</div>'
  +'<div class="card gateCard"><div class="mut">起始世界 · '+esc(w.genre)+' · 危險 '+w.danger+'/9</div>'
  +'<div class="worldName">'+esc(w.name)+'</div><p>'+esc(w.hook)+'</p>'
- +'<div class="mut">主線第一章「'+esc(w.chapter1.title)+'」<br>'+esc(w.chapter1.goal)+'</div>'
- +'<div class="mut" style="margin-top:10px">零技能、空背包入界；本事同器物喺故事入面賺。完成呢個世界三章主線，先解鎖進階世界。</div></div>'
+ +'<div class="mut">主線共十二章，由第一章「'+esc(w.chapter1.title)+'」展開</div>'
+ +'<div class="mut" style="margin-top:10px">零技能、空背包入界；本事同器物喺故事入面賺。完成呢個世界十二章主線（至少 24 回合），先解鎖進階世界。</div></div>'
  +'<button class="btn-gold" style="width:100%;padding:15px;letter-spacing:.35em;font-size:18px" onclick="enterGate()">進 入 此 界</button>'
  +'<div style="text-align:center;margin-top:14px"><button onclick="gateChooseSelf()">自己揀世界</button></div>'
- +(g.saveId?'<div class="mut" style="text-align:center;margin-top:10px">重置：舊進度、技能、背包清零；已解鎖嘅進階世界、名字、性別保留。</div>':'');
+ +(g.saveId?'<div class="mut" style="text-align:center;margin-top:10px">重置：舊進度、技能、背包清零；已解鎖嘅進階／自訂世界、名字、性別保留。</div>':'');
  return h}
 function gateChooseSelf(){S.resetFor=S.gate?S.gate.saveId:null;S.atlasTab='starter';S.view='atlas';render();window.scrollTo(0,0)}
 function enterGate(){var g=S.gate;if(!g)return;
@@ -330,9 +338,11 @@ function enterGate(){var g=S.gate;if(!g)return;
 /* ---------- 存檔書架 ---------- */
 function viewShelf(){var h='<h3>存檔書架</h3>';
  var done=(S.profile&&S.profile.completed_worlds)||[];
- h+='<div class="card">'+(unlocked()
-   ?'<b class="grn">進階幻夢世界已解鎖</b><div class="mut">已完成 '+done.length+' 個世界主線。可以跨界去 81 個進階世界與自訂世界，技能、背包、同伴、恩怨帶住走。</div>'
-   :'<b class="gold">先完成一個起始世界</b><div class="mut">第一次遊戲必須由 14 個起始世界開始，走完其中一個世界三章主線（至少 12 回合），先解鎖 81 個進階世界與自訂世界。圖鑑可以先睇每個世界嘅世界觀同 20 個角色。</div>')
+ h+='<div class="card">'+(customUnlocked()
+   ?'<b class="grn">進階世界與自訂世界已解鎖</b><div class="mut">已完成 '+done.length+' 個世界主線。可以跨界去 81 個進階世界，輸入簡短世界觀生成自訂世界，或匯入其他玩家嘅自訂幻夢。</div>'
+   :unlocked()
+   ?'<b class="grn">進階幻夢世界已解鎖</b><div class="mut">已完成 '+done.length+' 個世界主線。完成至少一個進階世界十二章主線，再解鎖自訂世界（創造／匯入）。</div>'
+   :'<b class="gold">先完成一個起始世界</b><div class="mut">第一次遊戲必須由 14 個起始世界開始，走完其中一個世界十二章主線（至少 24 回合），先解鎖 81 個進階世界；完成進階世界後，再解鎖自訂世界。圖鑑只顯示簡介，世界觀同角色唔劇透。</div>')
   +'</div>';
  h+='<button class="btn-gold" style="width:100%;padding:14px;letter-spacing:.3em" onclick="proposeGate(null)">新 人 生 · 夢 門 隨 機 派 界</button>'
   +'<div class="mut" style="text-align:center;margin:6px 0 12px">夢門會隨機揀一個起始世界俾你；想自己揀，去諸界圖鑑。</div>';
@@ -342,7 +352,8 @@ function viewShelf(){var h='<h3>存檔書架</h3>';
   +'<div class="row"><button class="btn-gold" onclick="openSave(\\''+s.id+'\\')">續玩</button>'
   +'<button onclick="noteSave(\\''+s.id+'\\')">備註</button><button onclick="resetSheet(\\''+s.id+'\\')">重置遊戲</button>'
   +'<button class="btn-red" onclick="delSave(\\''+s.id+'\\')">刪除</button></div></div>'});
- h+='<div class="row"><button onclick="go(\\'atlas\\')">諸界圖鑑</button><button onclick="go(\\'custom\\')">自訂世界</button><button onclick="S.drawer=true;renderLayers()">事務</button></div>';
+ h+='<div class="row"><button onclick="go(\\'atlas\\')">諸界圖鑑</button><button onclick="go(\\'custom\\')">自訂世界</button></div>'
+  +'<div class="mut" style="text-align:center;margin-top:8px">右上角齒輪係事務選單：角色卡、背包、存檔管理都在那裡。</div>';
  return h}
 function noteSave(id){var n=prompt('存檔備註（30字內）');if(n==null)return;api('/api/saves/'+id+'/note','POST',{note:n}).then(refreshLists)}
 function delSave(id){if(!confirm('真係刪除呢個存檔？冇得復原。'))return;api('/api/saves/'+id,'DELETE').then(function(){if(S.save&&S.save.id===id)S.save=null;refreshLists()})}
@@ -385,7 +396,7 @@ function viewAtlas(){var q=(S.q||''),d=S.domain||'全部',tab=S.atlasTab;
  +'<span style="flex:1"></span><button onclick="go(S.save?\\'game\\':\\'shelf\\')">關閉</button></div>'
  +'<input placeholder="搜尋世界名／題材…" value="'+esc(q)+'" oninput="S.q=this.value;render();var i=document.querySelector(\\'input\\');i.focus();i.setSelectionRange(i.value.length,i.value.length)">'
  +(tab==='star'?'<div class="nav">'+domains.map(function(x){return '<button class="'+(d===x?'on':'')+'" onclick="S.domain=\\''+x+'\\';render()">'+x+'</button>'}).join('')+'</div>':'')
- +'<div class="mut">顯示 '+list.length+' 界 · '+(tab==='starter'?'完成任何一個起始世界主線，解鎖進階世界':'每界有固定一萬字世界觀同 20 個角色，撳入去慢慢睇')
+ +'<div class="mut">顯示 '+list.length+' 界 · '+(tab==='starter'?'完成任何一個起始世界十二章主線，解鎖進階世界':'每界有固定世界觀與角色，圖鑑唔劇透，入界先慢慢探索')
  +(tab==='star'&&!unlocked()?' · <span class="gold">未解鎖：先完成一個起始世界</span>':'')+'</div><div class="grid">';
  list.forEach(function(w){var locked=worldLocked(w);
   h+='<button class="card world" onclick="worldDetail(\\''+w.id+'\\')">'+worldArt(w)
@@ -395,45 +406,24 @@ function viewAtlas(){var q=(S.q||''),d=S.domain||'全部',tab=S.atlasTab;
 function worldDetail(id){S.view='detail';S.detail=null;S.detailTab='lore';S.charOpen=null;render();
  api('/api/worlds/'+id).then(function(r){S.detail=r;render();window.scrollTo(0,0)})
  .catch(function(e){alert(e.message);go('atlas')})}
-function viewDetail(){if(!S.detail)return '<div class="card">載入世界聖經中…</div>';
- var w=S.detail.world,b=S.detail.bible,locked=worldLocked(w);
+function viewDetail(){if(!S.detail)return '<div class="card">載入中…</div>';
+ var w=S.detail.world,locked=worldLocked(w);
  var canStart=!locked;
  var canTravel=S.save&&!locked&&S.save.state.worldId!==w.id;
  var h='<button class="btn-sm" onclick="go(\\'atlas\\')">← 返圖鑑</button>'
  +'<div class="card" style="padding:0;overflow:hidden">'+worldArt(w)
  +'<div style="padding:14px 16px"><b style="font-size:22px">'+esc(w.name)+'</b>'
  +(S.detail.completed?' <span class="tag">主線已完成</span>':'')
- +'<div class="mut">'+esc(w.domain)+' · '+esc(w.genre)+' · 危險 '+w.danger+'/9 · 世界觀 '+b.char_count.toLocaleString()+' 字 · 固定角色 '+b.characters.length+' 人</div>'
- +'<p>'+esc(w.hook)+'</p><div class="mut">力量規則：'+esc(w.rule)+'<br>代價：'+esc(w.cost)+'</div></div></div>';
- if(locked)h+='<div class="card"><b class="gold">未解鎖進階世界</b><div class="mut">世界觀同角色名錄可以照睇，但要先完成一個起始世界三章主線，先可以入界或跨界過嚟。</div></div>';
+ +'<div class="mut">'+esc(w.domain)+' · '+esc(w.genre)+' · 危險 '+w.danger+'/9 · 主線共十二章</div>'
+ +'<p>'+esc(w.hook)+'</p>'
+ +'<div class="mut">世界觀、角色同主線內容唔喺圖鑑劇透，入界之後喺故事入面慢慢探索。</div></div></div>';
+ if(locked)h+='<div class="card"><b class="gold">未解鎖進階世界</b><div class="mut">要先完成一個起始世界十二章主線（至少 24 回合），先可以入界或跨界過嚟。</div></div>';
  if(S.resetFor&&canStart)h+='<div class="card"><button class="btn-gold" style="width:100%" onclick="resetToWorld(\\''+w.id+'\\')">重置到此界（清零重開）</button>'
   +'<div class="mut">你主動揀咗呢個起始世界重置，舊進度清零，解鎖保留。</div></div>';
  if(canTravel&&!S.resetFor)h+='<div class="card">帶現有角色跨界嚟呢度：已學技能、背包物品、同伴、恩怨全部保留，入界唔可以重新設定本事。船資 '+(20+w.danger*5)+' 界幣。'
   +'<button class="btn-gold" style="width:100%;margin-top:8px" onclick="travel(\\''+w.id+'\\')">跨界前往（船資 '+(20+w.danger*5)+' 界幣）</button></div>';
  if(canStart&&!S.resetFor)h+='<div class="card"><button class="btn-gold" style="width:100%" onclick="startCreate(\\''+w.id+'\\')">以新角色入此界</button>'
   +'<div class="mut">新角色零技能、空背包，體魄10／心智10／機運0／魅力10。技能道具只能喺故事入面學同賺。</div></div>';
- h+='<div class="tabs">'
- +'<button class="'+(S.detailTab==='lore'?'on':'')+'" onclick="S.detailTab=\\'lore\\';render()">世界觀</button>'
- +'<button class="'+(S.detailTab==='chars'?'on':'')+'" onclick="S.detailTab=\\'chars\\';render()">角色名錄（'+b.characters.length+'）</button>'
- +'<button class="'+(S.detailTab==='main'?'on':'')+'" onclick="S.detailTab=\\'main\\';render()">主線三章</button></div>';
- if(S.detailTab==='lore'){
-  h+='<div class="loreToc">'+b.chapters.map(function(c,ci){
-   return '<button class="btn-sm" onclick="document.getElementById(\\'lore-'+ci+'\\').scrollIntoView({behavior:\\'smooth\\'})">'+esc(c.title)+'</button>'}).join('')+'</div>';
-  b.chapters.forEach(function(c,ci){
-   h+='<div class="loreSec" id="lore-'+ci+'"><h4>'+esc(c.title)+'</h4>'
-    +paras(c.text).map(function(pp){return '<p>'+esc(pp)+'</p>'}).join('')+'</div>'});
- }else if(S.detailTab==='chars'){
-  b.characters.forEach(function(c,ci){var open=S.charOpen===ci;
-   h+='<button class="card charRow" onclick="S.charOpen='+(open?'null':ci)+';render()">'
-   +'<b class="gold">'+esc(c.name)+'</b> <span class="tag">'+esc(c.role)+'</span><span class="tag">'+esc(c.faction)+'</span>'
-   +(open?'<div class="mut" style="margin-top:8px">性格：'+esc(c.personality)+'<br>目標：'+esc(c.goal)
-     +'<br>秘密：'+esc(c.secret)+'<br>與主線關係：'+esc(c.mainline)+'<br>初登場：'+esc(c.firstPlace)+'</div>':'')
-   +'</button>'});
- }else{
-  b.mainline.forEach(function(ch){h+='<div class="card"><b class="gold">第'+ch.chapter+'章「'+esc(ch.title)+'」</b>'
-   +'<div>'+esc(ch.goal)+'</div><div class="mut">關鍵地點：'+esc(ch.place)+' · 關鍵人物：'+ch.keyCharacters.map(esc).join('、')+'</div></div>'});
-  h+='<div class="mut">每回合最多推進一章；完成第三章而且喺呢個世界至少玩咗 12 回合，先算完成此界。粗體宣告唔可以跳章。</div>';
- }
  return h}
 function resetToWorld(worldId){var id=S.resetFor;if(!id)return;
  if(!confirm('重置到呢個世界？舊進度、技能、背包清零，解鎖保留。'))return;
@@ -443,12 +433,12 @@ function resetToWorld(worldId){var id=S.resetFor;if(!id)return;
 function startCreate(id){S.createWorld=S.worlds.filter(function(x){return x.id===id})[0];S.createCustom=null;S.view='create';render();window.scrollTo(0,0)}
 function viewCreate(){var w=S.createWorld,c=S.createCustom;
  var title=c?('自訂世界：'+c.name):(w.name+'（'+w.domain+' · '+w.genre+'）');
- var info=c?('<p>'+esc(c.intro||'')+'</p><div class="mut">題材 '+esc(c.genre)+' · 事件頻率 '+esc(c.event_freq)+'</div>')
-  :worldArt(w)+'<p>'+esc(w.hook)+'</p><div class="mut">力量規則：'+esc(w.rule)+'<br>代價：'+esc(w.cost)+'<br>危險度 '+w.danger+'/9</div>';
- var locked=c?!unlocked():worldLocked(w);
+ var info=c?('<p>'+esc(c.brief||c.intro||'')+'</p><div class="mut">題材 '+esc(c.genre)+' · 已生成官方規格：逾一萬字世界觀、20 個固定角色、十二章主線（唔劇透）</div>')
+  :worldArt(w)+'<p>'+esc(w.hook)+'</p><div class="mut">危險度 '+w.danger+'/9 · 主線共十二章，世界觀同角色入界先探索，圖鑑唔劇透</div>';
+ var locked=c?!customUnlocked():worldLocked(w);
  var preName=(S.profile&&S.profile.name)||'',preGender=(S.profile&&S.profile.gender)||'不透露';
  return '<button class="btn-sm" onclick="go(\\'atlas\\')">← 返圖鑑</button><h3>建立角色</h3><div class="card"><b class="gold">'+esc(title)+'</b>'+info+'</div>'
- +(locked?'<div class="card"><b class="gold">未解鎖</b><div class="mut">先完成一個起始世界三章主線，先可以進入進階或自訂世界。</div></div>'
+ +(locked?'<div class="card"><b class="gold">未解鎖</b><div class="mut">'+(c?'完成至少一個進階世界十二章主線，先可以進入自訂世界。':'先完成一個起始世界十二章主線，先可以進入進階世界。')+'</div></div>'
  :'<div class="card"><label>角色姓名</label><input id="cname" maxlength="20" value="'+esc(preName)+'" placeholder="留白用夢中名字">'
  +'<label>性別</label><select id="cgender">'+['男','女','不透露'].map(function(g){return '<option'+(preGender===g?' selected':'')+'>'+g+'</option>'}).join('')+'</select>'
  +'<div class="card" style="margin:10px 0"><b>入界條件</b><div class="mut">唔可以預先設定技能、道具、身世或四維。新角色：體魄 10／心智 10／機運 0／魅力 10，仁德／戾氣／名聲／隱秘 0，夢氣夢識全滿，零技能、空背包、界幣 0。技能要喺故事入面學藝、拜師、頓悟；道具要拾取、購買、打造或受贈。</div></div>'
@@ -458,38 +448,67 @@ function createSave(){var body={world_id:S.createWorld?S.createWorld.id:null,cus
  api('/api/saves','POST',body).then(function(r){S.resetFor=null;openSave(r.id,{reveal:true})}).catch(function(e){el('err').textContent=e.message})}
 /* ---------- 自訂世界 ---------- */
 function viewCustom(){var h='<h3>自訂世界</h3>';
- if(!unlocked())h+='<div class="card"><b class="gold">未解鎖開局</b><div class="mut">自訂世界可以先寫定同儲存，但要完成一個起始世界主線，先可以入去玩。</div></div>';
- S.customs.forEach(function(c){h+='<div class="card"><b class="gold">'+esc(c.name)+'</b> <span class="tag">'+esc(c.genre)+'</span><div class="mut">'+esc(c.intro||'')+'</div>'
- +'<div class="row"><button class="btn-gold" '+(unlocked()?'':'disabled')+' onclick="startCustom(\\''+c.id+'\\')">開局</button><button onclick="editCustom(\\''+c.id+'\\')">編輯</button><button class="btn-red" onclick="delCustom(\\''+c.id+'\\')">刪除</button></div></div>'});
- var e=S.editC||{};
- h+='<div class="card"><b>'+(e.id?'編輯世界':'創造新世界')+'</b>'
- +'<label>世界名稱</label><input id="wname" maxlength="40" value="'+esc(e.name||'')+'">'
- +'<label>簡介（200字）</label><input id="wintro" maxlength="200" value="'+esc(e.intro||'')+'">'
- +'<label>題材</label><select id="wgenre">'+['其他','武俠','仙俠','奇幻','科幻','現代','校園','末日','宮廷','歷史','恐怖'].map(function(g){return '<option'+(e.genre===g?' selected':'')+'>'+g+'</option>'}).join('')+'</select>'
- +'<label>世界觀文件（必填，最多 7500 字：背景、力量規則與代價、勢力、核心衝突）</label><textarea id="wdoc" maxlength="7500" rows="8">'+esc(e.doc||'')+'</textarea>'
- +'<label>事件頻率</label><select id="wfreq"><option value="low"'+(e.event_freq==='low'?' selected':'')+'>低 — 日常為主</option><option value="mid"'+(e.event_freq==='mid'||!e.event_freq?' selected':'')+'>適中（推薦）</option><option value="high"'+(e.event_freq==='high'?' selected':'')+'>高 — 頻繁衝突</option></select>'
- +'<label>時間系統</label><select id="wtime"><option value="auto">自動</option><option value="clock">時鐘制（現代）</option><option value="shichen">時辰制（古代）</option></select>'
- +'<label>主角人物卡（選填）</label><textarea id="wpro" rows="2" maxlength="1200">'+esc(e.protagonist_card||'')+'</textarea>'
- +'<label>配角人物卡（每行一位：名字｜設定，最多20位）</label><textarea id="wnpc" rows="4">'+esc((e.npc_cards||[]).map(function(n){return n.name+'｜'+n.card}).join('\\n'))+'</textarea>'
- +'<div class="err" id="err"></div><button class="btn-gold" style="width:100%" onclick="saveCustom()">儲存世界</button></div>'
+ if(!customUnlocked())h+='<div class="card"><b class="gold">未解鎖自訂世界</b><div class="mut">完成至少一個進階世界主線十二章，先開放自訂世界：輸入簡短世界觀生成官方規格世界，亦可以匯入其他玩家嘅自訂幻夢。'
+  +(unlocked()?'你已解鎖進階世界，去完成一個先啦。':'你仲要先完成起始世界解鎖進階。')+'</div></div>';
+ S.customs.forEach(function(c){h+='<div class="card"><b class="gold">'+esc(c.name)+'</b> <span class="tag">'+esc(c.genre)+'</span>'
+ +'<div class="mut">'+esc(c.brief||c.intro||'')+'</div>'
+ +'<div class="row"><button class="btn-gold" '+(customUnlocked()?'':'disabled')+' onclick="startCustom(\\''+c.id+'\\')">開局</button>'
+ +'<button '+(customUnlocked()&&S.save?'':'disabled')+' onclick="travelCustom(\\''+c.id+'\\')">帶現有角色跨界</button>'
+ +'<button onclick="exportCustomById(\\''+c.id+'\\')">匯出</button>'
+ +'<button class="btn-red" onclick="delCustom(\\''+c.id+'\\')">刪除</button></div></div>'});
+ h+='<div class="card"><b>創造新世界</b><div class="mut">只需簡短世界觀，系統會參照官方夢世界規格生成：逾一萬字世界觀、20 個固定角色、十二章主線、力量規則與代價。生成內容唔喺圖鑑劇透。</div>'
+ +'<label>世界名稱</label><input id="wname" maxlength="40" '+(customUnlocked()?'':'disabled')+'>'
+ +'<label>題材（可選）</label><select id="wgenre" '+(customUnlocked()?'':'disabled')+'>'
+ +['其他','武俠','仙俠','奇幻','科幻','現代','校園','末日','宮廷','歷史','恐怖'].map(function(g){return '<option>'+g+'</option>'}).join('')+'</select>'
+ +'<label>簡短世界觀（建議 50–500 字：背景、力量規則與代價、核心衝突）</label>'
+ +'<textarea id="wbrief" maxlength="500" rows="5" '+(customUnlocked()?'':'disabled')+' placeholder="例如：一座被濃霧包圍的海邊小鎮，燈塔每晚只亮三次……"></textarea>'
+ +'<div class="err" id="err"></div><button class="btn-gold" style="width:100%" '+(customUnlocked()?'':'disabled')+' onclick="saveCustom()">生成自訂世界</button></div>'
+ +'<div class="card"><b>匯入其他玩家嘅自訂幻夢</b><div class="mut">上傳 .dreamworld 檔，或者貼上匯出碼。匯入後會生成同一個世界，加入你嘅自訂世界列表。</div>'
+ +'<label>匯入檔案</label><input type="file" id="impWorldFile" accept=".dreamworld,.json" '+(customUnlocked()?'':'disabled')+'>'
+ +'<label>或者貼上匯出碼</label><textarea id="impWorldCode" rows="3" '+(customUnlocked()?'':'disabled')+' placeholder="貼上匯出碼…"></textarea>'
+ +'<div class="err" id="impErr"></div><button style="width:100%" '+(customUnlocked()?'':'disabled')+' onclick="importCustomWorld()">匯入自訂幻夢</button></div>'
  +'<div class="row"><button onclick="go(\\'shelf\\')">存檔書架</button><button onclick="go(\\'atlas\\')">諸界圖鑑</button></div>';
  return h}
 function startCustom(id){S.createCustom=S.customs.filter(function(c){return c.id===id})[0];S.createWorld=null;S.view='create';render()}
-function editCustom(id){S.editC=S.customs.filter(function(c){return c.id===id})[0];render();window.scrollTo(0,document.body.scrollHeight)}
-function delCustom(id){if(!confirm('刪除呢個自訂世界？'))return;api('/api/custom-worlds/'+id,'DELETE').then(refreshLists)}
-function saveCustom(){var npc=el('wnpc').value.split('\\n').filter(Boolean).slice(0,20).map(function(l){var p=l.split('｜');return{name:(p[0]||'').trim(),card:(p.slice(1).join('｜')||'').trim()}});
- var body={name:el('wname').value,intro:el('wintro').value,genre:el('wgenre').value,doc:el('wdoc').value,event_freq:el('wfreq').value,time_system:el('wtime').value,protagonist_card:el('wpro').value,npc_cards:npc};
- var p=S.editC&&S.editC.id?api('/api/custom-worlds/'+S.editC.id,'PUT',body):api('/api/custom-worlds','POST',body);
- p.then(function(){S.editC=null;refreshLists()}).catch(function(e){el('err').textContent=e.message})}
+function travelCustom(id){if(!S.save){alert('先開一個存檔，或者用「開局」以新角色入界。');return}
+ if(!confirm('帶現有角色跨界去呢個自訂世界？技能、背包、同伴、恩怨保留，要俾船資。'))return;
+ api('/api/saves/'+S.save.id+'/travel-custom','POST',{custom_world_id:id})
+ .then(function(){openSave(S.save.id,{reveal:true})}).catch(function(e){alert(e.message)})}
+function delCustom(id){if(!confirm('刪除呢個自訂世界？進行中存檔唔會被刪，但之後入唔返呢界。'))return;api('/api/custom-worlds/'+id,'DELETE').then(refreshLists)}
+function saveCustom(){var body={name:el('wname').value,genre:el('wgenre').value,brief:el('wbrief').value};
+ api('/api/custom-worlds','POST',body).then(function(r){
+  alert('自訂世界「'+r.name+'」已生成：世界觀 '+r.generated.char_count.toLocaleString()+' 字、'+r.generated.characters+' 個固定角色、'+r.generated.chapters+' 章主線。');
+  refreshLists()}).catch(function(e){el('err').textContent=e.message})}
+function downloadFile(name,content,type){var blob=content instanceof Blob?content:new Blob([content],{type:type||'application/json'});
+ var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;
+ document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},400)}
+function exportCustomById(id){api('/api/custom-worlds/'+id+'/export').then(function(r){
+ downloadFile(r.payload.name+'.dreamworld',JSON.stringify(r.payload,null,2));
+ if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(r.code).catch(function(){});
+ alert('已匯出「'+r.payload.name+'」.dreamworld 檔，匯出碼亦已複製（如果瀏覽器容許），可以分享俾其他玩家匯入。');
+}).catch(function(e){alert(e.message)})}
+function exportCustomWorld(){if(S.save&&S.save.custom_world_id)exportCustomById(S.save.custom_world_id)}
+function readFileText(input){return new Promise(function(res,rej){
+ var f=input.files&&input.files[0];if(!f)return res('');
+ if(f.size>2*1024*1024)return rej(new Error('檔案太大（上限 2MB）。'));
+ var rd=new FileReader();rd.onload=function(){res(String(rd.result||''))};
+ rd.onerror=function(){rej(new Error('讀唔到檔案。'))};rd.readAsText(f)})}
+function importCustomWorld(){var fileEl=el('impWorldFile'),code=el('impWorldCode').value.trim();
+ readFileText(fileEl).then(function(text){
+  var payload=null;
+  if(text){try{payload=JSON.parse(text)}catch(e){throw new Error('檔案唔係有效 JSON。')}}
+  return api('/api/custom-worlds/import','POST',payload?{payload:payload}:{code:code});
+ }).then(function(r){alert('已匯入自訂幻夢「'+r.name+'」'+(r.existed?'（你已經有呢個世界）':'')+'，可以開局或者帶現有角色跨界。');refreshLists()})
+ .catch(function(e){var x=el('impErr');if(x)x.textContent=e.message;else alert(e.message)})}
 function viewGuide(){return '<h3>新手教學</h3><div class="card">'
  +'<p class="narr">第一，夢門派界。過完序章，或者重置遊戲嗰陣，夢門會隨機揀一個起始世界俾你，顯示「夢門已為你揀選」卡，撳「進入此界」即刻開局；想自己揀，先撳「自己揀世界」去圖鑑。除非你主動換世界，系統唔會亂跳界。</p><p class="narr">'
- +'第二，起始世界。第一次入《電子幻夢館》，要先走完一個起始世界三章主線（至少 12 回合），先解鎖 81 個進階幻夢世界同自訂世界。每個世界都有固定一萬字世界觀同 20 個固定角色，喺圖鑑撳入去可以捲動慢慢睇，頂部有目錄跳章。</p><p class="narr">'
+ +'第二，起始世界。第一次入《電子幻夢館》，要先走完一個起始世界十二章主線（至少 24 回合），先解鎖 81 個進階幻夢世界；完成進階世界後，再解鎖自訂世界。每個世界都有固定一萬字世界觀同 20 個固定角色，但圖鑑唔劇透，入界先慢慢探索。</p><p class="narr">'
  +'第三，捲動閱讀。序章同故事都係連續捲動嘅小說流，舊回合喺上、新回合喺下；右邊上下掣跳回合，向上捲睇歷史嗰陣唔會俾人拉返落去，新內容到會出「回到底部」掣。</p><p class="narr">'
  +'第四，每回合兩種玩法。點右下「選項」開編號面板，點一項即送出；或者喺底部自己打字出手，寫得越具體越著數——指出敵人破綻、用現場物件、講大話同時暗算，都有機會越階翻盤。齋寫「我打佢」，就係硬拚食虧。用 ** 包住想達成嘅結果係粗體宣告，系統按實力裁決，唔可以跳章、唔可以憑空學神功執神器。送出後正文會逐段浮現，撳一下顯示全部。</p><p class="narr">'
  +'第五，技能道具只能玩出嚟。入界唔可以預先設定本事同裝備，新角色零技能空背包。技能要學藝、拜師、頓悟；道具要拾取、購買、打造、受贈。技能上限 12 個、背包 40 格，滿咗要去角色卡忘記技能、背包卡丟掉物品。</p><p class="narr">'
  +'第六，行動卡。每回合正文之後會出行動卡：境界、夢識（氣）、夢氣（血量）、地點時間，同體魄／心智／機運／魅力、仁德／戾氣／名聲／隱秘八格，撳卡頭可以摺疊。施展技能消耗夢識，休息同私人界域回復；夢氣歸零會昏迷，喺私人界域醒來。</p><p class="narr">'
- +'第七，左上角一個掣切換夜、醒、霧三種閱讀背景，Aa 調字號行距。事務抽屜有角色卡、背包卡、諸界圖鑑、紀事重讀、書籤回溯、擂台同重溫序章。</p><p class="narr">'
- +'第八，額度。每回合用 Cloudflare 免費額度，遊戲每日上限 8,000 Neurons，朝早八點重置，唔使俾錢。'
+ +'第七，左上角一個掣切換夜、醒、霧三種閱讀背景，Aa 調字號行距，右上角齒輪係事務選單，有角色卡、背包卡、諸界圖鑑、紀事重讀、書籤回溯、擂台、存檔管理同重溫序章；右下「選項」掣係故事選項。</p><p class="narr">'
+ +'第八，自訂世界同存檔。完成進階世界後，輸入簡短世界觀就可以生成自訂世界，亦可以匯入其他玩家嘅 .dreamworld；遊玩自訂世界嗰陣，事務選單有「匯出自訂幻夢」分享俾人。存檔管理可以匯出／匯入存檔，每次行動亦會自動本地存檔。親密情節會以隱義方式淡出過場，唔會出警告打斷故事。第九，額度。每回合用 Cloudflare 免費額度，遊戲每日上限 8,000 Neurons，朝早八點重置，唔使俾錢。'
  +'</p></div><div class="row"><button onclick="go(\\'shelf\\')">存檔書架</button><button onclick="go(\\'atlas\\')">諸界圖鑑</button></div>'}
 /* ---------- 遊戲（捲動小說流 + 行動卡） ---------- */
 function openSave(id,opts){opts=opts||{};
@@ -497,6 +516,16 @@ function openSave(id,opts){opts=opts||{};
   S.save=r.save;S.turns=r.turns;S.bookmarks=r.bookmarks;
   S.hasMore=r.has_more;S.oldestN=r.oldest_n;
   S.view='game';S.panel=null;S.pendingTurn=false;
+  localGet('save:'+id).then(function(local){
+   if(local&&local.payload&&local.payload.save){
+    var lt=local.payload.save.turn_count||0,st=S.save.turn_count||0;
+    if(lt>st||(lt===st&&local.saved_at>(S.save.updated_at||0)+60000&&
+       JSON.stringify(local.payload.save.state)!==JSON.stringify(S.save.state))){
+     S.localConflict=local;render();return;
+    }
+   }
+   S.localConflict=null;saveLocalSnapshot();
+  }).catch(function(){saveLocalSnapshot()});
   var last=S.turns[S.turns.length-1];
   if(opts.reveal&&last)startReveal(last.n);else S.reveal=null;
   S.stickBottom=true;render();
@@ -524,7 +553,7 @@ function actionCard(t,isLast){var s=S.save,x=st();
  +'<span>夢氣</span><div class="bar hp"><i style="width:'+Math.max(0,x.hp/x.maxhp*100)+'%"></i></div><span>'+x.hp+'</span></div>';
  if(open){
   h+='<div class="loc">• '+esc(x.location||s.world_name)+' · '+esc(x.time||'')+(x.injury?' · 傷勢：'+esc(x.injury):'')
-  +(ch.worldId?' · 主線第'+ch.idx+'章（此界 '+ch.turnsInWorld+' 回合'+(ch.done?'，已完成':'')+'）':'')+'</div>'
+  +(ch.worldId?' · 主線第'+ch.idx+'/12章（此界 '+ch.turnsInWorld+' 回合'+(ch.done?'，已完成':'')+'）':'')+'</div>'
   +statGrid(x)
   +'<div class="mut" style="text-align:right;margin-top:8px">電子幻夢館 · 界幣 '+x.money+'</div>';
  }
@@ -552,6 +581,11 @@ function turnHtml(t,isLast){
   h+='<div style="text-align:center"><button class="btn-sm" onclick="regen()">↻ 重新生成（用額度）</button> <button class="btn-sm" onclick="undoTurn()">換個行動重寫</button></div>';
  return h+'</section>'}
 function viewGame(){var h='';
+ if(S.localConflict)h+='<div class="doneBanner"><b class="gold">本地存檔同伺服器唔同</b><div class="mut">本地：第 '
+  +(S.localConflict.payload.save.turn_count||0)+' 回合（'+new Date(S.localConflict.saved_at).toLocaleString('zh-HK')
+  +'）；伺服器：第 '+(S.save.turn_count||0)+' 回合。揀用邊個，唔會靜靜雞覆蓋。</div>'
+  +'<div style="margin-top:8px"><button class="btn-sm" onclick="resolveConflict(true)">用本地存檔（覆蓋伺服器）</button> '
+  +'<button class="btn-sm" onclick="resolveConflict(false)">用伺服器存檔</button></div></div>';
  if(S.completedMsg)h+='<div class="doneBanner"><b class="gold">'+esc(S.completedMsg)+'</b>'
   +'<div style="margin-top:8px"><button class="btn-sm" onclick="S.completedMsg=\\'\\';go(\\'atlas\\')">去諸界圖鑑跨界</button> '
   +'<button class="btn-sm" onclick="S.completedMsg=\\'\\';render()">留喺呢度</button></div></div>';
@@ -561,13 +595,13 @@ function viewGame(){var h='';
  h+='</div>';
  h+='<div style="text-align:center;margin:14px 0"><span class="mut">想帶呢個角色去別的世界？</span> <button class="btn-sm" onclick="go(\\'atlas\\')">打開諸界圖鑑</button></div>';
  var dis=S.pendingTurn?'disabled':'';
- h+='<div class="jumpBtns"><button onclick="jumpTurn(-1)" title="上一回合">⌃</button><button onclick="jumpTurn(1)" title="下一回合">⌄</button></div>'
+ h+='<div class="jumpBtns"><button onclick="jumpTurn(-1)" title="上一回合" aria-label="上一回合">⌃</button><button onclick="jumpTurn(1)" title="下一回合" aria-label="下一回合">⌄</button></div>'
  +'<button class="optFab" onclick="if(!S.pendingTurn){S.optSheet=true;renderLayers()}" '+dis+'>選項</button>'
  +'<button class="toBottom" id="toBottom" onclick="scrollBottom(true)">回到底部 ↓</button>'
- +'<div class="fixed" id="inputBar"><div class="in"><button class="affair" onclick="S.drawer=true;renderLayers()">事務</button>'
- +'<textarea id="act" maxlength="500" placeholder="寫下你的行動…" '+dis+' oninput="autoGrow(this)"></textarea>'
- +'<div><div class="charCount" id="charCount">0/500</div>'
- +'<button class="btn-gold submit" id="goBtn" '+dis+' onclick="doAct()">'+(S.pendingTurn?'編織中':'落筆')+'</button></div></div>'
+ +'<div class="fixed" id="inputBar"><div class="in">'
+ +'<div class="inputWrap"><textarea id="act" maxlength="500" placeholder="寫下你的行動…" '+dis+' oninput="autoGrow(this)"></textarea>'
+ +'<div class="charCount" id="charCount">0/500</div></div>'
+ +'<button class="btn-gold submit" id="goBtn" '+dis+' onclick="doAct()">'+(S.pendingTurn?'編織中':'送出')+'</button></div>'
  +'<div class="mut" style="text-align:center" id="actErr"></div></div>';
  return h}
 function autoGrow(ta){ta.style.height='auto';
@@ -594,7 +628,7 @@ function submitAct(action){if(S.pendingTurn)return;
  S.turns.push(optimistic);S.atBottom=true;S.stickBottom=true;render();
  api('/api/saves/'+S.save.id+'/turn','POST',{action:action,arena:!!(st().arena&&st().arena.active)}).then(function(r){
   S.usage=r.usage;S.pendingTurn=false;
-  if(r.completed){S.completedMsg='完成「'+r.completed.world_name+'」主線！'+(r.completed.advanced_unlocked?'進階幻夢世界同自訂世界已經解鎖。':'');
+  if(r.completed){S.completedMsg='完成「'+r.completed.world_name+'」主線十二章！'+(r.completed.custom_unlocked?'自訂世界已經解鎖。':r.completed.advanced_unlocked?'進階幻夢世界已經解鎖；完成進階世界後再解鎖自訂世界。':'');
    refreshLists().then(function(){openSave(S.save.id,{reveal:true})})}
   else openSave(S.save.id,{reveal:true});
  }).catch(function(e){
@@ -686,5 +720,111 @@ function viewMark(){var h='<div class="card"><button class="btn-gold" onclick="a
 function addMark(){var l=prompt('書籤名','岔路口');if(l==null)return;api('/api/saves/'+S.save.id+'/bookmarks','POST',{label:l}).then(function(){openSave(S.save.id).then(function(){S.panel='mark';renderLayers()})})}
 function rewind(id){if(!confirm('回溯到書籤？之後嘅回合會消失，狀態還原。'))return;api('/api/saves/'+S.save.id+'/bookmarks/'+id+'/rewind','POST',{}).then(function(){S.panel=null;openSave(S.save.id)})}
 function delMark(id){api('/api/saves/'+S.save.id+'/bookmarks/'+id,'DELETE').then(function(){openSave(S.save.id).then(function(){S.panel='mark';renderLayers()})})}
+/* ---------- 本地存檔（IndexedDB 優先，localStorage fallback） ---------- */
+function idb(){return new Promise(function(res,rej){
+ if(!window.indexedDB)return rej(new Error('no idb'));
+ var rq=indexedDB.open('ddt-local',1);
+ rq.onupgradeneeded=function(){rq.result.createObjectStore('kv')};
+ rq.onsuccess=function(){res(rq.result)};rq.onerror=function(){rej(rq.error)}})}
+function localSet(key,val){return idb().then(function(db){return new Promise(function(res,rej){
+ var tx=db.transaction('kv','readwrite');tx.objectStore('kv').put(val,key);
+ tx.oncomplete=function(){res(true)};tx.onerror=function(){rej(tx.error)}})})
+ .catch(function(){try{localStorage.setItem('ddt:'+key,JSON.stringify(val));return true}catch(e){return false}})}
+function localGet(key){return idb().then(function(db){return new Promise(function(res,rej){
+ var rq=db.transaction('kv').objectStore('kv').get(key);
+ rq.onsuccess=function(){res(rq.result||null)};rq.onerror=function(){rej(rq.error)}})})
+ .catch(function(){try{var v=localStorage.getItem('ddt:'+key);return v?JSON.parse(v):null}catch(e){return null}})}
+function localPayload(){
+ if(!S.save)return null;
+ var recent=S.turns.slice(-30).map(function(t){return {n:t.n,action:t.action||'',narrative:t.narrative||'',
+  check:t.check||{},consequences:t.consequences||[]}});
+ var custom=null;
+ if(S.save.custom_world_id){var c=S.customs.filter(function(x){return x.id===S.save.custom_world_id})[0];
+  if(c)custom={format:'ddt-dreamworld',version:1,spec_version:1,name:c.name,genre:c.genre,
+   brief:c.brief||'',seed:c.seed||'',author:c.author||''}}
+ return {format:'ddt-save',version:1,exported_at:Date.now(),
+  profile:{name:(S.profile||{}).name||'',gender:(S.profile||{}).gender||'',
+   completed_worlds:(S.profile||{}).completed_worlds||[],
+   advanced_unlocked:unlocked(),custom_unlocked:customUnlocked()},
+  save:{char_name:S.save.char_name,gender:S.save.gender,note:S.save.note||'',
+   world_id:S.save.world_id,custom_world:custom,turn_count:S.save.turn_count,
+   summary:'',state:S.save.state},
+  recent_turns:recent,
+  bookmarks:(S.bookmarks||[]).slice(0,5).map(function(m){return {label:m.label,turn_n:m.turn_n,state:S.save.state,summary:''}})};
+}
+function saveLocalSnapshot(){
+ var payload=localPayload();if(!payload)return Promise.resolve(false);
+ var rec={saved_at:Date.now(),save_id:S.save.id,turn_count:S.save.turn_count,payload:payload};
+ S.localMeta={saved_at:rec.saved_at,turn_count:rec.turn_count};
+ return localSet('save:'+S.save.id,rec).then(function(){return localSet('latest',rec)});
+}
+function resolveConflict(useLocal){
+ var local=S.localConflict;S.localConflict=null;
+ if(!useLocal||!local){saveLocalSnapshot();render();return}
+ api('/api/saves/import','POST',{payload:local.payload,overwrite_id:S.save.id})
+ .then(function(r){return openSave(r.id,{reveal:true})})
+ .catch(function(e){alert(e.message);render()});
+}
+function gzipBlob(text){
+ if(!window.CompressionStream)return Promise.resolve(new Blob([text],{type:'application/json'}));
+ var stream=new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
+ return new Response(stream).blob();
+}
+function gunzipText(buf){
+ var bytes=new Uint8Array(buf);
+ if(bytes[0]!==0x1f||bytes[1]!==0x8b)return Promise.resolve(new TextDecoder().decode(buf));
+ if(!window.DecompressionStream)return Promise.reject(new Error('呢個瀏覽器唔支援 gzip 解壓，請用新版瀏覽器匯入。'));
+ var stream=new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+ return new Response(stream).text();
+}
+function exportSaveFile(){
+ if(!S.save){alert('先入一個存檔。');return}
+ api('/api/saves/'+S.save.id+'/export-save').then(function(r){
+  var text=JSON.stringify(r.payload);
+  return gzipBlob(text).then(function(blob){
+   downloadFile(r.payload.save.char_name+'-第'+r.payload.save.turn_count+'回合.ddt-save',blob,'application/gzip');
+   alert('已匯出存檔（'+Math.round(blob.size/1024)+' KB，gzip 壓縮 JSON）：角色紀錄、當前進度、最近 30 回合、章節摘要同書籤都在入面。');
+  });
+ }).catch(function(e){alert(e.message)});
+}
+function importSaveFile(){
+ var fileEl=el('impSaveFile'),code=el('impSaveCode').value.trim(),
+     overwrite=el('impSaveOverwrite')&&el('impSaveOverwrite').checked&&S.save;
+ var getText;
+ if(fileEl.files&&fileEl.files[0]){
+  var f=fileEl.files[0];
+  if(f.size>2*1024*1024){alert('存檔檔案太大（上限 2MB）。');return}
+  getText=f.arrayBuffer().then(gunzipText);
+ }else if(code){
+  getText=Promise.resolve().then(function(){
+   var b64=code.replace(/-/g,'+').replace(/_/g,'/');
+   var bin=atob(b64.padEnd(Math.ceil(b64.length/4)*4,'='));
+   var bytes=Uint8Array.from(bin,function(ch){return ch.charCodeAt(0)});
+   return gunzipText(bytes.buffer);
+  });
+ }else{alert('揀一個 .ddt-save 檔，或者貼上存檔碼。');return}
+ getText.then(function(text){
+  var payload=JSON.parse(text);
+  return api('/api/saves/import','POST',{payload:payload,
+   overwrite_id:overwrite?S.save.id:undefined});
+ }).then(function(r){
+  S.panel=null;S.drawer=false;
+  alert('存檔已匯入'+(overwrite?'並覆蓋當前存檔':'做新存檔槽')+'，已同步上伺服器，跨裝置可以繼續。');
+  refreshLists().then(function(){openSave(r.id,{reveal:true})});
+ }).catch(function(e){alert('匯入失敗：'+e.message)});
+}
+function viewSaveMgr(){
+ var h='<div class="card"><b>本地自動存檔</b><div class="mut">每次行動完成後，遊戲會自動存一份喺呢部裝置（IndexedDB，唔支援就 localStorage）：角色完整狀態、當前世界章節回合、最近 30 回合、書籤快照。'
+ +(S.localMeta?'<br>上次本地存檔：'+new Date(S.localMeta.saved_at).toLocaleString('zh-HK')+'（第 '+S.localMeta.turn_count+' 回合）':'<br>未有本地存檔紀錄，入存檔玩一回合就會自動存。')
+ +'</div></div>';
+ if(S.save)h+='<div class="card"><b>匯出當前存檔</b><div class="mut">.ddt-save 檔（gzip 壓縮 JSON）：長期遊玩都唔會過大，含角色紀錄、技能背包、同伴恩怨、章節摘要、最近 30 回合同書籤。</div>'
+  +'<button class="btn-gold" style="width:100%;margin-top:8px" onclick="exportSaveFile()">匯出存檔（.ddt-save）</button></div>';
+ h+='<div class="card"><b>匯入存檔</b><div class="mut">上傳 .ddt-save 檔，或者貼上存檔碼。預設匯入做新存檔槽並同步上伺服器，唔覆蓋現有存檔。</div>'
+ +'<label>存檔檔案</label><input type="file" id="impSaveFile" accept=".ddt-save,.json,.gz">'
+ +'<label>或者貼上存檔碼</label><textarea id="impSaveCode" rows="3" placeholder="貼上存檔碼…"></textarea>'
+ +(S.save?'<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="impSaveOverwrite" style="width:auto">覆蓋當前存檔（唔勾就開新槽）</label>':'')
+ +'<button style="width:100%;margin-top:8px" onclick="importSaveFile()">匯入存檔</button></div>';
+ return h;
+}
 applyPrefs();render();boot();
 </script></body></html>`;

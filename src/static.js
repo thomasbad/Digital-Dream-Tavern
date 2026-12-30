@@ -132,13 +132,22 @@ details.changes summary{cursor:pointer;color:var(--mut);letter-spacing:.1em}
 var S={view:'login',saves:[],worlds:[],customs:[],save:null,turns:[],bookmarks:[],usage:null,profile:null,
  drawer:false,panel:null,optSheet:false,aaOpen:false,atlasTab:'starter',pendingAction:'',pro:null,
  detail:null,detailTab:'lore',charOpen:null,completedMsg:'',gate:null,resetFor:null,pendingReset:null,
- hasMore:false,oldestN:null,pendingTurn:false,atBottom:true,cardOpen:{},reveal:null,scrollTurn:null,stickBottom:false,localMeta:null,localConflict:null,importMsg:''};
+ hasMore:false,oldestN:null,pendingTurn:false,atBottom:true,cardOpen:{},reveal:null,scrollTurn:null,stickBottom:false,localMeta:null,localConflict:null,importMsg:'',anchorTurn:null,memoryData:null};
 var THEMES=[['night','🌙','夜','黑'],['day','☀️','醒','白'],['fog','⭐️','霧','灰']];
 var theme=localStorage.getItem('hm_theme')||'night';
 if(!THEMES.some(function(t){return t[0]===theme}))theme='night';
 var fontKey=localStorage.getItem('hm_font')||'m';
 var lhKey=localStorage.getItem('hm_lh')||'m';
 var FONTS={s:16,m:19,l:22,xl:26}, LHS={tight:1.55,m:1.9,loose:2.3};
+var storyLen=localStorage.getItem('hm_story_len')==='long'?'long':'short';
+function setStoryLen(v){storyLen=v==='long'?'long':'short';
+ localStorage.setItem('hm_story_len',storyLen);
+ if(S.profile)S.profile.story_length=storyLen;
+ api('/api/profile/story-length','POST',{length:storyLen}).catch(function(){});
+ renderLayers()}
+function syncStoryLen(){if(S.profile&&S.profile.story_length){
+ storyLen=S.profile.story_length==='long'?'long':'short';
+ localStorage.setItem('hm_story_len',storyLen)}}
 function applyPrefs(){document.documentElement.setAttribute('data-theme',theme);
  document.documentElement.style.setProperty('--fs',FONTS[fontKey]+'px');
  document.documentElement.style.setProperty('--lh',LHS[lhKey]);renderTop()}
@@ -167,7 +176,12 @@ function paras(text){return String(text||'').split(/\\n{2,}/).map(function(x){re
 function nearBottom(){var d=document.documentElement;
  return (window.innerHeight+(window.scrollY||0))>=(d.scrollHeight-420)}
 function scrollBottom(smooth){window.scrollTo({top:document.documentElement.scrollHeight,behavior:smooth?'smooth':'auto'})}
-function updatePill(){var b=el('toBottom');if(b)b.style.display=(S.view==='game'&&!S.atBottom&&S.turns.length)?'block':'none'}
+function updatePill(){var b=el('toBottom');if(!b)return;
+ b.textContent=(S.pendingTurn||S.reveal)?'新故事 ↓':'回到底部 ↓';
+ b.style.display=(S.view==='game'&&!S.atBottom&&S.turns.length)?'block':'none'}
+function scrollToAnchor(n){var sec=el('turn-'+n);if(!sec)return false;
+ window.scrollTo({top:Math.max(0,sec.offsetTop-70),behavior:'auto'});
+ S.atBottom=nearBottom();updatePill();return true}
 window.addEventListener('scroll',function(){S.atBottom=nearBottom();updatePill()},{passive:true});
 function jumpTurn(dir){var secs=document.querySelectorAll('.turn');if(!secs.length)return;
  var y=window.scrollY+90,target=null;
@@ -201,7 +215,8 @@ function render(){renderTop();var a=el('app');
   if(ta&&prevAct&&!S.pendingAction){ta.value=prevAct;autoGrow(ta)}
   if(ta&&S.pendingAction){ta.value=S.pendingAction;S.pendingAction='';autoGrow(ta);if(!ta.disabled)ta.focus()}
   fitViewport();
-  if(S.scrollTurn!=null){var sec=el('turn-'+S.scrollTurn);S.scrollTurn=null;
+  if(S.anchorTurn!=null){var an=S.anchorTurn;S.anchorTurn=null;scrollToAnchor(an)}
+  else if(S.scrollTurn!=null){var sec=el('turn-'+S.scrollTurn);S.scrollTurn=null;
    if(sec)window.scrollTo({top:sec.offsetTop-70,behavior:'smooth'})}
   else if(S.stickBottom){S.stickBottom=false;setTimeout(function(){scrollBottom(true)},30)}
   S.atBottom=nearBottom();updatePill();
@@ -223,7 +238,8 @@ function viewDrawer(){function item(panel,label){return '<button class="item" on
  var inGame=!!S.save;
  return '<div class="overlay" onclick="S.drawer=false;renderLayers()"></div><div class="drawer">'
  +'<div style="display:flex;justify-content:space-between;align-items:center"><h3>事 務</h3><button class="btn-sm" onclick="S.drawer=false;renderLayers()">✕</button></div>'
- +(inGame?'<div class="grp">角 色</div>'+item('char','角色卡')+item('bag','背包卡')+item('quest','任務簿')
+ +'<div class="grp">設 定</div>'+item('storyset','故事生成設定')
+ +(inGame?'<div class="grp">角 色</div>'+item('char','角色卡')+item('bag','背包卡')+item('quest','任務簿')+item('memory','記憶卷')
   +'<div class="grp">諸 界</div>'+navItem('atlas','諸界圖鑑')+item('people','紀事恩怨 · 同伴')+item('history','紀事重讀')
   +'<div class="grp">歲 月</div>'+item('mark','回溯書籤')+item('domain','私人界域')+item('arena','擂台'):'')
  +(inGame&&S.save.custom_world_id?'<div class="grp">自 訂 幻 夢</div><button class="item" onclick="exportCustomWorld()"><span>匯出自訂幻夢</span><span class="mut">◇</span></button>':'')
@@ -231,25 +247,73 @@ function viewDrawer(){function item(panel,label){return '<button class="item" on
  +'<button class="item" onclick="rewatchPrologue()"><span>重溫序章</span><span class="mut">◇</span></button>'
  +'<button class="item" onclick="logout()"><span>登出</span><span class="mut">◇</span></button>'
  +'</div>'}
-function openPanel(p){S.panel=p;S.drawer=false;if(p==='history')S.histTurn=null;renderLayers()}
-function viewPanel(){var titles={char:'角色卡',bag:'背包卡',people:'紀事恩怨 · 同伴',quest:'任務簿',domain:'私人界域',arena:'擂台',mark:'回溯書籤',history:'紀事重讀',reset:'重置遊戲',savemgr:'存檔管理'};
+function openPanel(p){S.panel=p;S.drawer=false;if(p==='history')S.histTurn=null;
+ if(p==='memory'&&S.save){S.memoryData=null;
+  api('/api/saves/'+S.save.id+'/memory').then(function(r){S.memoryData=r;renderLayers()})
+  .catch(function(e){alert(e.message)})}
+ renderLayers()}
+function viewPanel(){var titles={char:'角色卡',bag:'背包卡',people:'紀事恩怨 · 同伴',quest:'任務簿',domain:'私人界域',arena:'擂台',mark:'回溯書籤',history:'紀事重讀',reset:'重置遊戲',savemgr:'存檔管理',storyset:'故事生成設定',memory:'記憶卷'};
  var body='';
  if(S.panel==='char')body=viewCharCard();else if(S.panel==='bag')body=viewBag();
  else if(S.panel==='people')body=viewPeople();else if(S.panel==='quest')body=viewQuest();
  else if(S.panel==='domain')body=viewDomain();else if(S.panel==='arena')body=viewArena();
  else if(S.panel==='mark')body=viewMark();else if(S.panel==='history')body=viewHistory();else if(S.panel==='reset')body=viewReset();else if(S.panel==='savemgr')body=viewSaveMgr();
+ else if(S.panel==='storyset')body=viewStorySettings();else if(S.panel==='memory')body=viewMemory();
  return '<div class="panel"><div class="in"><div style="display:flex;justify-content:space-between;align-items:center"><h3>'+titles[S.panel]+'</h3><button onclick="S.panel=null;render()">關閉</button></div>'+body+'</div></div>'}
+function viewStorySettings(){
+ function opt(v,title,desc){var on=storyLen===v;
+  return '<button class="card" style="width:100%;text-align:left;'+(on?'border-color:var(--gold)':'')+'" onclick="setStoryLen(\\''+v+'\\')">'
+  +'<b class="gold" style="font-size:19px">'+title+(on?' ✓ 使用中':'')+'</b><div class="mut">'+desc+'</div></button>'}
+ return '<div class="card"><b>每回合故事長度</b><div class="mut">即時生效，存入你嘅帳戶設定，換裝置都跟住。預設短篇。</div></div>'
+ +opt('short','短篇 · 約 500 字','450–550 字，4–6 段，節奏明快。成本估計約 55–70 Neurons／回合，每日 8,000 上限約玩 120 回合。')
+ +opt('long','長篇 · 約 1000 字','900–1100 字，7–10 段，場景對話心理寫足。成本估計約 85–110 Neurons／回合，每日 8,000 上限約玩 75 回合。')
+ +'<div class="card"><div class="mut">以上係估計，實際用量以頂欄額度顯示為準；每回合後果清單會寫明正文實際字數。故事記憶唔受長度影響：帳本、章節摘要同跨界膠囊照樣記住前文，唔會因為玩得長而燒多額度。</div></div>'}
+function viewMemory(){
+ var d=S.memoryData;
+ if(!d)return '<div class="card">記憶卷載入中…</div>';
+ var mem=d.memory||{},ledger=mem.ledger||[];
+ var h='<div class="card"><b>點記法</b><div class="mut">分層記憶：權威狀態記數值技能物品；帳本記承諾、恩怨、伏筆、地點事實（封頂 120 條）；章節同每 10 回合壓成摘要；跨界帶住膠囊。每回合只揀相關記憶俾故事引擎，玩幾耐都唔會失憶、唔會燒多額度。</div></div>';
+ h+='<div class="card"><b>跨世界膠囊</b><div class="mut" style="white-space:pre-wrap">'+esc(d.capsule||'')+'</div></div>';
+ h+='<div class="card"><b>加一條備忘</b><div class="mut">你親手寫嘅備忘注入時優先，故事唔准同佢矛盾（60 字內）。</div>'
+ +'<input id="memoText" maxlength="60" placeholder="例如：答應過阿婆唔再入霧港">'
+ +'<button class="btn-gold" style="width:100%" onclick="addMemo()">記 低</button></div>';
+ h+='<div class="card"><b>記憶帳本（'+ledger.length+' / 120）</b>';
+ if(!ledger.length)h+='<div class="mut">未有帳本條目，玩落去會自動記。</div>';
+ ledger.slice().reverse().forEach(function(e){
+  h+='<div class="stat"><span>'+(e.player?'<span class="tag">玩家備忘</span>':'<span class="tag">'+esc(e.kind)+'</span>')
+  +esc(e.text)+'<div class="mut">第 '+e.turn+' 回合'+(e.tags&&e.tags.length?' · '+esc(e.tags.join('、')):'')+'</div></span>'
+  +'<button class="btn-sm btn-red" onclick="deleteMemo(\\''+e.id+'\\')">刪除</button></div>'});
+ h+='<div class="mut">記錯咗就刪，刪咗故事就唔會再跟嗰條。</div></div>';
+ var sums=(d.chapter_summaries||[]).concat(mem.segmentSummaries||[]);
+ if(sums.length)h+='<div class="card"><b>章節與段落摘要</b>'+sums.map(function(s){
+  return '<div class="stat"><span>'+esc(s)+'</span></div>'}).join('')+'</div>';
+ if(mem.pastWorlds&&mem.pastWorlds.length)h+='<div class="card"><b>走過的世界</b>'+mem.pastWorlds.map(function(w){
+  return '<div class="stat"><span>'+esc(w.line)+'</span></div>'}).join('')+'</div>';
+ return h}
+function addMemo(){var v=el('memoText').value.trim();if(!v){alert('備忘唔可以空白。');return}
+ api('/api/saves/'+S.save.id+'/memory/add','POST',{text:v}).then(function(r){
+  if(S.memoryData)S.memoryData.memory=r.memory;
+  if(S.save&&S.save.state)S.save.state.memory=r.memory;
+  renderLayers();saveLocalSnapshot();
+ }).catch(function(e){alert(e.message)})}
+function deleteMemo(id){if(!confirm('刪除呢條記憶？故事之後唔會再跟佢。'))return;
+ api('/api/saves/'+S.save.id+'/memory/delete','POST',{id:id}).then(function(r){
+  if(S.memoryData)S.memoryData.memory=r.memory;
+  if(S.save&&S.save.state)S.save.state.memory=r.memory;
+  renderLayers();saveLocalSnapshot();
+ }).catch(function(e){alert(e.message)})}
 function login(){api('/api/login','POST',{pin:el('pin').value}).then(boot).catch(function(e){el('err').textContent=e.message})}
 function logout(){api('/api/logout','POST',{}).then(function(){S.view='login';S.save=null;S.drawer=false;render()})}
 function boot(){return Promise.all([api('/api/saves'),api('/api/worlds'),api('/api/custom-worlds'),api('/api/usage'),api('/api/profile')]).then(function(r){
  S.saves=r[0].saves;S.worlds=r[1].worlds;S.customs=r[2].worlds;S.usage=r[3];S.profile=r[4].profile;
  S.profile.completed_worlds=r[1].completed_worlds||S.profile.completed_worlds||[];
  S.profile.advanced_unlocked=r[1].advanced_unlocked;S.profile.custom_unlocked=r[1].custom_unlocked;
+ syncStoryLen();
  if(!S.profile.prologue_done_at){startPrologue(false)}else{S.view='shelf';render()}
  }).catch(function(){S.view='login';render()})}
 function refreshLists(){return Promise.all([api('/api/saves'),api('/api/custom-worlds'),api('/api/usage'),api('/api/worlds'),api('/api/profile')]).then(function(r){
  S.saves=r[0].saves;S.customs=r[1].worlds;S.usage=r[2];S.worlds=r[3].worlds;S.profile=r[4].profile;
- S.profile.completed_worlds=r[3].completed_worlds||[];S.profile.advanced_unlocked=r[3].advanced_unlocked;S.profile.custom_unlocked=r[3].custom_unlocked;render()})}
+ S.profile.completed_worlds=r[3].completed_worlds||[];S.profile.advanced_unlocked=r[3].advanced_unlocked;S.profile.custom_unlocked=r[3].custom_unlocked;syncStoryLen();render()})}
 /* ---------- 序章（捲動揭示，約1500字） ---------- */
 var PROLOGUE=[
 '凌晨三點十七分，你還沒有睡。你順著一串早就失效的連結往下點，繞過三個跳轉頁，點到一個連搜尋引擎都找不到的地方。那是一個沒有名字的論壇，版面黑得像一口井，只有白字一行一行往上爬。沒有廣告，沒有註冊按鈕，訪客欄永遠顯示：一個人正在閱讀。你想退出，手指卻比理智慢了一拍。',
@@ -507,12 +571,13 @@ function importCustomWorld(){var fileEl=el('impWorldFile'),code=el('impWorldCode
 function viewGuide(){return '<h3>新手教學</h3><div class="card">'
  +'<p class="narr">第一，夢門派界。過完序章，或者重置遊戲嗰陣，夢門會隨機揀一個起始世界俾你，顯示「夢門已為你揀選」卡，撳「進入此界」即刻開局；想自己揀，先撳「自己揀世界」去圖鑑。除非你主動換世界，系統唔會亂跳界。</p><p class="narr">'
  +'第二，起始世界。第一次入《電子幻夢館》，要先走完一個起始世界十二章主線（至少 24 回合），先解鎖 81 個進階幻夢世界；完成進階世界後，再解鎖自訂世界。每個世界都有固定一萬字世界觀同 20 個固定角色，但圖鑑唔劇透，入界先慢慢探索。</p><p class="narr">'
- +'第三，捲動閱讀。序章同故事都係連續捲動嘅小說流，舊回合喺上、新回合喺下；右邊上下掣跳回合，向上捲睇歷史嗰陣唔會俾人拉返落去，新內容到會出「回到底部」掣。</p><p class="narr">'
+ +'第三，捲動閱讀。序章同故事都係連續捲動嘅小說流，舊回合喺上、新回合喺下；送出行動之後畫面會停喺你啱啱揀嘅選擇同新故事開頭，唔會跳到底要你碌返上去，新內容喺下面逐段出現，撳「新故事 ↓」先至落到底。右邊上下掣跳回合。</p><p class="narr">'
  +'第四，每回合兩種玩法。點右下「選項」開編號面板，點一項即送出；或者喺底部自己打字出手，寫得越具體越著數——指出敵人破綻、用現場物件、講大話同時暗算，都有機會越階翻盤。齋寫「我打佢」，就係硬拚食虧。用 ** 包住想達成嘅結果係粗體宣告，系統按實力裁決，唔可以跳章、唔可以憑空學神功執神器。送出後正文會逐段浮現，撳一下顯示全部。</p><p class="narr">'
  +'第五，技能道具只能玩出嚟。入界唔可以預先設定本事同裝備，新角色零技能空背包。技能要學藝、拜師、頓悟；道具要拾取、購買、打造、受贈。技能上限 12 個、背包 40 格，滿咗要去角色卡忘記技能、背包卡丟掉物品。</p><p class="narr">'
  +'第六，行動卡。每回合正文之後會出行動卡：狀態、血量、氣脈、地點時間，同體魄／心智／機運／魅力、正義／暴力／名聲／隱密八格，撳卡頭可以摺疊。施展技能消耗氣脈，休息同私人界域回復；血量歸零會昏迷，喺私人界域醒來。</p><p class="narr">'
  +'第七，左上角一個掣切換 🌙 夜、☀️ 醒、⭐️ 霧三種閱讀背景，Aa 調字號行距，右上角齒輪係事務選單，有角色卡、背包卡、諸界圖鑑、紀事重讀、書籤回溯、擂台、存檔管理同重溫序章；右下「選項」掣係故事選項。</p><p class="narr">'
- +'第八，自訂世界同存檔。完成進階世界後，輸入簡短世界觀就可以生成自訂世界，亦可以匯入其他玩家嘅 .dreamworld；遊玩自訂世界嗰陣，事務選單有「匯出自訂幻夢」分享俾人。存檔管理可以匯出／匯入存檔，每次行動亦會自動本地存檔。親密情節會以隱義方式淡出過場，唔會出警告打斷故事。第九，額度。每回合用 Cloudflare 免費額度，遊戲每日上限 8,000 Neurons，朝早八點重置，唔使俾錢。'
+ +'第八，故事長度同記憶。齒輪選單「故事生成設定」可以揀短篇約 500 字或長篇約 1000 字，即時生效。故事用分層記憶記住前文：帳本記承諾恩怨伏筆、章節摘要、跨界膠囊，玩超長篇章或者跨世界都唔會失憶，亦唔會因為前文長而燒多額度；齒輪選單「記憶卷」可以睇、刪記錯嘅條目，仲可以親手加備忘。'
+ +'第九，自訂世界同存檔。完成進階世界後，輸入簡短世界觀就可以生成自訂世界，亦可以匯入其他玩家嘅 .dreamworld；遊玩自訂世界嗰陣，事務選單有「匯出自訂幻夢」分享俾人。存檔管理可以匯出／匯入存檔，每次行動亦會自動本地存檔。親密情節會以隱義方式淡出過場，唔會出警告打斷故事。第十，額度。每回合用 Cloudflare 免費額度，遊戲每日上限 8,000 Neurons，朝早八點重置，唔使俾錢。'
  +'</p></div><div class="row"><button onclick="go(\\'shelf\\')">存檔書架</button><button onclick="go(\\'atlas\\')">諸界圖鑑</button></div>'}
 /* ---------- 遊戲（捲動小說流 + 行動卡） ---------- */
 function openSave(id,opts){opts=opts||{};
@@ -532,7 +597,10 @@ function openSave(id,opts){opts=opts||{};
   }).catch(function(){saveLocalSnapshot()});
   var last=S.turns[S.turns.length-1];
   if(opts.reveal&&last)startReveal(last.n);else S.reveal=null;
-  S.stickBottom=true;render();
+  if(opts.anchor!=null){S.anchorTurn=opts.anchor;S.stickBottom=false}
+  else if(opts.reveal&&last){S.anchorTurn=last.n;S.stickBottom=false}
+  else S.stickBottom=true;
+  render();
  })}
 function loadEarlier(){if(!S.hasMore||S.oldestN==null)return;
  var keepY=window.scrollY,keepH=document.documentElement.scrollHeight;
@@ -619,22 +687,20 @@ function startReveal(n){var t=S.turns.filter(function(x){return x.n===n})[0];
   if(!S.reveal){clearInterval(S.revealTimer);return}
   S.reveal.idx++;
   if(S.reveal.idx>=S.reveal.total){S.reveal=null;clearInterval(S.revealTimer)}
-  var wasBottom=S.atBottom;render();
-  if(wasBottom)scrollBottom(true);else updatePill();
+  render();updatePill();
  },520)}
-function revealAll(){if(S.reveal){clearInterval(S.revealTimer);S.reveal=null;render();
- if(S.atBottom)scrollBottom(true)}}
+function revealAll(){if(S.reveal){clearInterval(S.revealTimer);S.reveal=null;render();updatePill()}}
 function doOption(i){S.optSheet=false;submitAct(st().options[i])}
 function doAct(){var v=el('act').value.trim();if(!v){el('actErr').textContent='打啲嘢先，或者點右下「選項」。';return}submitAct(v)}
 function submitAct(action){if(S.pendingTurn)return;
  S.pendingTurn=true;S.optSheet=false;
  var optimistic={n:S.save.turn_count+1,action:action,narrative:'',pending:true,check:{},consequences:[]};
- S.turns.push(optimistic);S.atBottom=true;S.stickBottom=true;render();
+ S.turns.push(optimistic);S.anchorTurn=optimistic.n;S.stickBottom=false;render();
  api('/api/saves/'+S.save.id+'/turn','POST',{action:action,arena:!!(st().arena&&st().arena.active)}).then(function(r){
   S.usage=r.usage;S.pendingTurn=false;
   if(r.completed){S.completedMsg='完成「'+r.completed.world_name+'」主線十二章！'+(r.completed.custom_unlocked?'自訂世界已經解鎖。':r.completed.advanced_unlocked?'進階幻夢世界已經解鎖；完成進階世界後再解鎖自訂世界。':'');
-   refreshLists().then(function(){openSave(S.save.id,{reveal:true})})}
-  else openSave(S.save.id,{reveal:true});
+   refreshLists().then(function(){openSave(S.save.id,{reveal:true,anchor:optimistic.n})})}
+  else openSave(S.save.id,{reveal:true,anchor:optimistic.n});
  }).catch(function(e){
   S.pendingTurn=false;
   S.turns=S.turns.filter(function(t){return t!==optimistic});
@@ -642,7 +708,7 @@ function submitAct(action){if(S.pendingTurn)return;
   var ae=el('actErr');if(ae)ae.textContent=e.message+'（輸入保留咗，唔扣回合）'})}
 function undoTurn(){if(!confirm('回滾上一回合？狀態會還原，原行動會填返入輸入框俾你改。'))return;
  api('/api/saves/'+S.save.id+'/undo','POST',{}).then(function(r){S.pendingAction=r.action||'';openSave(S.save.id)}).catch(function(e){alert(e.message)})}
-function regen(){if(!confirm('用同一個行動重新生成上一回合？會再用約 30–45 Neurons 額度。'))return;
+function regen(){if(!confirm('用同一個行動重新生成上一回合？會再用約 '+(storyLen==='long'?'85–110':'55–70')+' Neurons 額度（估計）。'))return;
  api('/api/saves/'+S.save.id+'/regenerate','POST',{}).then(function(r){S.usage=r.usage;openSave(S.save.id,{reveal:true})}).catch(function(e){alert(e.message)})}
 function travel(id){api('/api/saves/'+S.save.id+'/travel','POST',{world_id:id}).then(function(){openSave(S.save.id,{reveal:true})}).catch(function(e){alert(e.message)})}
 

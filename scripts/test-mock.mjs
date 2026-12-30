@@ -143,11 +143,20 @@ function aiResult(action) {
   }
   if (action.includes('NSFW')) base.narrative = '抱歉，我無法提供這類內容。作為AI，我不能描寫。兩人相視而笑，窗外月色正好，關係悄悄近了一步。';
   if (action.includes('MILESTONE')) { base.milestone = { chapter_complete: true, note: '目標達成' }; base.deltas.money = 300; }
+  if (action.includes('MEMFACT')) {
+    base.memory_note = '阿婆喺碼頭等你返去食飯';
+    base.memory_delta = { ledger_add: [{ text: '答應阿婆唔再入霧港', tags: ['阿婆', '霧港'], kind: '承諾', imp: 4 }],
+      ledger_resolve: [], persona: '重情守諾', chapter_note: '' };
+  }
+  if (action.includes('MEMRESOLVE')) {
+    base.memory_delta = { ledger_add: [], ledger_resolve: ['霧港'], persona: '', chapter_note: '' };
+  }
   return base;
 }
 const env = { DB, GAME_PIN: '000000', SESSION_SECRET: 'mock-secret', MODEL: 'mock', DAILY_NEURON_CAP: '8000',
   AI: { run: async (model, opts) => {
     globalThis.__lastPrompt = opts.messages.map(m => m.content).join('\n');
+    globalThis.__lastMaxTokens = opts.max_tokens;
     const user = opts.messages[opts.messages.length - 1].content;
     const action = (user.match(/【玩家行動】([^\n]*)/) || [])[1] || '';
     return { response: JSON.stringify(aiResult(action)), usage: { neurons: 35, prompt_tokens: 2000, completion_tokens: 600 } };
@@ -358,6 +367,119 @@ ok(badSave.status === 400, '壞存檔格式被拒');
 tables.profile[0].completed_worlds_json = '["s01"]';
 tables.profile[0].custom_unlocked = -1;
 ok((await call('/api/profile')).j.profile.custom_unlocked === true, '舊規則已解鎖自訂嘅profile保留唔收回');
+
+// ---- 故事長度設定 + 分層長期記憶 ----
+{
+  ok((await call('/api/profile')).j.profile.story_length === 'short', '故事長度預設短篇');
+  let tr = await call(`/api/saves/${saveId}/turn`, 'POST', { action: '沿碼頭行，睇吓潮水' });
+  ok(globalThis.__lastPrompt.includes('450-550') && globalThis.__lastMaxTokens === 1000, '短篇prompt字數450-550+max_tokens1000');
+  ok(tr.j.story_length === 'short' && tr.j.narrative_chars > 0, '回合回報story_length+實際字數');
+  const setLong = await call('/api/profile/story-length', 'POST', { length: 'long' });
+  ok(setLong.j.story_length === 'long' && (await call('/api/profile')).j.profile.story_length === 'long', '長度設定存profile');
+  tr = await call(`/api/saves/${saveId}/turn`, 'POST', { action: '沿碼頭行，睇吓潮水' });
+  ok(globalThis.__lastPrompt.includes('900-1100') && globalThis.__lastMaxTokens === 1900, '長篇prompt字數900-1100+max_tokens1900');
+  ok(tr.j.story_length === 'long', '長篇回合story_length=long');
+  got = await call(`/api/saves/${saveId}`);
+  ok(got.j.turns.at(-1).consequences.join('').includes('正文') && got.j.turns.at(-1).consequences.join('').includes('長篇'), '後果清單記錄實際字數+長篇');
+  ok((await call('/api/profile/story-length', 'POST', { length: 'huge' })).status === 400, '非法長度被拒');
+  await call('/api/profile/story-length', 'POST', { length: 'short' });
+
+  // memory_delta 合併去重 + 唔犯駁 prompt
+  await call(`/api/saves/${saveId}/turn`, 'POST', { action: 'MEMFACT 去碼頭見阿婆' });
+  await call(`/api/saves/${saveId}/turn`, 'POST', { action: 'MEMFACT 再去碼頭見阿婆' });
+  let mem = (await call(`/api/saves/${saveId}/memory`)).j;
+  ok(mem.memory.ledger.filter(e => e.text === '答應阿婆唔再入霧港').length === 1, 'memory_delta帳本去重合併');
+  ok(mem.memory.persona === '重情守諾', 'memory_delta persona入膠囊');
+  ok(mem.capsule.includes('重情守諾') && mem.capsule.length <= 500, '跨世界膠囊<=500字');
+  await call(`/api/saves/${saveId}/turn`, 'POST', { action: '去碼頭搵阿婆傾計' });
+  ok(globalThis.__lastPrompt.includes('唔犯駁鐵律') && globalThis.__lastPrompt.includes('答應阿婆唔再入霧港'), '檢索注入相關帳本+唔犯駁指令');
+  await call(`/api/saves/${saveId}/turn`, 'POST', { action: 'MEMRESOLVE 霧港嘅約定已經了結' });
+  mem = (await call(`/api/saves/${saveId}/memory`)).j;
+  ok(!mem.memory.ledger.some(e => e.text.includes('霧港')), 'ledger_resolve移除已解伏筆/承諾');
+
+  // 記憶卷 API：玩家備忘 + 刪除
+  const addM = await call(`/api/saves/${saveId}/memory/add`, 'POST', { text: '記住：唔好信戴銀面具嘅人' });
+  const memoEntry = addM.j.memory.ledger.find(e => e.player);
+  ok(!!memoEntry && memoEntry.kind === '備忘', '玩家備忘入帳本');
+  await call(`/api/saves/${saveId}/turn`, 'POST', { action: '喺街口觀察路人' });
+  ok(globalThis.__lastPrompt.includes('唔好信戴銀面具嘅人'), '玩家備忘優先注入');
+  const delM = await call(`/api/saves/${saveId}/memory/delete`, 'POST', { id: memoEntry.id });
+  ok(!delM.j.memory.ledger.some(e => e.id === memoEntry.id), '記憶卷刪除條目');
+  ok((await call(`/api/saves/${saveId}/memory/delete`, 'POST', { id: 'nope' })).status === 404, '刪除不存在記憶404');
+
+  // 跨界膠囊：走過的世界一行歸檔
+  got = await call(`/api/saves/${saveId}`);
+  ok((got.j.save.state.memory.pastWorlds || []).length >= 1 &&
+     got.j.save.state.memory.pastWorlds.every(w => w.line.length <= 80), '跨界後舊界壓成<=80字一行');
+
+  // 500回合/跨5界模擬：記憶注入封頂1800字，唔隨回合增長
+  const mkSim = (id, turnCount) => {
+    const ledger = Array.from({ length: 119 }, (_, i) => ({ id: 'e' + i,
+      text: '第' + i + '條舊事：喺某地答應過某人某件事，留下伏筆編號' + i,
+      tags: ['地點' + (i % 20)], kind: i % 3 ? '事實' : '伏筆', turn: i * 4, imp: 1 + (i % 5) }));
+    ledger.push({ id: 'pm', text: '玩家備忘：銀面具人係仇家', tags: ['銀面具'], kind: '備忘', turn: 3, imp: 5, player: true });
+    const state = { worldId: 's01', money: 999, hp: 50, maxhp: 50, mp: 50, maxmp: 50, injury: '',
+      stats: { body: 20, mind: 20, luck: 5, charm: 20 }, virtues: { benevolence: 30, wrath: 5, fame: 40, secrecy: 20 },
+      skills: Array.from({ length: 12 }, (_, i) => ({ name: '技能' + i, level: 9, source: '學藝' })),
+      items: Array.from({ length: 40 }, (_, i) => ({ name: '物品' + i, qty: 3, source: '拾取' })),
+      companions: Array.from({ length: 6 }, (_, i) => ({ name: '同伴' + i, note: '同行' })),
+      relations: Array.from({ length: 30 }, (_, i) => ({ name: '人物' + i, stance: '友', score: 50 })),
+      quests: [], knownChars: Array.from({ length: 60 }, (_, i) => '人物' + i),
+      completedWorlds: ['s01', 'w01', 'w02', 'w03', 'w04'], reputation: {},
+      location: '地點7', time: '第五百日', options: ['繼續'],
+      chapter: { worldId: 's01', idx: 8, turnsInWorld: 200, turnsInChapter: 5, done: false, version: 12 },
+      chapterSummaries: Array.from({ length: 12 }, (_, i) => '第' + (i + 1) + '章：' + '章節摘要內容恩怨選擇。'.repeat(12)),
+      memory: { v: 1, ledger, persona: '沉穩重諾，唔輕易出手',
+        segmentSummaries: Array.from({ length: 12 }, (_, i) => '第' + (i * 10 + 1) + '–' + (i * 10 + 10) + '回合：' + '段落摘要。'.repeat(20)),
+        pastWorlds: Array.from({ length: 5 }, (_, i) => ({ id: 'w0' + i, name: '舊界' + i, line: '舊界' + i + '：主線十二章完成，留下傳說與恩怨。'.repeat(2).slice(0, 80) })),
+        pendingNotes: [], seededSummary: true } };
+    tables.saves.push({ id, note: '', world_id: 's01', custom_world_id: null, char_name: '長篇旅人',
+      gender: '不透露', background: '', opening: '', summary: '舊摘要。'.repeat(200),
+      turn_count: turnCount, created_at: 1, updated_at: 2, state_json: JSON.stringify(state) });
+    for (let n = turnCount - 2; n <= turnCount; n++)
+      tables.turns.push({ id: ++turnSeq, save_id: id, n, action: '行動內容'.repeat(30),
+        narrative: '好長嘅正文敘事，人物對話環境細節轉折。'.repeat(60),
+        options_json: '[]', check_json: '{}', consequences_json: '[]', state_json: '{}', created_at: 1 });
+  };
+  mkSim('sim500', 500); mkSim('sim50', 50);
+  const memBlock = () => {
+    const m = globalThis.__lastPrompt.match(/【分層記憶開始】\n([\s\S]*?)\n【分層記憶結束】/);
+    return m ? m[1] : '';
+  };
+  await call('/api/saves/sim500/turn', 'POST', { action: '去地點7搵銀面具人對質' });
+  const block500 = memBlock();
+  console.log('500回合記憶注入字數=' + block500.length);
+  ok(block500.length > 0 && block500.length <= 1800, '500回合記憶上下文封頂1800字 (' + block500.length + ')');
+  ok(block500.includes('銀面具人係仇家'), '500回合玩家備忘仍注入');
+  ok((block500.match(/^- \[/gm) || []).length <= 12, '檢索top-12條帳本');
+  await call('/api/saves/sim50/turn', 'POST', { action: '去地點7搵銀面具人對質' });
+  const block50 = memBlock();
+  console.log('50回合記憶注入字數=' + block50.length);
+  ok(Math.abs(block500.length - block50.length) < 120, '記憶注入唔隨回合增長（500 vs 50回合相差<120字）');
+  const simMem = (await call('/api/saves/sim500/memory')).j;
+  ok(simMem.memory.ledger.length <= 120, '帳本封頂120條');
+
+  // 舊存檔格式匯入：無memory欄位，summary遷移做帳本；匯出包新記憶再匯入保留
+  const oldPayload = { format: 'ddt-save', version: 1, exported_at: 1,
+    profile: { name: '舊旅人', gender: '男', completed_worlds: [] },
+    save: { char_name: '舊旅人', gender: '男', note: '', world_id: 's01', custom_world: null,
+      turn_count: 40, summary: '阿婆喺碼頭等你返去食飯。答應過唔再入霧港。銀面具人偷走咗玉佩。',
+      state: { worldId: 's01', money: 10, hp: 50, maxhp: 50, mp: 50, maxmp: 50,
+        stats: { body: 10, mind: 10, luck: 0, charm: 10 }, virtues: {},
+        skills: [], items: [], companions: [], relations: [], quests: [], knownChars: ['阿婆'],
+        location: '碼頭', time: '第四十日', options: ['繼續'],
+        chapter: { worldId: 's01', idx: 3, turnsInWorld: 40, turnsInChapter: 4, done: false, version: 12 } } },
+    recent_turns: [], bookmarks: [] };
+  const oldImp = await call('/api/saves/import', 'POST', { payload: oldPayload });
+  ok(oldImp.status === 200, '舊格式存檔匯入相容');
+  const oldMem = (await call(`/api/saves/${oldImp.j.id}/memory`)).j;
+  ok(oldMem.memory.ledger.length >= 2 && oldMem.memory.ledger.some(e => e.text.includes('霧港')), '舊summary遷移入帳本');
+  const reExp = await call(`/api/saves/${oldImp.j.id}/export-save`);
+  ok(!!reExp.j.payload.save.memory && reExp.j.payload.save.memory.ledger.length >= 2, '匯出包新記憶結構');
+  const reImp = await call('/api/saves/import', 'POST', { payload: reExp.j.payload });
+  const reMem = (await call(`/api/saves/${reImp.j.id}/memory`)).j;
+  ok(reMem.memory.ledger.length === oldMem.memory.ledger.length, '記憶匯出匯入round-trip保留');
+}
 
 const worlds = await call('/api/worlds');
 ok(worlds.j.count === 95 && worlds.j.advanced_unlocked, '95界+解鎖狀態');

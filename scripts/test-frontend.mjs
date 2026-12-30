@@ -168,5 +168,58 @@ const savedLocal = ctx.localStorage.store['ddt:save:x'];
 ok(!!savedLocal && JSON.parse(savedLocal).payload.format === 'ddt-save', '本地自動存檔寫入');
 ok(JSON.parse(savedLocal).payload.recent_turns.length <= 30, '本地存檔最近30回合封頂');
 
+// 故事生成設定面板 + 記憶卷
+ctx.S.view = 'game'; ctx.S.drawer = true; ctx.S.panel = null; ctx.renderLayers();
+ok(els.layers.innerHTML.includes('故事生成設定') && els.layers.innerHTML.includes('記憶卷'), '齒輪抽屜有故事生成設定+記憶卷');
+ctx.S.drawer = false; ctx.S.panel = 'storyset'; ctx.renderLayers();
+ok(els.layers.innerHTML.includes('短篇 · 約 500 字') && els.layers.innerHTML.includes('長篇 · 約 1000 字'), '設定面板短長二選一');
+ok(els.layers.innerHTML.includes('55–70') && els.layers.innerHTML.includes('85–110') &&
+   els.layers.innerHTML.includes('120 回合') && els.layers.innerHTML.includes('75 回合'), '設定面板成本估計寫明');
+ctx.setStoryLen('long');
+ok(ctx.localStorage.store['hm_story_len'] === 'long' && els.layers.innerHTML.includes('長篇 · 約 1000 字 ✓ 使用中'), '切換長篇即時生效+localStorage');
+ctx.setStoryLen('short');
+ok(ctx.localStorage.store['hm_story_len'] === 'short', '切換返短篇');
+ctx.S.memoryData = { capsule: '身份：測試旅人\n技能：辨潮步Lv1',
+  chapter_summaries: ['第1章：站穩碼頭'],
+  memory: { ledger: [{ id: 'm1', text: '答應阿婆唔再入霧港', tags: ['阿婆'], kind: '承諾', turn: 5, player: false },
+                     { id: 'm2', text: '唔好信銀面具人', tags: [], kind: '備忘', turn: 6, player: true }],
+    segmentSummaries: [], pastWorlds: [{ id: 's02', name: '青嵐山門外', line: '青嵐山門外：主線十二章完成。' }] } };
+ctx.S.panel = 'memory'; ctx.renderLayers();
+ok(els.layers.innerHTML.includes('記憶帳本（2 / 120）') && els.layers.innerHTML.includes('答應阿婆唔再入霧港'), '記憶卷顯示帳本');
+ok(els.layers.innerHTML.includes('玩家備忘') && els.layers.innerHTML.includes('跨世界膠囊') &&
+   els.layers.innerHTML.includes('記 低') && els.layers.innerHTML.includes('刪除'), '記憶卷備忘/膠囊/加刪');
+ok(els.layers.innerHTML.includes('走過的世界') && els.layers.innerHTML.includes('章節與段落摘要'), '記憶卷摘要+舊界');
+ctx.S.panel = null;
+
+// 捲動錨點：停喺行動/新故事開頭，唔跳到底
+let lastScroll = null;
+ctx.window.scrollTo = o => { lastScroll = o; if (o && o.top === 2000) console.log('SCROLLBOTTOM STACK', new Error().stack.split('\n').slice(0,6).join(' | ')); };
+ctx.S.view = 'game'; ctx.S.reveal = null; ctx.S.pendingTurn = false;
+els['turn-3'] = { ...mkEl(), offsetTop: 1000 };
+ctx.S.anchorTurn = 3; ctx.render();
+ok(lastScroll && lastScroll.top === 930, '錨點捲到回合開頭(offsetTop-70=930)唔係scrollHeight (' + (lastScroll && lastScroll.top) + ')');
+// 新故事pill提示
+ctx.S.reveal = { n: 3, idx: 1, total: 3 }; ctx.S.atBottom = false; ctx.updatePill();
+ok(els.toBottom.textContent === '新故事 ↓', '揭示期間pill顯示新故事↓');
+ctx.S.reveal = null; ctx.updatePill();
+ok(els.toBottom.textContent === '回到底部 ↓', '平時pill顯示回到底部');
+// 提交行動：錨點=新回合，唔stickBottom
+ctx.fetch = () => new Promise(() => {});
+els['turn-4'] = { ...mkEl(), offsetTop: 1600 };
+ctx.S.save.turn_count = 3; lastScroll = null;
+ctx.submitAct('測試行動錨點');
+ok(ctx.S.turns.at(-1).pending === true && lastScroll && lastScroll.top === 1530,
+   '提交後停喺玩家行動行(1530)，唔跳最底部');
+ok(ctx.S.stickBottom === false, '提交唔stickBottom');
+ctx.S.turns.pop(); ctx.S.pendingTurn = false;
+// 逐段揭示期間唔自動碌（先排走序章舊timeout）
+await new Promise(r => setTimeout(r, 120));
+ctx.S.atBottom = true; lastScroll = null;
+ctx.startReveal(3);
+await new Promise(r => setTimeout(r, 650));
+ok(lastScroll === null, '逐段揭示期間唔自動捲動 ' + JSON.stringify(lastScroll) + ' stick=' + ctx.S.stickBottom + ' anchor=' + ctx.S.anchorTurn + ' scrollTurn=' + ctx.S.scrollTurn);
+ctx.revealAll();
+ok(lastScroll === null, '顯示全部唔跳底');
+
 console.log(fail ? `frontend FAIL (${fail})` : 'frontend ALL PASS');
 process.exit(fail ? 1 : 0);

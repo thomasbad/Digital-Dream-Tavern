@@ -1036,7 +1036,8 @@ async function handleByok(path, body, env) {
 
 // ---------- Cloudflare OAuth 登入 ----------
 // Client ID 為公開識別碼；client secret 只由 Worker secret OAUTH_CLIENT_SECRET 讀取。
-// 玩家 token 加密後存館主 D1 伺服器 session，cookie 只載隨機 session id；不記錄明文。
+// 登入狀態只存玩家瀏覽器：加密 session blob 由前端存 localStorage，請求以 Authorization 帶上；
+// 伺服器 stateless 解密驗證，不寫館主 D1、不記錄明文。
 const OAUTH_CLIENT_ID = '101e3744601da6e33333c899aa218d87';
 const OAUTH_REDIRECT = 'https://play.dreamtavern.party/oauth/callback';
 const OAUTH_SCOPES = 'ai.read ai.write d1.read d1.write user-details.read memberships.read';
@@ -1067,44 +1068,8 @@ function cookieVal(req, name) {
 }
 const oauthCookie = (name, value, maxAge) =>
   `${name}=${encodeURIComponent(value)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
-// state 同時存館主 D1（只存雜湊 + 加密 verifier，15 分鐘、一次性），
-// callback 不依賴 cookie 是否跟到（跨瀏覽器/舊域名開啟登入頁也不會 OAUTH-STATE）。
+// state 只存玩家瀏覽器 cookie（加密、15 分鐘）；登入 session 亦只存玩家瀏覽器。
 const OAUTH_STATE_TTL = 900000;
-const stateHash = async state =>
-  b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('oauth-state:' + state)));
-async function oauthStateTable(env) {
-  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS oauth_states (state_hash TEXT PRIMARY KEY, verifier TEXT NOT NULL, expires_at INTEGER NOT NULL)`).run();
-}
-async function oauthSessionTable(env) {
-  await env.DB.batch([
-    env.DB.prepare(`CREATE TABLE IF NOT EXISTS oauth_sessions (session_hash TEXT PRIMARY KEY, data TEXT NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`),
-    env.DB.prepare(`CREATE TABLE IF NOT EXISTS oauth_handoffs (handoff_hash TEXT PRIMARY KEY, data TEXT NOT NULL, expires_at INTEGER NOT NULL)`),
-  ]);
-}
-const oauthHash = async (kind, value) =>
-  b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(kind + ':' + value)));
-async function createOAuthSession(env, sess) {
-  await oauthSessionTable(env);
-  const id = randToken();
-  const expires = sess.r ? Date.now() + 2592000000 : Math.max(sess.e || 0, Date.now() + 60000);
-  await env.DB.prepare('DELETE FROM oauth_sessions WHERE expires_at<?').bind(Date.now()).run();
-  await env.DB.prepare('INSERT INTO oauth_sessions(session_hash,data,expires_at,created_at,updated_at) VALUES(?,?,?,?,?)')
-    .bind(await oauthHash('oauth-session', id), await sealCookie(env, sess), expires, Date.now(), Date.now()).run();
-  return { id, cookie: oauthCookie('qj_oauth', id, Math.max(60, Math.floor((expires - Date.now()) / 1000))) };
-}
-async function persistOAuthSession(env, got) {
-  if (!got?.sess) return null;
-  if (!got.id) {
-    const made = await createOAuthSession(env, got.sess);
-    got.id = made.id;
-    return made.cookie;
-  }
-  await oauthSessionTable(env);
-  const expires = got.sess.r ? Date.now() + 2592000000 : Math.max(got.sess.e || 0, Date.now() + 60000);
-  await env.DB.prepare('UPDATE oauth_sessions SET data=?,expires_at=?,updated_at=? WHERE session_hash=?')
-    .bind(await sealCookie(env, got.sess), expires, Date.now(), await oauthHash('oauth-session', got.id)).run();
-  return null;
-}
 function oauthErrorPage(msg, code) {
   if (code) msg += '（錯誤碼 ' + code + '）';
   return new Response('<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -1151,37 +1116,32 @@ async function oauthResolveAccount(tok) {
   return { acct: '', code: 'OAUTH-ACCT-' + codes.join('/') };
 }
 async function oauthSession(req, env) {
-  const raw = cookieVal(req, 'qj_oauth');
-  if (!raw) return { sess: null, code: 'OAUTH-NOCOOKIE' };
-  let sess = null, id = '';
-  if (raw.includes('.')) {
-    sess = await unsealCookie(env, raw); // 舊版加密 token cookie，相容讀取後遷移
-  } else {
-    id = raw;
-    try {
-      await oauthSessionTable(env);
-      const row = await env.DB.prepare('SELECT data,expires_at FROM oauth_sessions WHERE session_hash=?')
-        .bind(await oauthHash('oauth-session', id)).first();
-      if (!row || row.expires_at < Date.now()) return { sess: null, code: 'OAUTH-SESSION' };
-      sess = await unsealCookie(env, row.data);
-    } catch { return { sess: null, code: 'OAUTH-SESSION' }; }
+  const auth = req.headers.get('authorization') || '';
+  let blob = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  let migrated = false;
+  if (!blob) {
+    const raw = cookieVal(req, 'qj_oauth');
+    if (raw && raw.includes('.')) { blob = raw; migrated = true; } // 舊版加密 cookie，遷移至 localStorage
   }
+  if (!blob) return { sess: null, code: 'OAUTH-NOCOOKIE' };
+  const sess = await unsealCookie(env, blob);
   if (!sess?.a || !sess?.acct) return { sess: null, code: 'OAUTH-SESSION' };
-  const got = { sess, id, setCookie: null, code: '' };
-  if (sess.e && sess.e > Date.now() + 30000) {
-    if (!id) got.setCookie = await persistOAuthSession(env, got);
-    return got;
-  }
+  const got = { sess, blob, dirty: migrated, code: '' };
+  if (sess.e && sess.e > Date.now() + 30000) return got;
   if (sess.r && env.OAUTH_CLIENT_SECRET) {
     const j = await oauthTokenRequest(env, { grant_type: 'refresh_token', refresh_token: sess.r });
     if (j) {
       got.sess = { a: j.access_token, r: j.refresh_token || sess.r,
         e: Date.now() + (Number(j.expires_in) || 900) * 1000, acct: sess.acct, db: sess.db || '' };
-      got.setCookie = await persistOAuthSession(env, got);
+      got.dirty = true;
       return got;
     }
   }
   return { sess: null, code: 'OAUTH-EXPIRED' };
+}
+async function oauthBlobOut(env, got, obj) {
+  if (got.dirty) obj.session_blob = await sealCookie(env, got.sess);
+  return obj;
 }
 async function playerD1(sess, sql, params = []) {
   const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${sess.acct}/d1/database/${sess.db}/query`, {
@@ -1210,42 +1170,18 @@ async function ensurePlayerDb(sess) {
   return dbId;
 }
 async function handleOauthApi(path, req, body, env) {
-  if (path === '/api/oauth/claim' && req.method === 'POST') {
-    const handoff = String(body.handoff || '');
-    if (!handoff) return json({ error: '登入交接已失效，請重新使用 Cloudflare 登入。', code: 'OAUTH-HANDOFF' }, 401);
-    await oauthSessionTable(env);
-    const hash = await oauthHash('oauth-handoff', handoff);
-    const row = await env.DB.prepare('SELECT data,expires_at FROM oauth_handoffs WHERE handoff_hash=?').bind(hash).first();
-    if (row) await env.DB.prepare('DELETE FROM oauth_handoffs WHERE handoff_hash=?').bind(hash).run();
-    const data = row && row.expires_at >= Date.now() ? await unsealCookie(env, row.data) : null;
-    if (!data?.id) return json({ error: '登入交接已失效，請重新使用 Cloudflare 登入。', code: 'OAUTH-HANDOFF' }, 401);
-    const sessRow = await env.DB.prepare('SELECT expires_at FROM oauth_sessions WHERE session_hash=?')
-      .bind(await oauthHash('oauth-session', data.id)).first();
-    if (!sessRow || sessRow.expires_at < Date.now())
-      return json({ error: '登入交接已失效，請重新使用 Cloudflare 登入。', code: 'OAUTH-HANDOFF' }, 401);
-    const maxAge = Math.max(60, Math.floor((sessRow.expires_at - Date.now()) / 1000));
-    return json({ ok: true, mode: 'oauth' }, 200, { 'set-cookie': oauthCookie('qj_oauth', data.id, maxAge) });
-  }
   if (path === '/api/oauth/me') {
     const got = await oauthSession(req, env);
     if (!got.sess) return json({ error: '未登入。', code: got.code || 'OAUTH-SESSION' }, 401);
-    return json({ ok: true, mode: 'oauth' }, 200, got.setCookie ? { 'set-cookie': got.setCookie } : {});
+    return json(await oauthBlobOut(env, got, { ok: true, mode: 'oauth' }));
   }
   if (path === '/api/oauth/logout') {
-    const raw = cookieVal(req, 'qj_oauth');
-    if (raw && !raw.includes('.')) {
-      try {
-        await oauthSessionTable(env);
-        await env.DB.prepare('DELETE FROM oauth_sessions WHERE session_hash=?')
-          .bind(await oauthHash('oauth-session', raw)).run();
-      } catch {}
-    }
+    // 登入狀態只存玩家瀏覽器，前端清除 localStorage；此處只清舊 cookie。
     return json({ ok: true }, 200, { 'set-cookie': oauthCookie('qj_oauth', '', 0) });
   }
   const got = await oauthSession(req, env);
   if (!got.sess) return json({ error: '登入已過期，請重新使用 Cloudflare 登入。', code: got.code || 'OAUTH-SESSION' }, 401);
   const sess = got.sess;
-  const extra = got.setCookie ? { 'set-cookie': got.setCookie } : {};
   if (path === '/api/oauth/turn' && req.method === 'POST') {
     const prof = sanitizeByokProfile(body.profile);
     const save = byokSaveFromBody(body);
@@ -1262,29 +1198,27 @@ async function handleOauthApi(path, req, body, env) {
     const turn = { n: save.turn_count, action, narrative: str(result.narrative, 4000),
       check: result.check || {}, consequences: (result.consequences || []).map(c => str(c, 160)).slice(0, 10),
       state: save.state };
-    return json({ ok: true, save: byokPublicSave(save), turn, completed, story_length, narrative_chars,
+    return json(await oauthBlobOut(env, got, { ok: true, save: byokPublicSave(save), turn, completed, story_length, narrative_chars,
       profile: completed ? byokProfileAfterCompletion(prof, completed.world_id, completed.custom) : prof,
-      usage: { oauth: true } }, 200, extra);
+      usage: { oauth: true } }));
   }
   if (path === '/api/oauth/save' && req.method === 'GET') {
+    const hadDb = !!sess.db;
     await ensurePlayerDb(sess);
+    if (!hadDb && sess.db) got.dirty = true;
     const rows = await playerD1(sess, "SELECT v FROM kv WHERE k='db'");
     let db = null;
     try { db = rows[0]?.v ? JSON.parse(rows[0].v) : null; } catch {}
-    const headers = { ...extra };
-    const made = await persistOAuthSession(env, got);
-    if (!headers['set-cookie'] && made) headers['set-cookie'] = made;
-    return json({ ok: true, db }, 200, headers);
+    return json(await oauthBlobOut(env, got, { ok: true, db }));
   }
   if (path === '/api/oauth/save' && req.method === 'POST') {
     const raw = JSON.stringify(body.db || {});
     if (raw.length > 1800000) return err('存檔資料太大，無法同步到你的 Cloudflare，本地存檔仍然保留。', 413);
+    const hadDb2 = !!sess.db;
     await ensurePlayerDb(sess);
+    if (!hadDb2 && sess.db) got.dirty = true;
     await playerD1(sess, "INSERT INTO kv(k,v) VALUES('db',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", [raw]);
-    const headers = { ...extra };
-    const made = await persistOAuthSession(env, got);
-    if (!headers['set-cookie'] && made) headers['set-cookie'] = made;
-    return json({ ok: true }, 200, headers);
+    return json(await oauthBlobOut(env, got, { ok: true }));
   }
   return err('找不到這個入口。', 404);
 }
@@ -1318,12 +1252,6 @@ export default {
       const state = randToken(), verifier = randToken();
       const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
       const sealed = await sealCookie(env, { s: state, v: verifier, e: Date.now() + OAUTH_STATE_TTL });
-      try {
-        await oauthStateTable(env);
-        await env.DB.prepare('DELETE FROM oauth_states WHERE expires_at<?').bind(Date.now()).run();
-        await env.DB.prepare('INSERT INTO oauth_states(state_hash,verifier,expires_at) VALUES(?,?,?)')
-          .bind(await stateHash(state), sealed, Date.now() + OAUTH_STATE_TTL).run();
-      } catch {}
       const auth = new URL('https://dash.cloudflare.com/oauth2/auth');
       auth.search = new URLSearchParams({ response_type: 'code', client_id: OAUTH_CLIENT_ID,
         redirect_uri: OAUTH_REDIRECT, scope: OAUTH_SCOPES, state,
@@ -1339,23 +1267,7 @@ export default {
       const authError = (url.searchParams.get('error') || '').replace(/[^a-z_]/g, '').slice(0, 40);
       if (authError)
         return oauthErrorPage('Cloudflare 未能完成授權，請返回登入頁重新登入。', 'OAUTH-AUTH-' + authError);
-      let st = null;
-      if (stateParam) {
-        try {
-          await oauthStateTable(env);
-          const row = await env.DB.prepare('SELECT verifier, expires_at FROM oauth_states WHERE state_hash=?')
-            .bind(await stateHash(stateParam)).first();
-          if (row) {
-            await env.DB.prepare('DELETE FROM oauth_states WHERE state_hash=?')
-              .bind(await stateHash(stateParam)).run();
-            if (row.expires_at >= Date.now()) st = await unsealCookie(env, row.verifier);
-          }
-        } catch {}
-      }
-      if (!st || st.s !== stateParam) {
-        const fromCookie = await unsealCookie(env, cookieVal(req, 'qj_oauth_state'));
-        if (fromCookie && fromCookie.s === stateParam) st = fromCookie;
-      }
+      const st = await unsealCookie(env, cookieVal(req, 'qj_oauth_state'));
       if (!st || st.e < Date.now() || stateParam !== st.s)
         return oauthErrorPage('授權已過期或驗證不符，請返回登入頁重新登入。', 'OAUTH-STATE');
       if (!code)
@@ -1369,15 +1281,9 @@ export default {
         return oauthErrorPage('未能確認你的 Cloudflare 帳戶，請返回登入頁重新登入。', resolved.code);
       const sess = { a: tok.access_token, r: tok.refresh_token || '',
         e: Date.now() + (Number(tok.expires_in) || 900) * 1000, acct, db: '' };
-      const made = await createOAuthSession(env, sess);
-      const handoff = randToken();
-      await env.DB.prepare('DELETE FROM oauth_handoffs WHERE expires_at<?').bind(Date.now()).run();
-      await env.DB.prepare('INSERT INTO oauth_handoffs(handoff_hash,data,expires_at) VALUES(?,?,?)')
-        .bind(await oauthHash('oauth-handoff', handoff),
-          await sealCookie(env, { id: made.id }), Date.now() + 300000).run();
-      const headers = new Headers({ location: '/#oauth=' + encodeURIComponent(handoff),
+      const blob = await sealCookie(env, sess);
+      const headers = new Headers({ location: '/#oauth=' + encodeURIComponent(blob),
         'cache-control': 'no-store' });
-      headers.append('set-cookie', made.cookie);
       headers.append('set-cookie', oauthCookie('qj_oauth_state', '', 0));
       return new Response(null, { status: 302, headers });
     }

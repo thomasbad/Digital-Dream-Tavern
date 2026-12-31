@@ -156,6 +156,9 @@ var S={view:'login',saves:[],worlds:[],customs:[],save:null,turns:[],bookmarks:[
  hasMore:false,oldestN:null,pendingTurn:false,atBottom:true,cardOpen:{},reveal:null,scrollTurn:null,stickBottom:false,localMeta:null,localConflict:null,importMsg:'',anchorTurn:null,memoryData:null,hist:null,mode:'pin',byokErr:'',loginErr:''};
 var BYOKDB=null;
 function byokCredsStored(){try{var v=JSON.parse(localStorage.getItem('hm_byok')||'null');return v&&v.account_id&&v.token?v:null}catch(e){return null}}
+function oauthBlob(){try{return localStorage.getItem('hm_oauth')||''}catch(e){return ''}}
+function oauthStore(j){if(j&&j.session_blob)try{localStorage.setItem('hm_oauth',j.session_blob)}catch(e){}}
+function oauthHeaders(h){h=h||{};var b=oauthBlob();if(b)h.authorization='Bearer '+b;return h}
 var THEMES=[['night','🌙','夜','黑'],['day','☀️','醒','白'],['fog','⭐️','霧','灰']];
 var theme=localStorage.getItem('hm_theme')||'night';
 if(!THEMES.some(function(t){return t[0]===theme}))theme='night';
@@ -438,8 +441,9 @@ function login(){S.mode='pin';api('/api/login','POST',{pin:el('pin').value}).the
 function openByok(){S.byokErr='';S.view='byok';render()}
 function clearByokCreds(){if(!confirm(conv('清除已儲存的 API Token？本地存檔會保留，之後要重新貼上 Token 才可入館。')))return;
  localStorage.removeItem('hm_byok');render()}
-function rawApi(p,b){return fetch(p,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b||{})})
- .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j})})}
+function rawApi(p,b){var h={'content-type':'application/json'};if(p.indexOf('/api/oauth/')===0)oauthHeaders(h);
+ return fetch(p,{method:'POST',cache:'no-store',headers:h,body:JSON.stringify(b||{})})
+ .then(function(r){return r.json().then(function(j){oauthStore(j);if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j})})}
 function submitByok(){var saved=byokCredsStored();
  var account=(el('byokAccount').value||'').trim().toLowerCase();
  var token=(el('byokToken').value||'').trim()||(saved?saved.token:'');
@@ -459,7 +463,8 @@ function bootByok(){return byokDb().then(function(db){
 function logout(){
  if(S.mode==='oauth'){
   if(!confirm(conv('確定登出？存檔已存入你的 Cloudflare 帳戶，本地副本會保留。')))return;
-  return fetch('/api/oauth/logout',{method:'POST'}).then(function(){S.mode='pin';S.view='login';S.save=null;S.drawer=false;S.panel=null;S.usage=null;BYOKDB=null;render()})}
+  localStorage.removeItem('hm_oauth');
+  return fetch('/api/oauth/logout',{method:'POST'}).catch(function(){}).then(function(){S.mode='pin';S.view='login';S.save=null;S.drawer=false;S.panel=null;S.usage=null;BYOKDB=null;render()})}
  if(S.mode==='byok'){
   if(!confirm(conv('確定登出並清除已儲存的 API Token？本地存檔會保留。')))return;
   localStorage.removeItem('hm_byok');S.mode='pin';S.view='login';S.save=null;S.drawer=false;S.panel=null;S.usage=null;render();return}
@@ -1017,7 +1022,8 @@ function byokDb(){if(BYOKDB)return Promise.resolve(BYOKDB);
 function byokPersist(){if(!BYOKDB)return Promise.resolve(false);
  var local=localSet('byok:db',BYOKDB);
  if(S.mode==='oauth'){var snap=JSON.stringify(BYOKDB);
-  fetch('/api/oauth/save',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({db:JSON.parse(snap)})}).catch(function(){})}
+  fetch('/api/oauth/save',{method:'POST',cache:'no-store',headers:oauthHeaders({'content-type':'application/json'}),body:JSON.stringify({db:JSON.parse(snap)})})
+   .then(function(r){return r.json()}).then(oauthStore).catch(function(){})}
  return local}
 function byokUnlocks(db){var done=db.profile.completed_worlds||[];
  db.profile.advanced_unlocked=done.some(function(id){var w=S.worlds.filter(function(x){return x.id===id})[0];return w&&w.starter});
@@ -1409,24 +1415,20 @@ function viewSaveMgr(){
 applyPrefs();render();
 (function(){
  var m=(typeof location!=='undefined'?(location.hash||''):'').match(/oauth=([^&]+)/);
- var claim=Promise.resolve();
  if(m){
-  var handoff=decodeURIComponent(m[1]);
+  try{localStorage.setItem('hm_oauth',decodeURIComponent(m[1]))}catch(e){}
   history.replaceState(null,'',location.pathname+location.search);
-  claim=fetch('/api/oauth/claim',{method:'POST',cache:'no-store',credentials:'same-origin',
-   headers:{'content-type':'application/json'},body:JSON.stringify({handoff:handoff})})
-   .then(function(r){if(!r.ok)throw new Error('OAUTH-HANDOFF')});
  }
- claim.then(function(){
-  return fetch('/api/oauth/me',{cache:'no-store',credentials:'same-origin'});
- }).then(function(r){
+ fetch('/api/oauth/me',{cache:'no-store',headers:oauthHeaders()}).then(function(r){
   if(!r.ok)throw new Error('OAUTH-ME-'+r.status);
   return r.json();
  }).then(function(j){
+  oauthStore(j);
   if(!j||j.mode!=='oauth')throw new Error('OAUTH-ME-MODE');
   S.mode='oauth';S.loginErr='';
-  return fetch('/api/oauth/save',{cache:'no-store',credentials:'same-origin'})
+  return fetch('/api/oauth/save',{cache:'no-store',headers:oauthHeaders()})
    .then(function(r){return r.json()}).then(function(j){
+    oauthStore(j);
     if(j&&j.db&&typeof j.db==='object')return localSet('byok:db',j.db);
    }).catch(function(){}).then(function(){return bootByok()})
    .catch(function(e){

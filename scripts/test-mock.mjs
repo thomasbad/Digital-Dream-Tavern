@@ -704,26 +704,16 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
   };
   const state = loc.searchParams.get('state');
   const cb = await worker.fetch(new Request(
-    'https://play.dreamtavern.party/oauth/callback?code=good-code&state=' + encodeURIComponent(state)), envOauth);
-  const sessCookieFull = cb.headers.get('set-cookie') || '';
-  const sessCookie = sessCookieFull.split(';')[0];
+    'https://play.dreamtavern.party/oauth/callback?code=good-code&state=' + encodeURIComponent(state),
+    { headers: { cookie: stateCookie } }), envOauth);
   const cbLoc = cb.headers.get('location') || '';
-  ok(cb.status === 302 && sessCookie.startsWith('qj_oauth=') && sessCookie.length < 200
-     && !sessCookieFull.includes('cfoat_') && cbLoc.startsWith('/#oauth='),
-     'OAuth長token callback只派短session cookie+一次性交接');
-  const handoff = decodeURIComponent(cbLoc.split('#oauth=')[1] || '');
-  const claim = await worker.fetch(new Request('https://play.dreamtavern.party/api/oauth/claim',
-    { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ handoff }) }), envOauth);
-  const claimCookie = (claim.headers.get('set-cookie') || '').split(';')[0];
-  ok(claim.status === 200 && claimCookie === sessCookie, 'OAuth交接碼換短session cookie');
-  const claimReplay = await worker.fetch(new Request('https://play.dreamtavern.party/api/oauth/claim',
-    { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ handoff }) }), envOauth);
-  ok(claimReplay.status === 401, 'OAuth交接碼一次性');
-  const replay = await worker.fetch(new Request(
-    'https://play.dreamtavern.party/oauth/callback?code=good-code&state=' + encodeURIComponent(state)), envOauth);
-  ok(replay.status === 400 && (await replay.text()).includes('OAUTH-STATE'), 'OAuth state一次性用完即刪');
+  const blob = decodeURIComponent(cbLoc.split('#oauth=')[1] || '');
+  ok(cb.status === 302 && cbLoc.startsWith('/#oauth=') && blob.length > 100
+     && !cbLoc.includes('cfoat_') && !(cb.headers.get('set-cookie') || '').includes('qj_oauth='),
+     'OAuth長token callback以fragment交加密blob唔派session cookie');
+  ok(tables.oauth_sessions.length === 0 && tables.oauth_handoffs.length === 0 && tables.oauth_states.length === 0,
+     'OAuth登入唔寫館主伺服器session/state/handoff');
+  const authH = { authorization: 'Bearer ' + blob };
   const loginErr = await worker.fetch(new Request('https://play.dreamtavern.party/oauth/login'), envOauth);
   const errState = new URL(loginErr.headers.get('location')).searchParams.get('state');
   const errCb = await worker.fetch(new Request(
@@ -732,16 +722,17 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
   ok(errCb.status === 400 && errText.includes('OAUTH-AUTH-invalid_scope') && !errText.includes('OAUTH-STATE'),
      'OAuth授權端error唔誤報STATE');
   const me = await worker.fetch(new Request('https://play.dreamtavern.party/api/oauth/me',
-    { headers: { cookie: claimCookie } }), envOauth);
+    { headers: authH }), envOauth);
   ok(me.status === 200 && (me.headers.get('cache-control') || '').includes('no-store'), 'OAuth session me+no-store');
   const meNone = await worker.fetch(new Request('https://play.dreamtavern.party/api/oauth/me'), envOauth);
-  ok(meNone.status === 401 && (await meNone.json()).code === 'OAUTH-NOCOOKIE', 'OAuth me無cookie錯誤碼');
+  ok(meNone.status === 401 && (await meNone.json()).code === 'OAUTH-NOCOOKIE', 'OAuth me無blob錯誤碼');
   const put = await worker.fetch(new Request('https://play.dreamtavern.party/api/oauth/save',
-    { method: 'POST', headers: { cookie: sessCookie, 'content-type': 'application/json' },
+    { method: 'POST', headers: { ...authH, 'content-type': 'application/json' },
       body: JSON.stringify({ db: { profile: { name: '雲端旅人' }, saves: [], customs: [] } }) }), envOauth);
-  ok(put.status === 200 && kv.includes('雲端旅人'), 'OAuth存檔寫入玩家D1');
+  const putJ = await put.json();
+  ok(put.status === 200 && kv.includes('雲端旅人') && !!putJ.session_blob, 'OAuth存檔寫入玩家D1+回傳更新blob');
   const gotSave = await worker.fetch(new Request('https://play.dreamtavern.party/api/oauth/save',
-    { headers: { cookie: sessCookie } }), envOauth);
+    { headers: authH }), envOauth);
   ok((await gotSave.json()).db.profile.name === '雲端旅人', 'OAuth存檔由玩家D1讀回');
   const login2 = await worker.fetch(new Request('https://play.dreamtavern.party/oauth/login'), envOauth);
   const loc2 = new URL(login2.headers.get('location'));

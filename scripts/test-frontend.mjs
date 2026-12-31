@@ -328,8 +328,9 @@ ok(els.topbar.innerHTML.includes('自定 API'), 'BYOK頂欄額度顯示自定API
 await ctx.logout();
 ok(ctx.S.mode === 'pin' && ctx.S.view === 'login' && !ctx.localStorage.store['hm_byok'],
   'BYOK登出清除本地token回PIN頁');
-ok(HTML.includes('/api/oauth/claim') && HTML.includes("cache:'no-store'") && HTML.includes('history.replaceState'),
-   'OAuth交接碼claim+no-store+清fragment');
+ok(HTML.includes("localStorage.setItem('hm_oauth'") && HTML.includes("authorization='Bearer '")
+   && HTML.includes("cache:'no-store'") && HTML.includes('history.replaceState') && !HTML.includes('/api/oauth/claim'),
+   'OAuth blob存localStorage+Authorization header+清fragment，唔經伺服器claim');
 ok(HTML.includes('Cloudflare 登入已完成，但遊戲載入失敗') && HTML.includes('idb timeout'),
    'OAuth boot失敗唔靜默回PIN登入+本地儲存逾時fallback');
 console.log(fail ? `frontend FAIL (${fail})` : 'frontend ALL PASS');

@@ -642,7 +642,7 @@ function viewDrawer(){function item(panel,label){return '<button class="item" da
  +'<button class="seg'+(scriptMode==='hans'?' on':'')+'" aria-pressed="'+(scriptMode==='hans')+'" data-act="setScript" data-arg="hans">簡體</button></div>'
  +'<button class="item logoutItem" data-act="logout"><span>'+(S.mode==='byok'?'登出並清除 API Token':S.mode==='oauth'?'登出 Cloudflare':'登出')+'</span><span class="mut">◇</span></button>'
  +'<a class="kofiItem" href="https://ko-fi.com/mkaaa" target="_blank" rel="noopener"><span>☕ 請館主喝杯咖啡</span><span class="mut">◇</span></a>'
- +'<div class="verTag">v1.3.7</div>'
+ +'<div class="verTag">v1.3.8</div>'
  +'</div>'}
 function openPanel(p){S.panel=p;S.drawer=false;
  if(p==='history'&&S.save){S.hist={entries:null,open:{},shown:{},q:'',expanded:null,cache:{},searchShown:50};
@@ -1656,7 +1656,7 @@ function byokTurn(db,s,action,idemKey){
    mergeTurnProfile(db,r.profile);
    byokUnlocks(db);var mergedO=byokApplyServerSave(db,s,r.save,r.turn);
    return byokPersist().then(function(){
-    return {ok:true,usage:{oauth:true},turn_count:r.turn?r.turn.n:null,completed:r.completed||null,
+    return {ok:true,usage:r.usage||{oauth:true,neurons:0,cap:10000,estimated:true},idempotent_replay:!!r.idempotent_replay,turn_count:r.turn?r.turn.n:null,completed:r.completed||null,
      story_length:r.story_length,narrative_chars:r.narrative_chars,
      save:byokPublic(mergedO),turn:r.turn}})});
  var creds=byokCredsStored();
@@ -1668,7 +1668,7 @@ function byokTurn(db,s,action,idemKey){
   byokUnlocks(db);
   var mergedB=byokApplyServerSave(db,s,r.save,r.turn);
   return byokPersist().then(function(){
-   return {ok:true,usage:{byok:true},turn_count:r.turn?r.turn.n:null,completed:r.completed||null,
+   return {ok:true,usage:r.usage||{byok:true,neurons:0,cap:10000,estimated:true},idempotent_replay:!!r.idempotent_replay,turn_count:r.turn?r.turn.n:null,completed:r.completed||null,
     story_length:r.story_length,narrative_chars:r.narrative_chars,
     save:byokPublic(mergedB),turn:r.turn}})})}
 function byokRestoreWorld(db,s){

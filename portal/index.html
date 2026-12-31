@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>電子幻夢館｜九十五界，任你入夢</title>
+<meta name="description" content="電子幻夢館：小說式敘事文字冒險。九十五個世界、十二章主線、技能與行囊全靠際遇，跨界保留一切。">
+<link rel="icon" href="/img/logo.webp">
+<style>
+:root{--bg:#07080a;--panel:#0e1013;--line:#2a2d33;--yellow:#fcee0a;--cyan:#00f0ff;--red:#ff2a4d;--gold:#d8a93c;--text:#f2ead8;--muted:#a89f8d}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:"Noto Serif TC","Songti TC","PMingLiU",serif;line-height:1.8;-webkit-text-size-adjust:100%}
+.hero{position:relative;min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:48px 20px 64px;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:0;background:url(/img/hero.webp) center/cover no-repeat;opacity:.55}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(7,8,10,.55),rgba(7,8,10,.25) 40%,rgba(7,8,10,.92) 88%,var(--bg))}
+.hero>*{position:relative;z-index:1}
+.logo{width:min(220px,52vw);height:auto;border-radius:50%;box-shadow:0 0 60px rgba(252,238,10,.35),0 0 140px rgba(0,240,255,.25)}
+h1{font-size:clamp(44px,11vw,88px);letter-spacing:.14em;margin:18px 0 4px;color:#fff;text-shadow:0 0 18px rgba(252,238,10,.65),3px 3px 0 rgba(255,42,77,.55),-3px -2px 0 rgba(0,240,255,.45)}
+.slogan{font-size:clamp(16px,4.4vw,22px);color:var(--yellow);letter-spacing:.3em;margin-bottom:34px}
+.enter{display:inline-block;background:var(--yellow);color:#0a0a0a;font-weight:900;font-size:clamp(20px,5.4vw,26px);letter-spacing:.22em;text-decoration:none;padding:16px 46px 16px 52px;clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px);box-shadow:0 0 34px rgba(252,238,10,.45);transition:transform .15s,box-shadow .15s}
+.enter:hover,.enter:active{transform:translateY(-2px);box-shadow:0 0 54px rgba(252,238,10,.75)}
+.hero .note{margin-top:18px;color:var(--muted);font-size:14px;letter-spacing:.12em}
+section{max-width:880px;margin:0 auto;padding:56px 22px}
+.kicker{color:var(--cyan);letter-spacing:.4em;font-size:13px;margin-bottom:8px}
+h2{font-size:clamp(26px,6.4vw,38px);letter-spacing:.1em;margin-bottom:16px}
+h2 .y{color:var(--yellow)}
+p.lead{color:#d9d0ba;font-size:17px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:26px}
+.card{background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--yellow);padding:20px}
+.card:nth-child(2){border-top-color:var(--cyan)}
+.card:nth-child(3){border-top-color:var(--red)}
+.card:nth-child(4){border-top-color:var(--gold)}
+.card h3{font-size:19px;letter-spacing:.08em;margin-bottom:8px}
+.card p{color:var(--muted);font-size:15px}
+.band{position:relative;padding:0;max-width:none}
+.band img{width:100%;height:auto;display:block}
+.band .cap{position:absolute;left:0;right:0;bottom:0;padding:60px 22px 26px;background:linear-gradient(180deg,transparent,rgba(7,8,10,.94));text-align:center}
+.band .cap h2{margin:0}
+.stats{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;margin-top:28px}
+.stat{border:1px solid var(--line);background:var(--panel);padding:14px 22px;text-align:center;min-width:128px}
+.stat b{display:block;font-size:32px;color:var(--yellow);line-height:1.2}
+.stat span{color:var(--muted);font-size:14px;letter-spacing:.14em}
+.steps{counter-reset:step;margin-top:24px;display:grid;gap:14px}
+.step{display:flex;gap:16px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);padding:18px}
+.step::before{counter-increment:step;content:counter(step);flex:0 0 38px;height:38px;display:grid;place-items:center;background:var(--yellow);color:#0a0a0a;font-weight:900;font-size:19px;clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px)}
+.step h3{font-size:17px;letter-spacing:.06em}
+.step p{color:var(--muted);font-size:15px}
+.final{text-align:center;padding-bottom:80px}
+footer{border-top:1px solid var(--line);padding:26px 22px 40px;text-align:center;color:var(--muted);font-size:13px;letter-spacing:.14em}
+.talisman{width:44px;height:120px;margin:0 auto 18px;background:linear-gradient(180deg,#f5d76e,#e8b93e);color:#8c1d18;display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;letter-spacing:.5em;font-weight:900;font-size:17px;box-shadow:0 0 24px rgba(216,169,60,.35)}
+</style>
+</head>
+<body>
+<header class="hero">
+  <img class="logo" src="/img/logo.webp" alt="電子幻夢館標誌：羅盤環抱夢門">
+  <h1>電子幻夢館</h1>
+  <div class="slogan">九十五界 · 任你入夢</div>
+  <a class="enter" href="https://qianjie-mengxing.thomasgoodboy.workers.dev">體驗電子幻夢</a>
+  <div class="note">按下按鈕，推開夢門</div>
+</header>
+
+<section>
+  <div class="kicker">玩法</div>
+  <h2>以<span class="y">文字</span>行走諸界</h2>
+  <p class="lead">每一回合都是一段小說。你可以從選項中抉擇，也可以親自寫下行動——借地勢、攻弱點、設伏、詐降，寫得越具體，勝算越高。以粗體宣告你想要的結局，成敗仍由你的修為與處境裁決。每個世界都有十二章主線，從入局走到結局。</p>
+  <div class="grid">
+    <div class="card"><h3>小說式敘事</h3><p>故事逐段展開，人物有恩有怨，承諾與伏筆都會被記下，久別重逢也不會忘記你。</p></div>
+    <div class="card"><h3>自由行動</h3><p>選項之外，任何想法都可以寫下來。環境、道具、人心，皆可為你所用。</p></div>
+    <div class="card"><h3>十二章主線</h3><p>入局、立足、結緣、暗湧、抉擇、危機、真相——每界一條完整人生線。</p></div>
+    <div class="card"><h3>粗體宣告</h3><p>宣告你想要的結果，世界會按你的實力與佈局回應，不會輕易放行。</p></div>
+  </div>
+</section>
+
+<div class="band">
+  <img src="/img/worlds.webp" alt="星海諸界：羅盤環抱各個世界之門" loading="lazy">
+  <div class="cap"><h2>星海諸界，<span class="y">門門相通</span></h2></div>
+</div>
+
+<section>
+  <div class="kicker">諸界圖鑑</div>
+  <h2>九十五個世界，等你<span class="y">逐一走完</span></h2>
+  <p class="lead">十四個起步世界任君入門；完成任何一個，八十一個星海諸界隨即開啟——武俠、仙途、廢土、星艦、怪談、宮廷，各有風水格局與命數。完成星海諸界之後，更可親手寫下屬於自己的自訂幻夢，與友人互換世界。</p>
+  <div class="stats">
+    <div class="stat"><b>95</b><span>世界總數</span></div>
+    <div class="stat"><b>14</b><span>起步世界</span></div>
+    <div class="stat"><b>81</b><span>星海諸界</span></div>
+    <div class="stat"><b>12</b><span>每界主線章數</span></div>
+  </div>
+</section>
+
+<section>
+  <div class="kicker">特色</div>
+  <h2>一切所得，皆由<span class="y">際遇</span></h2>
+  <div class="grid">
+    <div class="card"><h3>技能印記</h3><p>沒有預設技能。拜師、頓悟、實戰領悟，學到甚麼全看你的經歷，最多修成五十門。</p></div>
+    <div class="card"><h3>行囊百格</h3><p>拾取、購買、打造、受贈、戰利品——行囊一百格，裝得下你走過的江湖。</p></div>
+    <div class="card"><h3>跨界保留</h3><p>技能、行囊、同伴、恩怨，跨越夢門一併帶走；界幣在手，諸界通行。</p></div>
+    <div class="card"><h3>記憶卷</h3><p>承諾、恩怨、伏筆逐條記入記憶卷，故事再長，世界也不會自相矛盾。</p></div>
+  </div>
+</section>
+
+<section>
+  <div class="kicker">開始</div>
+  <h2>入館<span class="y">三步</span></h2>
+  <div class="steps">
+    <div class="step"><div><h3>推開夢門</h3><p>按下「體驗電子幻夢」，進入館中。</p></div></div>
+    <div class="step"><div><h3>留下名字</h3><p>序章會引導你寫下名字，夢門隨即為你挑選一個起步世界。</p></div></div>
+    <div class="step"><div><h3>寫下第一步</h3><p>選擇行動，或親自落筆——你的故事，由此開始。</p></div></div>
+  </div>
+</section>
+
+<section class="final">
+  <div class="talisman">入夢大吉</div>
+  <h2>今夜，你想去<span class="y">哪一界</span>？</h2>
+  <p class="lead" style="margin-bottom:30px">霓虹巷口，羅盤正轉。門後是九十五段人生。</p>
+  <a class="enter" href="https://qianjie-mengxing.thomasgoodboy.workers.dev">體驗電子幻夢</a>
+</section>
+
+<footer>電子幻夢館 · 九十五界 · 任你入夢</footer>
+</body>
+</html>

@@ -287,5 +287,8 @@ await ctx.logout();
 ok(ctx.S.view === 'login' && ctx.S.save === null, '登出回登入畫面');
 ok(!!ctx.localStorage.store['ddt:save:x'], '登出後本地存檔保留');
 
+// 技能50/背包100擴容
+ok(script.includes('/ 50）') && script.includes('/ 100 格）') && script.includes('技能上限為五十個，背包上限為一百格'), '技能50背包100顯示與教學同步');
+
 console.log(fail ? `frontend FAIL (${fail})` : 'frontend ALL PASS');
 process.exit(fail ? 1 : 0);

@@ -640,7 +640,7 @@ function viewGuide(){return '<h3>新手教學</h3><div class="card">'
  +'第二，起始世界。首次進入《電子幻夢館》，須先完成一個起始世界的十二章主線（至少二十四回合），八十一個進階幻夢世界才會開啟；完成一個進階世界後，自訂世界隨之開啟。完成每一章主線都會獲得界幣獎勵，完成整個世界另有額外獎勵。</p><p class="narr">'
  +'第三，捲動閱讀。序章與故事均以連續捲動方式呈現，較早的回合在上方，新的回合在下方。送出行動後，畫面會停留在所選的行動與新故事的開頭，新內容在下方逐段出現；按下「新故事 ↓」即可移至最下方。右側的上下按鈕可用於在回合之間跳轉。</p><p class="narr">'
  +'第四，每回合的行動方式。按下右下角「選項」，可開啟編號選項面板，選定一項即送出；也可以在底部輸入欄自行撰寫行動。行動寫得愈具體，效果愈佳：指出敵人的破綻、運用現場物件、以言語欺騙並同時暗中佈置，都有機會扭轉劣勢；空泛地正面硬拚，則須付出代價。以 ** 包住希望達成的結果，屬於粗體宣告，系統會按實力與處境裁決；宣告不能跳過章節，也不能憑空習得神功或取得神器。送出後，正文會逐段浮現，按下正文即可顯示全部。</p><p class="narr">'
- +'第五，技能與道具只能在故事中獲得。進入世界時不能預先設定能力與裝備，新角色沒有技能，背包亦為空。技能須經學藝、拜師或頓悟習得；道具須經拾取、購買、打造或受贈取得。技能上限為十二個，背包上限為四十格；達到上限時，須先在角色卡忘記技能，或在背包卡丟棄物品。</p><p class="narr">'
+ +'第五，技能與道具只能在故事中獲得。進入世界時不能預先設定能力與裝備，新角色沒有技能，背包亦為空。技能須經學藝、拜師或頓悟習得；道具須經拾取、購買、打造或受贈取得。技能上限為五十個，背包上限為一百格；達到上限時，須先在角色卡忘記技能，或在背包卡丟棄物品。</p><p class="narr">'
  +'第六，行動卡。每回合正文之後會顯示行動卡，內容包括狀態、血量、氣脈、地點與時間，以及體魄、心智、機運、魅力、正義、暴力、名聲、隱密八項數值；按下卡片頂部可以摺疊。施展技能會消耗氣脈，休息、調息與進食可以回復；血量歸零時角色會昏迷，醒來時身處就近的安全處。</p><p class="narr">'
  +'第七，介面按鈕。左上角按鈕可切換 🌙 夜、☀️ 醒、⭐️ 霧三種閱讀背景，Aa 用於調整字號與行距；右上角齒輪為事務選單，內含角色卡、背包卡、諸界圖鑑、紀事重讀、回溯書籤、存檔管理與重溫序章；右下角「選項」為故事選項。齒輪選單底部可以切換繁體與簡體，也可以登出。</p><p class="narr">'
  +'第八，故事長度與記憶卷。齒輪選單中的「故事生成設定」可選擇短篇（約五百字）或長篇（約一千字）。「記憶卷」記錄承諾、恩怨與伏筆，可以查看、刪除錯誤的條目，也可以自行添加備忘。</p><p class="narr">'
@@ -788,7 +788,7 @@ function viewCharCard(){var s=S.save,x=st();
  +'<span>氣脈</span><div class="bar mp"><i style="width:'+Math.max(0,mp/maxmp*100)+'%"></i></div><span>'+mp+'/'+maxmp+'</span></div>'
  +'<div class="loc">• '+esc(x.location||'')+' · '+esc(x.time||'')+' · 界幣 '+x.money+'</div>'
  +statGrid(x)+'</div>';
- h+='<div class="card"><h4>技能（'+x.skills.length+' / 12）</h4>';
+ h+='<div class="card"><h4>技能（'+x.skills.length+' / 50）</h4>';
  if(!x.skills.length)h+='<div class="mut">尚未學得任何技能。在故事裡學藝、拜師、頓悟，才學得到。</div>';
  x.skills.forEach(function(k,ki){h+='<div class="stat"><span><b>'+esc(k.name)+'</b> <span class="tag">'+esc(k.rarity||'普通')+'</span>'
   +'<div class="mut">Lv.'+k.level+' · 熟練度 '+(k.proficiency||0)+'/100 · 來源：'+esc(k.source||'—')+' · 氣脈消耗 '+(k.mpCost||0)+'</div></span>'
@@ -800,7 +800,7 @@ function viewCharCard(){var s=S.save,x=st();
 function forgetSkill(ki){var name=st().skills[ki].name;if(!confirm(conv('確定忘記「'+name+'」？不可逆，之後要重新學過。')))return;
  api('/api/saves/'+S.save.id+'/skills/forget','POST',{name:name}).then(function(r){
   S.save.state=r.state;render();S.panel='char';renderLayers()}).catch(function(e){alert(conv(e.message))})}
-function viewBag(){var x=st();var h='<div class="card"><h4>背包（'+x.items.length+' / 40 格）</h4>';
+function viewBag(){var x=st();var h='<div class="card"><h4>背包（'+x.items.length+' / 100 格）</h4>';
  if(!x.items.length)h+='<div class="mut">空空如也。道具要在故事裡拾取、購買、打造或受贈。</div>';
  x.items.forEach(function(i,ii){h+='<div class="stat"><span><b>'+esc(i.name)+'</b> <span class="tag">'+esc(i.rarity||'普通')+'</span>'
   +(i.slot?' <span class="tag">'+esc(i.slot)+'</span>':'')

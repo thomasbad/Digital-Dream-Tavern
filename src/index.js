@@ -6,7 +6,7 @@ const REALMS = ['入夢','立足','行遠','凝界','跨海','鎮域','掌局','
 const RARITIES = ['普通','稀有','珍貴','傳說'];
 const SKILL_SOURCES = ['學藝','拜師','頓悟','傳承','實戰領悟'];
 const ITEM_SOURCES = ['拾取','購買','打造','受贈','戰利品','交換'];
-const SKILL_CAP = 12, BAG_CAP = 40;
+const SKILL_CAP = 50, BAG_CAP = 100;
 const json = (o, s = 200, extra = {}) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', ...extra } });
 const err = (m, s = 400) => json({ error: m }, s);
 const uid = () => crypto.randomUUID();

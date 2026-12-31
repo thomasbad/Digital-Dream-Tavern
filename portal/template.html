@@ -174,7 +174,7 @@ footer{border-top:1px solid var(--line);padding:26px 22px 40px;text-align:center
 <script>
 var WORLDS=__WORLDS_DATA__;
 var wTab='starter',wShown=24;
-function escW(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function escW(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function wFiltered(){
  var q=document.getElementById('wSearch').value.trim();
  return WORLDS.filter(function(w){

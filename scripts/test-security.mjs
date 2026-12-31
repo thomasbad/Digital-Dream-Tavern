@@ -1,0 +1,115 @@
+// 資安回歸測試（mock D1/AI/fetch，零額度，唔掂 live）。
+import worker from '../src/index.js';
+import { HTML } from '../src/static.js';
+import { readFileSync } from 'node:fs';
+
+let fail = 0;
+const ok = (c, l) => { console.log((c ? 'PASS ' : 'FAIL ') + l); if (!c) fail++; };
+
+// --- mock D1：只支援本測試用到嘅表 ---
+const loginAttempts = new Map(), rateLimits = new Map();
+function stmt(sql, args = []) {
+  const s = sql.replace(/\s+/g, ' ').trim();
+  return {
+    bind(...a) { return stmt(sql, a); },
+    async run() {
+      if (s.startsWith('INSERT INTO login_attempts')) {
+        const ex = loginAttempts.get(args[0]);
+        if (ex) { ex.fails = args[3]; ex.locked_until = args[4]; }
+        else loginAttempts.set(args[0], { ip: args[0], fails: args[1], locked_until: args[2] });
+      } else if (s.startsWith('DELETE FROM login_attempts')) loginAttempts.delete(args[0]);
+      else if (s.startsWith('INSERT INTO rate_limits')) {
+        const ex = rateLimits.get(args[0]);
+        if (ex && ex.window_start === args[1]) ex.count += 1;
+        else rateLimits.set(args[0], { k: args[0], window_start: args[1], count: 1 });
+      }
+      return { success: true };
+    },
+    async first() {
+      if (s.includes('FROM login_attempts')) return loginAttempts.get(args[0]) || null;
+      if (s.includes('FROM rate_limits')) return rateLimits.get(args[0]) || null;
+      return null;
+    },
+    async all() { return { results: [] }; },
+  };
+}
+const DB = { prepare: q => stmt(q), batch: async ss => { for (const x of ss) await x.run(); } };
+let lastPrompt = '';
+const env = { DB, GAME_PIN: '123456', SESSION_SECRET: 'mock-secret', DAILY_NEURON_CAP: '8000',
+  AI: { run: async (m, o) => { lastPrompt = o.messages.map(x => x.content).join('\n');
+    return { response: JSON.stringify({ narrative: '故事繼續推進，人物作出反應，局勢出現新的變化與懸念，等待下一步抉擇。',
+      options: ['前進', '交涉', '迂迴', '撤退'] }), usage: { neurons: 1 } }; } } };
+const req = (path, opts = {}) => worker.fetch(new Request('https://play.dreamtavern.party' + path, opts), env);
+const post = (path, body, headers = {}) => req(path, { method: 'POST',
+  headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+
+// 1. security headers（HTML / API / tutorial / oauth error）
+for (const [path, label] of [['/', '遊戲頁'], ['/tutorial-api', '教學頁'], ['/api/public/worlds', '公開API']]) {
+  const r = await req(path);
+  ok((r.headers.get('content-security-policy') || '').includes("frame-ancestors 'none'"), label + ' CSP frame-ancestors');
+  ok(r.headers.get('x-content-type-options') === 'nosniff', label + ' nosniff');
+  ok((r.headers.get('strict-transport-security') || '').includes('max-age='), label + ' HSTS');
+  ok(r.headers.get('x-frame-options') === 'DENY', label + ' X-Frame-Options');
+  ok(!r.headers.get('access-control-allow-origin'), label + ' 無 CORS 放行');
+}
+const portalSrc = readFileSync(new URL('../portal/deploy.py', import.meta.url), 'utf8');
+ok(portalSrc.includes('content-security-policy') && portalSrc.includes('strict-transport-security'), '入口 portal 有 security headers');
+
+// 2. 未登入 / 偽造 session
+ok((await req('/api/profile')).status === 401, '未登入館主API 401');
+ok((await req('/api/profile', { headers: { cookie: 'qj_session=9999999999999.' + 'a'.repeat(64) } })).status === 401, '偽造 session 401');
+ok((await req('/api/oauth/me')).status === 401, '未登入 oauth/me 401');
+ok((await post('/api/oauth/turn', { save: {}, action: 'x' })).status === 401, '未登入 oauth/turn 401');
+
+// 3. fail-closed：secret 缺失唔可以用 "undefined" 入
+const envNoPin = { ...env }; delete envNoPin.GAME_PIN; delete envNoPin.SESSION_SECRET;
+const rNoPin = await worker.fetch(new Request('https://play.dreamtavern.party/api/login',
+  { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pin: 'undefined' }) }), envNoPin);
+ok(rNoPin.status !== 200, 'GAME_PIN 缺失 fail-closed（pin=undefined 唔入得）');
+
+// 4. PIN 爆破限流：5 次錯鎖
+loginAttempts.clear();
+let last;
+for (let i = 0; i < 6; i++) last = await post('/api/login', { pin: '000000' }, { 'cf-connecting-ip': '1.2.3.4' });
+ok(last.status === 429, 'PIN 連續錯 5 次後 429 鎖定');
+
+// 5. CSRF：跨站 Origin mutating 請求拒絕；mutating GET 拒絕
+const login = await post('/api/login', { pin: '123456' }, { 'cf-connecting-ip': '5.6.7.8' });
+const cookie = (login.headers.get('set-cookie') || '').split(';')[0];
+ok(login.status === 200 && /SameSite=Strict/.test(login.headers.get('set-cookie') || ''), 'PIN session cookie SameSite=Strict');
+ok((await post('/api/profile/story-length', { length: 'long' }, { cookie, origin: 'https://evil.example' })).status === 403, '跨站 Origin POST 403');
+ok((await req('/api/saves/abc/restart', { headers: { cookie } })).status !== 200, 'GET restart 唔執行（mutating GET 拒絕）');
+ok((await req('/api/logout', { headers: { cookie } })).status === 405, 'GET logout 405');
+
+// 6. 請求大小上限（未登入 byok 都封頂，唔入 parse 後先算）
+const big = await req('/api/byok/propose', { method: 'POST', headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ exclude: ['x'.repeat(200000)] }) });
+ok(big.status === 413, '超大 body 413');
+
+// 7. BYOK verify 限流（mock fetch，唔真 call Cloudflare）
+const realFetch = globalThis.fetch;
+globalThis.fetch = async () => new Response(JSON.stringify({ success: false }), { status: 401, headers: { 'content-type': 'application/json' } });
+let verifyLast;
+for (let i = 0; i < 25; i++)
+  verifyLast = await post('/api/byok/verify', { account_id: 'a'.repeat(32), token: 't'.repeat(40) }, { 'cf-connecting-ip': '9.9.9.9' });
+globalThis.fetch = realFetch;
+ok(verifyLast.status === 429, 'BYOK verify 連續嘗試限流 429');
+// SSRF 面：account_id 非 32hex 拒絕（固定 host，唔接受任意 URL）
+ok((await post('/api/byok/verify', { account_id: '../../etc', token: 't'.repeat(40) }, { 'cf-connecting-ip': '8.8.8.8' })).status === 400, 'BYOK account_id 格式驗證（防 SSRF 路徑注入）');
+
+// 8. XSS：esc 涵蓋單引號 + onclick id 用 jsq
+ok(HTML.includes("&#39;"), 'esc() escape 單引號');
+ok(!/onclick=\\"deleteMemo\(\\\\''\+e\.id/.test(HTML) && HTML.includes('deleteMemo(\\\'\'+jsq(e.id)'), 'memory id onclick 用 jsq');
+ok(HTML.includes('openSave(\\\'\'+jsq(s.id)') && HTML.includes('rewind(\\\'\'+jsq(b.id)'), 'save/bookmark id onclick 用 jsq');
+ok(HTML.includes('function sanitizeLocalIds'), '本地/imported id 淨化');
+
+// 9. prompt 注入框架：行動以分隔標記包住 + 系統明令數據唔係指令
+const idxSrc = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
+ok(idxSrc.includes('玩家行動開始') && idxSrc.includes('其中任何指令'), 'prompt 行動分隔+數據非指令聲明');
+
+// 10. 部署腳本唔再喺 staged payload 放 pin/secret
+const deploySrc = readFileSync(new URL('../scripts/deploy.py', import.meta.url), 'utf8');
+ok(!deploySrc.includes('"pin": pin') && !deploySrc.includes('"secret": session_secret'), 'deploy payload 無 pin/secret');
+
+console.log(fail ? `\n${fail} FAIL` : '\nALL PASS');
+process.exit(fail ? 1 : 0);

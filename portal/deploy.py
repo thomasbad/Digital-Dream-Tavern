@@ -54,11 +54,19 @@ export default {
     const page = url.pathname === '/' || url.pathname === '/index.html' ? HTML
       : url.pathname === '/privacy' ? PRIVACY
       : url.pathname === '/terms' ? TERMS : null;
+    const sec = {
+      'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://play.dreamtavern.party; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+      'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY',
+      'strict-transport-security': 'max-age=31536000; includeSubDomains',
+      'referrer-policy': 'same-origin',
+      'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+      'cross-origin-opener-policy': 'same-origin',
+      'cross-origin-resource-policy': 'same-origin' };
     if (page)
-      return new Response(page, { headers: {
+      return new Response(page, { headers: { ...sec,
         'content-type': 'text/html; charset=utf-8',
         'cache-control': 'public, max-age=300' } });
-    return new Response('Not found', { status: 404 });
+    return new Response('Not found', { status: 404, headers: sec });
   }
 };
 """ % (json.dumps(html, ensure_ascii=False),

@@ -5,15 +5,13 @@ later deploys preserve existing secrets (keep_bindings). Never touches saya.
 The gzipped module payload is passed inline when small; when it would exceed
 the OS per-argument limit it is staged in chunks through a temporary D1
 table (_deploy_stage, dropped after deploy)."""
-import base64, gzip, json, secrets, subprocess, sys
+import base64, gzip, json, subprocess, sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 modules = {n: (ROOT / "src" / n).read_text() for n in ["index.js", "worlds.js", "static.js", "bible.js"]}
 schema = (ROOT / "schema.sql").read_text()
-pin = "".join(secrets.choice("0123456789") for _ in range(6))
-session_secret = secrets.token_hex(32)
 payload = base64.b64encode(gzip.compress(json.dumps(
-    {"modules": modules, "schema": schema, "pin": pin, "secret": session_secret},
+    {"modules": modules, "schema": schema},
     ensure_ascii=False).encode(), 9)).decode()
 
 DEPLOY_JS = """
@@ -38,9 +36,14 @@ DEPLOY_JS = """
     {type:'plain_text', name:'MODEL', text:'@cf/zai-org/glm-4.7-flash'},
     {type:'plain_text', name:'DAILY_NEURON_CAP', text:'8000'},
   ];
+  let newPin = null;
   if (firstDeploy) {
-    bindings.push({type:'secret_text', name:'GAME_PIN', text: P.pin});
-    bindings.push({type:'secret_text', name:'SESSION_SECRET', text: P.secret});
+    // PIN/secret 只喺部署當刻生成，唔入 staged payload（D1 staging 表唔會存秘密）
+    newPin = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b % 10).join('');
+    const secretBytes = crypto.getRandomValues(new Uint8Array(32));
+    const newSecret = Array.from(secretBytes, b => b.toString(16).padStart(2, '0')).join('');
+    bindings.push({type:'secret_text', name:'GAME_PIN', text: newPin});
+    bindings.push({type:'secret_text', name:'SESSION_SECRET', text: newSecret});
   }
   const metadata = { main_module:'index.js', compatibility_date:'2025-12-01', bindings };
   if (!firstDeploy) metadata.keep_bindings = ['secret_text'];
@@ -53,7 +56,7 @@ DEPLOY_JS = """
   const sub = await cloudflare.request({method:'GET', path:`/accounts/${aid}/workers/subdomain`});
   return { deployed:true, firstDeploy, db: db.uuid,
            url: 'https://qianjie-mengxing.' + sub.result.subdomain + '.workers.dev',
-           pin: firstDeploy ? P.pin : null };
+           pin: newPin };
 """
 
 def run_execute(code):

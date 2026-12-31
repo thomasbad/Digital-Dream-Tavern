@@ -186,7 +186,7 @@ const env = { DB, GAME_PIN: '000000', SESSION_SECRET: 'mock-secret', MODEL: 'moc
     globalThis.__lastPrompt = opts.messages.map(m => m.content).join('\n');
     globalThis.__lastMaxTokens = opts.max_tokens;
     const user = opts.messages[opts.messages.length - 1].content;
-    const action = (user.match(/【玩家行動】([^\n]*)/) || [])[1] || '';
+    const action = (user.match(/【玩家行動開始[^】]*】\n([\s\S]*?)\n【玩家行動結束】/) || [])[1] || '';
     return { response: JSON.stringify(aiResult(action)), usage: { neurons: 35, prompt_tokens: 2000, completion_tokens: 600 } };
   } } };
 
@@ -598,7 +598,7 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
       if (!good) return reply(401, { success: false });
       const payload = JSON.parse(opts.body);
       const user = payload.messages[payload.messages.length - 1].content;
-      const action = (user.match(/【玩家行動】([^\n]*)/) || [])[1] || '';
+      const action = (user.match(/【玩家行動開始[^】]*】\n([\s\S]*?)\n【玩家行動結束】/) || [])[1] || '';
       if (payload.chat_template_kwargs?.enable_thinking !== false) throw new Error('byok enable_thinking');
       return reply(200, { success: true, result: { response: JSON.stringify(aiResult(action)),
         usage: { neurons: 35, prompt_tokens: 2000, completion_tokens: 600 } } });

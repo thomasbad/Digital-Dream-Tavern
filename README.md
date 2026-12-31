@@ -29,7 +29,7 @@
 - Cloudflare Worker（`src/index.js` 後端、`src/static.js` 前端、`src/worlds.js` 95 界資料、`src/bible.js` 世界觀與角色生成器）
 - Cloudflare D1 存檔（`schema.sql`）
 - Workers AI 敘事（預設 `@cf/zai-org/glm-4.7-flash`，短篇估計約 55–70 Neurons／回合、長篇約 85–110；每日免費額度 10,000 Neurons，遊戲內設每日上限，預設 8,000）
-- PIN 登入保護，避免公開網址被他人消耗額度
+- PIN 登入保護（失敗鎖定＋全域限流），避免公開網址被他人消耗額度；全站 security headers（CSP／HSTS／nosniff／防 iframe 嵌入）、跨站請求拒絕、請求大小上限與未登入端點限流
 
 ## 部署到自己的 Cloudflare
 
@@ -55,6 +55,7 @@
 - `node scripts/verify-bible.mjs`：驗證 95 界世界觀字數、每界 20 名角色與十二章主線、自訂世界生成規格與一致性。
 - `node scripts/test-mock.mjs`：後端流程測試（mock AI，不耗額度）。
 - `node scripts/test-frontend.mjs`：前端介面測試。
+- `node scripts/test-security.mjs`：資安回歸測試（headers、CSRF、限流、XSS escape、fail-closed，mock 不耗額度）。
 
 ## 入口網站
 

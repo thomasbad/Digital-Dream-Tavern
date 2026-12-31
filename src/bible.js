@@ -704,7 +704,7 @@ export function bibleContext(world, opts = {}) {
       return `- ${c.name}（${c.gender}，${c.age}歲，${c.role}，${c.faction}）：${c.personality}；慾望：${c.desire}；恐懼：${c.fear}；說話：${c.speech}；待人：${c.manner}；底線：${c.bottomLine}；弱點：${c.weakness}；招牌：${c.signature}；關係網：${(c.relations || []).map(x => x.name + '（' + x.type + '）').join('、')}；${att}；目標：${c.goal}；與主線：${c.mainline}；初登場：${c.firstPlace}`;
     }),
     `主要勢力：${b.factions.map(f => f.name).join('、')}；聲望維度：${(world.rep || []).join('、')}`,
-    `此界玩法：${sys.playStyle.type}（指標「${sys.playStyle.metric}」目前${Math.max(0, Math.min(100, Number(prog.playMetric) || 0))}/100）：${sys.playStyle.guidance}。選項至少一個要推進此玩法。`,
+    `此界玩法：${sys.playStyle.type}（指標「${sys.playStyle.metric}」目前${Math.max(0, Math.min(100, Number(prog.playMetric) || 0))}/100）：${sys.playStyle.guidance}。選項要自然推進此方向，但只寫故事內行動，不得向玩家提及玩法、指標或通關條件。`,
     `禁忌：${sys.taboos.map(t => t.rule + '（犯者：' + t.consequence + '）').join('；')}。若玩家行動犯禁忌，正文必須寫出代價，並在 world_updates.taboo_broken 填該禁忌原文。`,
     `資源循環：值錢的是${sys.resourceCycle.valuable}；賺取：${sys.resourceCycle.earn}；花費：${sys.resourceCycle.spend}。時間壓力：${sys.timePressure.cycle}，${sys.timePressure.effect}。`,
     `勢力動態：${sys.factions.map(f => `${f.name}（聲望${Number(prog.factionRep?.[f.name]) || 0}，${f.stance}，宿敵${f.rival}）`).join('；')}。幫一邊，宿敵會記仇；章節抉擇要反映勢力立場。用 world_updates.faction_updates 更新。`,

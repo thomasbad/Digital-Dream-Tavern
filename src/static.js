@@ -67,7 +67,7 @@ details.changes summary{cursor:pointer;color:var(--mut);letter-spacing:.1em}
 .inputWrap{flex:1;position:relative;min-width:0}
 .fixed textarea{margin:0;resize:none;height:54px;width:100%;border-radius:27px;padding:13px 56px 13px 18px;line-height:1.45}
 .fixed .submit{border-radius:27px;padding:0;width:78px;flex:0 0 78px;height:54px;letter-spacing:.25em;text-indent:.25em;font-size:17px;align-self:stretch}
-.optFab{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:calc(var(--dockH,98px) + 14px + env(safe-area-inset-bottom));z-index:41;width:60px;height:60px;border-radius:50%;background:color-mix(in srgb,var(--card2) 88%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--gold);color:var(--goldink);font-size:15px;letter-spacing:.08em;white-space:nowrap;box-shadow:0 4px 16px var(--shadow);padding:0}
+.optFab{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:calc(var(--dockH,98px) + 22px + env(safe-area-inset-bottom));z-index:46;width:60px;height:60px;border-radius:50%;background:color-mix(in srgb,var(--card2) 88%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--gold);color:var(--goldink);font-size:15px;letter-spacing:.08em;white-space:nowrap;box-shadow:0 4px 16px var(--shadow);padding:0}
 .overlay{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.45)}
 .drawer{position:fixed;top:0;right:0;bottom:0;z-index:51;width:min(340px,86vw);background:var(--paper);border-left:1px solid var(--line);overflow-y:auto;padding:18px 20px 40px;box-shadow:-6px 0 24px var(--shadow)}
 .drawer h3{letter-spacing:.4em;margin:4px 0 10px}
@@ -517,13 +517,18 @@ function api(p,m,b){if(S.mode==='byok'||S.mode==='oauth')return byokApi(p,m,b);
 function el(id){return document.getElementById(id)}
 function unlocked(){return !!(S.profile&&S.profile.advanced_unlocked)}
 function customUnlocked(){return !!(S.profile&&S.profile.custom_unlocked)}
+function ownUsageToday(add){var day=new Date().toISOString().slice(0,10),o=null;
+ try{o=JSON.parse(localStorage.getItem('hm_own_usage')||'null')}catch(e){}
+ if(!o||o.day!==day)o={day:day,neurons:0};
+ if(add>0){o.neurons+=add;try{localStorage.setItem('hm_own_usage',JSON.stringify(o))}catch(e){}}
+ return Math.round(o.neurons)}
 function renderTop(){var cur=THEMES[0];THEMES.forEach(function(t){if(t[0]===theme)cur=t});var label=cur[1];
  var money=S.save?S.save.state.money:'—';
  var byokMode=S.mode==='byok'||S.mode==='oauth';
- var u=S.mode==='oauth'?'Cloudflare':byokMode?'自定 API':(S.usage?Math.round(S.usage.neurons)+' / '+S.usage.cap:'—');
+ var u=byokMode?('約 '+ownUsageToday(0)+' / 10000'):(S.usage?Math.round(S.usage.neurons)+' / '+S.usage.cap:'—');
  el('topbar').innerHTML='<button class="themeBtn" title="閱讀背景：'+cur[2]+'（'+cur[3]+'），按下切換 🌙／☀️／⭐️" aria-label="閱讀背景：'+cur[2]+'（'+cur[3]+'），按下切換" data-act="cycleTheme">'+label+'</button>'
  +'<button class="aaBtn" data-act="toggleAa" aria-label="字號與行距" aria-expanded="'+(S.aaOpen?'true':'false')+'">Aa</button><div class="sp"></div>'
- +'<span class="pill">界幣 <b>'+money+'</b></span><span class="pill" title="'+(byokMode?'使用你自己的 Cloudflare 額度':'今日額度用量，每日早上八時重置')+'">額度 <b>'+u+'</b></span>'
+ +'<span class="pill">界幣 <b>'+money+'</b></span><span class="pill" title="'+(byokMode?'你自己 Cloudflare 今日用量估算（本裝置累計，每日早上八時重置）':'今日額度用量，每日早上八時重置')+'">額度 <b>'+u+'</b></span>'
  +'<button class="gearBtn" title="事務選單" aria-label="事務選單" aria-expanded="'+(S.drawer?'true':'false')+'" data-act="openDrawer">'
  +'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55h.01a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg></button>'}
 function head(){return '<h1>電子幻夢館</h1><div class="sub">九十五夢 · 自由潛入</div>'}
@@ -637,7 +642,7 @@ function viewDrawer(){function item(panel,label){return '<button class="item" da
  +'<button class="seg'+(scriptMode==='hans'?' on':'')+'" aria-pressed="'+(scriptMode==='hans')+'" data-act="setScript" data-arg="hans">簡體</button></div>'
  +'<button class="item logoutItem" data-act="logout"><span>'+(S.mode==='byok'?'登出並清除 API Token':S.mode==='oauth'?'登出 Cloudflare':'登出')+'</span><span class="mut">◇</span></button>'
  +'<a class="kofiItem" href="https://ko-fi.com/mkaaa" target="_blank" rel="noopener"><span>☕ 請館主喝杯咖啡</span><span class="mut">◇</span></a>'
- +'<div class="verTag">v1.3.6</div>'
+ +'<div class="verTag">v1.3.7</div>'
  +'</div>'}
 function openPanel(p){S.panel=p;S.drawer=false;
  if(p==='history'&&S.save){S.hist={entries:null,open:{},shown:{},q:'',expanded:null,cache:{},searchShown:50};
@@ -1063,10 +1068,6 @@ function actionCard(t,isLast){var s=S.save,x=st();
   h+='<div class="loc">• '+esc(x.location||s.world_name)+' · '+esc(x.time||'')+(x.injury?' · 傷勢：'+esc(x.injury):'')
   +(ch.worldId?' · 主線第'+ch.idx+'/12章（此界 '+ch.turnsInWorld+' 回合'+(ch.done?'，已完成':'')+'）':'')+'</div>'
   +statGrid(x)
-  var wp=(x.worldProgress&&x.worldProgress[ch.worldId])||null;
-  if(wp&&wp.playLabel){var topF='',topV=-101;Object.keys(wp.factionRep||{}).forEach(function(k){if(wp.factionRep[k]>topV){topV=wp.factionRep[k];topF=k}});
-   h+='<div class="mut u34">'+esc(wp.playType||'')+'玩法 · '+esc(wp.playLabel)+' '+wp.playMetric+'/100'
-   +(topF?' · '+esc(topF)+'聲望 '+topV:'')+'</div>'}
   h+='<div class="mut u34">電子幻夢館 · 界幣 '+x.money+'</div>';
  }
  return h+'</div>'}
@@ -1156,7 +1157,7 @@ function submitAct(action){if(S.pendingTurn)return;
  var optimistic={n:S.save.turn_count+1,action:action,narrative:'',pending:true,check:{},consequences:[]};
  S.turns.push(optimistic);S.anchorTurn=optimistic.n;S.stickBottom=false;render();
  api('/api/saves/'+turnSaveId+'/turn','POST',{action:action,idempotency_key:idemKey,base_turn_count:baseTurn}).then(function(r){
-  S.pendingIdem=null;S.usage=r.usage;S.pendingTurn=false;
+  S.pendingIdem=null;S.usage=r.usage;if(r.usage&&r.usage.estimated&&!r.idempotent_replay)ownUsageToday(r.usage.neurons||0);S.pendingTurn=false;
   var realN=(r.turn_count!=null?r.turn_count:(r.turn&&r.turn.n!=null?r.turn.n:optimistic.n));
   if(!S.save||S.save.id!==turnSaveId){refreshLists();return}
   // 回應帶 save+turn 就直接套用，唔再 refetch 成個存檔；對唔上先 fallback openSave
@@ -1183,7 +1184,7 @@ function regen(){if(S.pendingTurn)return;if(!confirm(conv('以同一個行動重
   S.regenIdem={saveId:S.save.id,turn:S.save.turn_count,key:newIdemKey()};
  S.pendingTurn=true;var regenSaveId=S.save.id;
  api('/api/saves/'+regenSaveId+'/regenerate','POST',{idempotency_key:S.regenIdem.key,base_turn_count:S.save.turn_count})
-  .then(function(r){S.regenIdem=null;S.pendingTurn=false;S.usage=r.usage;
+  .then(function(r){S.regenIdem=null;S.pendingTurn=false;S.usage=r.usage;if(r.usage&&r.usage.estimated&&!r.idempotent_replay)ownUsageToday(r.usage.neurons||0);
    if(S.save&&S.save.id===regenSaveId&&r.save&&r.turn){
     S.turns=S.turns.filter(function(t){return t.n!==r.turn.n});S.turns.push(r.turn);
     S.save=r.save;startReveal(r.turn.n);render();saveLocalSnapshot();
@@ -1825,6 +1826,7 @@ function byokApiCore(p,m,b){m=m||'GET';b=b||{};
       snippet:meta.snippet||'',world_id:wid||'',
       world_name:ww?ww.name:(wid===s.custom_world_id?s.world_name:'未知世界'),
       chapter:meta.chapter||1}})};
+   var mh=sub.match(/^\\/history\\/(\\d+)$/);
    if(mh){var ht=s.turns.filter(function(t){return t.n===parseInt(mh[1])})[0];
     if(!ht)return byokErr('找不到這一回合。');
     return {ok:true,turn:{n:ht.n,action:ht.action,narrative:ht.narrative}}}

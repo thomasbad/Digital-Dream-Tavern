@@ -327,7 +327,7 @@ ok(els.app.innerHTML.includes('Account ID') && els.app.innerHTML.includes('byokT
 ok(els.app.innerHTML.includes('type="password"'), 'Token欄password');
 ctx.localStorage.store['hm_byok'] = JSON.stringify({ account_id: 'a'.repeat(32), token: 'valid-token-1234567890' });
 ctx.S.mode = 'byok'; ctx.S.usage = { byok: true }; ctx.renderTop();
-ok(els.topbar.innerHTML.includes('自定 API'), 'BYOK頂欄額度顯示自定API唔誤導');
+ok(APP_JS.includes('ownUsageToday') && APP_JS.includes('約 '), 'BYOK/OAuth頂欄顯示自己額度估算');
 await ctx.logout();
 ok(ctx.S.mode === 'pin' && ctx.S.view === 'login' && !ctx.localStorage.store['hm_byok'],
   'BYOK登出清除本地token回PIN頁');
@@ -538,7 +538,7 @@ ok(script.includes('function startOAuth') && script.includes('oauthBusy')
 ok(/class="verTag">v\d+\.\d+\.\d+</.test(APP_JS) && APP_CSS.includes('.drawer .verTag'),
    '事務抽屜右下角有語意化版本號');
 ok(!/v\d{8}\.\d+/.test(APP_JS), '版本號唔再用年月日格式');
-ok(APP_JS.includes('v1.3.6'), '版本號v1.3.6');
+ok(APP_JS.includes('v1.3.7'), '版本號v1.3.7');
 ok(APP_JS.includes('🌙 墨色、☀️ 宣紙、⭐️ 青灰') && !APP_JS.includes('🌙 夜'), '教學主題名墨色/宣紙/青灰');
 ok(APP_CSS.includes('overflow-wrap:anywhere'), '長字串overflow-wrap唔橫溢');
 
@@ -563,7 +563,7 @@ ok(lp.bookmarks_omitted === true && lp.bookmarks.length === 0
    && lp.save.summary === '甲事 乙事' && lp.recent_turns[0].state === ctx.S.save.state,
    '本地快照書籤省略唔造假+summary重建');
 ok(APP_JS.includes('結局收藏') && APP_JS.includes('endingsOf'), '圖鑑結局收藏顯示');
-ok(APP_JS.includes('playLabel') && APP_JS.includes('玩法'), '狀態欄玩法指標');
+ok(!APP_JS.includes('玩法 ·') , '狀態欄隱藏玩法指標唔劇透');
 
 // 第四輪：無障礙/窄屏/死碼
 {

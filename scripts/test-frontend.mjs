@@ -331,6 +331,9 @@ ok(ctx.S.mode === 'pin' && ctx.S.view === 'login' && !ctx.localStorage.store['hm
 ok(HTML.includes("localStorage.setItem('hm_oauth'") && HTML.includes("authorization='Bearer '")
    && HTML.includes("cache:'no-store'") && HTML.includes('history.replaceState') && !HTML.includes('/api/oauth/claim'),
    'OAuth blob存localStorage+Authorization header+清fragment，唔經伺服器claim');
+ok(HTML.includes('hm_oauth_diag') && HTML.includes('oauthDiagText') && HTML.includes('oauthMemBlob')
+   && HTML.includes('S.loginErr') && HTML.includes('/oauth/login?t='),
+   'OAuth診斷碼顯示+記憶體blob後備+登入錯誤唔靜默');
 ok(HTML.includes('Cloudflare 登入已完成，但遊戲載入失敗') && HTML.includes('idb timeout'),
    'OAuth boot失敗唔靜默回PIN登入+本地儲存逾時fallback');
 console.log(fail ? `frontend FAIL (${fail})` : 'frontend ALL PASS');

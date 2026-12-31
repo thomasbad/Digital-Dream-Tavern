@@ -1257,6 +1257,7 @@ export default {
         redirect_uri: OAUTH_REDIRECT, scope: OAUTH_SCOPES, state,
         code_challenge: challenge, code_challenge_method: 'S256' }).toString();
       return new Response(null, { status: 302, headers: { location: auth.toString(),
+        'cache-control': 'no-store',
         'set-cookie': oauthCookie('qj_oauth_state', sealed, 900) } });
     }
     if (path === '/oauth/callback') {
@@ -1282,7 +1283,7 @@ export default {
       const sess = { a: tok.access_token, r: tok.refresh_token || '',
         e: Date.now() + (Number(tok.expires_in) || 900) * 1000, acct, db: '' };
       const blob = await sealCookie(env, sess);
-      const headers = new Headers({ location: '/#oauth=' + encodeURIComponent(blob),
+      const headers = new Headers({ location: '/?oauthv=3#oauth=' + encodeURIComponent(blob),
         'cache-control': 'no-store' });
       headers.append('set-cookie', oauthCookie('qj_oauth_state', '', 0));
       return new Response(null, { status: 302, headers });

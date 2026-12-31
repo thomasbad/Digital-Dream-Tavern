@@ -156,8 +156,15 @@ var S={view:'login',saves:[],worlds:[],customs:[],save:null,turns:[],bookmarks:[
  hasMore:false,oldestN:null,pendingTurn:false,atBottom:true,cardOpen:{},reveal:null,scrollTurn:null,stickBottom:false,localMeta:null,localConflict:null,importMsg:'',anchorTurn:null,memoryData:null,hist:null,mode:'pin',byokErr:'',loginErr:''};
 var BYOKDB=null;
 function byokCredsStored(){try{var v=JSON.parse(localStorage.getItem('hm_byok')||'null');return v&&v.account_id&&v.token?v:null}catch(e){return null}}
-function oauthBlob(){try{return localStorage.getItem('hm_oauth')||''}catch(e){return ''}}
-function oauthStore(j){if(j&&j.session_blob)try{localStorage.setItem('hm_oauth',j.session_blob)}catch(e){}}
+var oauthMemBlob='';
+function oauthBlob(){try{return localStorage.getItem('hm_oauth')||oauthMemBlob}catch(e){return oauthMemBlob}}
+function oauthStore(j){if(j&&j.session_blob){oauthMemBlob=j.session_blob;try{localStorage.setItem('hm_oauth',j.session_blob)}catch(e){}}}
+function oauthDiagSet(d){try{var old=JSON.parse(localStorage.getItem('hm_oauth_diag')||'{}');
+ localStorage.setItem('hm_oauth_diag',JSON.stringify(Object.assign(old,d,{t:Date.now()})))}catch(e){}}
+function oauthDiagText(){try{var d=JSON.parse(localStorage.getItem('hm_oauth_diag')||'null');
+ if(!d)return '';return '診斷：fragment '+(d.frag?'有':'無')+' · blob '+(d.blobLen||0)
+ +' · 已存 '+(d.storedLen||0)+' · me '+(d.meStatus||'-')+(d.meCode?' '+d.meCode:'')
+ +' · save '+(d.saveStatus||'-')+' · boot '+(d.boot||'-')}catch(e){return ''}}
 function oauthHeaders(h){h=h||{};var b=oauthBlob();if(b)h.authorization='Bearer '+b;return h}
 var THEMES=[['night','🌙','夜','黑'],['day','☀️','醒','白'],['fog','⭐️','霧','灰']];
 var theme=localStorage.getItem('hm_theme')||'night';
@@ -303,7 +310,9 @@ if(window.visualViewport){window.visualViewport.addEventListener('resize',fitVie
 function render(){renderTop();var a=el('app');
  if(S.view==='login'){var saved=byokCredsStored();
   a.innerHTML=head()+'<div class="card">'
-  +'<button class="btn-gold" style="width:100%;padding:15px;letter-spacing:.12em" onclick="location.href=\\'/oauth/login\\'">使用 Cloudflare 登入</button>'
+  +'<button class="btn-gold" style="width:100%;padding:15px;letter-spacing:.12em" onclick="location.href=\\'/oauth/login?t=\\'+Date.now()">使用 Cloudflare 登入</button>'
+  +(S.loginErr?'<div class="err" style="text-align:center;margin-top:10px">'+esc(S.loginErr)+'</div>':'')
+  +(oauthDiagText()?'<div class="mut" style="text-align:center;font-size:12px;margin-top:6px">'+esc(oauthDiagText())+'</div>':'')
   +'<div class="byokNote" style="text-align:center;margin-top:10px">使用你自己 Cloudflare 帳戶的免費額度遊玩，存檔存入你自己的帳戶。</div>'
   +'<div class="loginAlt">'
   +(saved?'<button class="btn-sm" onclick="clearByokCreds()">清除已儲存的 API Token</button>':'')
@@ -463,7 +472,7 @@ function bootByok(){return byokDb().then(function(db){
 function logout(){
  if(S.mode==='oauth'){
   if(!confirm(conv('確定登出？存檔已存入你的 Cloudflare 帳戶，本地副本會保留。')))return;
-  localStorage.removeItem('hm_oauth');
+  localStorage.removeItem('hm_oauth');oauthMemBlob='';try{localStorage.removeItem('hm_oauth_diag')}catch(e){}
   return fetch('/api/oauth/logout',{method:'POST'}).catch(function(){}).then(function(){S.mode='pin';S.view='login';S.save=null;S.drawer=false;S.panel=null;S.usage=null;BYOKDB=null;render()})}
  if(S.mode==='byok'){
   if(!confirm(conv('確定登出並清除已儲存的 API Token？本地存檔會保留。')))return;
@@ -1415,29 +1424,39 @@ function viewSaveMgr(){
 applyPrefs();render();
 (function(){
  var m=(typeof location!=='undefined'?(location.hash||''):'').match(/oauth=([^&]+)/);
+ var blob='';
  if(m){
-  try{localStorage.setItem('hm_oauth',decodeURIComponent(m[1]))}catch(e){}
-  history.replaceState(null,'',location.pathname+location.search);
+  try{blob=decodeURIComponent(m[1])}catch(e){blob=''}
+  oauthMemBlob=blob;
+  try{localStorage.setItem('hm_oauth',blob)}catch(e){}
+  history.replaceState(null,'',location.pathname);
  }
+ var storedLen=0;try{storedLen=(localStorage.getItem('hm_oauth')||'').length}catch(e){}
+ oauthDiagSet({frag:m?1:0,blobLen:blob.length,storedLen:storedLen,meStatus:'',meCode:'',saveStatus:'',boot:''});
  fetch('/api/oauth/me',{cache:'no-store',headers:oauthHeaders()}).then(function(r){
-  if(!r.ok)throw new Error('OAUTH-ME-'+r.status);
-  return r.json();
- }).then(function(j){
+  return r.json().catch(function(){return {}}).then(function(j){
+   oauthDiagSet({meStatus:r.status,meCode:j.code||''});
+   if(!r.ok)throw new Error(j.code||('OAUTH-ME-'+r.status));
+   return j})}).then(function(j){
   oauthStore(j);
   if(!j||j.mode!=='oauth')throw new Error('OAUTH-ME-MODE');
   S.mode='oauth';S.loginErr='';
   return fetch('/api/oauth/save',{cache:'no-store',headers:oauthHeaders()})
-   .then(function(r){return r.json()}).then(function(j){
+   .then(function(r){oauthDiagSet({saveStatus:r.status});return r.json()}).then(function(j){
     oauthStore(j);
     if(j&&j.db&&typeof j.db==='object')return localSet('byok:db',j.db);
-   }).catch(function(){}).then(function(){return bootByok()})
+   }).catch(function(e){oauthDiagSet({saveStatus:'err'})}).then(function(){return bootByok()})
+   .then(function(){oauthDiagSet({boot:'ok'})})
    .catch(function(e){
+    oauthDiagSet({boot:'err'});
     S.view='login';
     S.loginErr='Cloudflare 登入已完成，但遊戲載入失敗，請重新載入。';
     render();
    });
  }).catch(function(e){
-  if(m){S.view='login';S.loginErr='Cloudflare 登入交接失敗，請重新登入。';render()}
+  oauthDiagSet({boot:'me-fail'});
+  if(m||oauthBlob()){S.view='login';
+   S.loginErr='Cloudflare 登入交接失敗（'+(e.message||'未知')+'），請重新登入。';render()}
   else boot();
  });
 })();

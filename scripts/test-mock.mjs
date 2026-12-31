@@ -708,7 +708,7 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
     { headers: { cookie: stateCookie } }), envOauth);
   const cbLoc = cb.headers.get('location') || '';
   const blob = decodeURIComponent(cbLoc.split('#oauth=')[1] || '');
-  ok(cb.status === 302 && cbLoc.startsWith('/#oauth=') && blob.length > 100
+  ok(cb.status === 302 && cbLoc.startsWith('/?oauthv=3#oauth=') && blob.length > 100
      && !cbLoc.includes('cfoat_') && !(cb.headers.get('set-cookie') || '').includes('qj_oauth='),
      'OAuth長token callback以fragment交加密blob唔派session cookie');
   ok(tables.oauth_sessions.length === 0 && tables.oauth_handoffs.length === 0 && tables.oauth_states.length === 0,

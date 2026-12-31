@@ -1143,6 +1143,34 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
      && globalThis.__aiCalls > callsB2, '過期冪等列唔回放，重新執行');
 }
 
+// 防繞圈：prompt 推進規則 + 重複偵測糾偏 + 章節停留壓力
+{
+  const tA = await call(`/api/saves/${saveId}/turn`, 'POST', { action: '防繞圈檢查一' });
+  ok(tA.status === 200 && globalThis.__lastPrompt.includes('防繞圈·推進鐵律')
+     && globalThis.__lastPrompt.includes('不可逆變化')
+     && globalThis.__lastPrompt.includes('至少一個直接推進主線目標'),
+     'prompt含推進鐵律+選項推進規則');
+  // mock 每回合回同一段正文，相似度應超閾值並標記 loopWarn（唔重生成）
+  const callsBeforeLoop = globalThis.__aiCalls;
+  const tB = await call(`/api/saves/${saveId}/turn`, 'POST', { action: '防繞圈檢查二' });
+  ok(tB.status === 200 && globalThis.__aiCalls === callsBeforeLoop + 1,
+     '重複回合唔自動重生成（只call一次AI）');
+  const rowB = tables.saves.find(x => x.id === saveId);
+  ok(JSON.parse(rowB.state_json).loopWarn >= 1, '重複偵測標記loopWarn');
+  const tC = await call(`/api/saves/${saveId}/turn`, 'POST', { action: '防繞圈檢查三' });
+  ok(tC.status === 200 && globalThis.__lastPrompt.includes('防繞圈·糾偏')
+     && globalThis.__lastPrompt.includes('必須轉場或實質推進'),
+     '下一回合prompt注入轉場糾偏指令');
+  // 章節停留壓力：直接改 DB 狀態停留 8 回合
+  const row = tables.saves.find(x => x.id === saveId);
+  const stj = JSON.parse(row.state_json);
+  stj.chapter.turnsInChapter = 8; stj.loopWarn = 0;
+  row.state_json = JSON.stringify(stj);
+  const tD = await call(`/api/saves/${saveId}/turn`, 'POST', { action: '節奏壓力檢查' });
+  ok(tD.status === 200 && globalThis.__lastPrompt.includes('節奏壓力·強制')
+     && globalThis.__lastPrompt.includes('停留 8 個回合'),
+     '停留越耐推進壓力越大（強制轉場）');
+}
 const worlds = await call('/api/worlds');
 ok(worlds.j.count === 95 && worlds.j.advanced_unlocked, '95界+解鎖狀態');
 console.log(fail ? `mock FAIL (${fail})` : 'mock ALL PASS');

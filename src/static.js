@@ -122,6 +122,8 @@ details.changes summary{cursor:pointer;color:var(--mut);letter-spacing:.1em}
 .jumpBtns{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:calc(var(--dockH,98px) + 88px + env(safe-area-inset-bottom));z-index:41;display:flex;flex-direction:column;gap:8px}
 .jumpBtns button{width:40px;height:40px;border-radius:50%;background:color-mix(in srgb,var(--card) 78%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--line);color:var(--mut);font-size:16px;box-shadow:0 3px 12px var(--shadow);padding:0;opacity:.92}
 .toBottom{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--dockH,98px) + 82px + env(safe-area-inset-bottom));z-index:42;background:var(--gold);color:#1a1409;border:none;border-radius:99px;padding:7px 18px;font-size:14px;font-weight:700;white-space:nowrap;box-shadow:0 4px 16px var(--shadow);display:none}
+.atlasTop{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));z-index:41;width:48px;height:48px;border-radius:50%;background:color-mix(in srgb,var(--card2) 88%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--gold);color:var(--goldink);font-size:20px;box-shadow:0 4px 16px var(--shadow);padding:0;display:none}
+.atlasSpacer{height:76px}
 .actionCard .cardHead{cursor:pointer;display:flex;justify-content:space-between;align-items:center}
 .actionCard .fold{color:var(--mut);font-size:15px}
 .loadEarlier{display:block;margin:6px auto 14px}
@@ -304,6 +306,7 @@ function dispatchAct(act,arg,arg2,elx){
   case 'resolveConflict':resolveConflict(arg==='true');break;
   case 'jumpTurn':jumpTurn(num(arg));break;
   case 'scrollBottom':scrollBottom(true);break;
+  case 'scrollTop':window.scrollTo({top:0,behavior:'smooth'});break;
   case 'doOption':doOption(num(arg));break;
   case 'forgetSkill':forgetSkill(num(arg));break;
   case 'dropItem':dropItem(num(arg));break;
@@ -536,7 +539,9 @@ function updatePill(){var b=el('toBottom');if(!b)return;
 function scrollToAnchor(n){var sec=el('turn-'+n);if(!sec)return false;
  window.scrollTo({top:Math.max(0,sec.offsetTop-70),behavior:'auto'});
  S.atBottom=nearBottom();updatePill();return true}
-window.addEventListener('scroll',function(){S.atBottom=nearBottom();updatePill()},{passive:true});
+function updateAtlasTop(){var b=el('atlasTop');if(!b)return;
+ b.style.display=(S.view==='atlas'&&(window.scrollY||0)>600)?'block':'none'}
+window.addEventListener('scroll',function(){S.atBottom=nearBottom();updatePill();updateAtlasTop()},{passive:true});
 function jumpTurn(dir){var secs=document.querySelectorAll('.turn');if(!secs.length)return;
  var y=window.scrollY+90,target=null;
  for(var i=0;i<secs.length;i++){var top=secs[i].offsetTop;
@@ -588,7 +593,7 @@ function render(){renderTop();var a=el('app');
  else if(S.view==='create')h=viewCreate();
  else if(S.view==='game')h=viewGame();
  var prevAct=el('act')?el('act').value:'';
- a.innerHTML=h;renderLayers();
+ a.innerHTML=h;renderLayers();updateAtlasTop();
  if(S.view==='game'){
   var ta=el('act');
   if(S.clearInput){S.clearInput=false;prevAct='';
@@ -632,7 +637,7 @@ function viewDrawer(){function item(panel,label){return '<button class="item" da
  +'<button class="seg'+(scriptMode==='hans'?' on':'')+'" aria-pressed="'+(scriptMode==='hans')+'" data-act="setScript" data-arg="hans">簡體</button></div>'
  +'<button class="item logoutItem" data-act="logout"><span>'+(S.mode==='byok'?'登出並清除 API Token':S.mode==='oauth'?'登出 Cloudflare':'登出')+'</span><span class="mut">◇</span></button>'
  +'<a class="kofiItem" href="https://ko-fi.com/mkaaa" target="_blank" rel="noopener"><span>☕ 請館主喝杯咖啡</span><span class="mut">◇</span></a>'
- +'<div class="verTag">v1.3.5</div>'
+ +'<div class="verTag">v1.3.6</div>'
  +'</div>'}
 function openPanel(p){S.panel=p;S.drawer=false;
  if(p==='history'&&S.save){S.hist={entries:null,open:{},shown:{},q:'',expanded:null,cache:{},searchShown:50};
@@ -896,7 +901,8 @@ function viewAtlas(){var q=(S.q||''),d=S.domain||'全部',tab=S.atlasTab;
   h+='<button class="card world" data-act="worldDetail" data-arg="'+esc(w.id)+'">'+worldArt(w)
   +'<div class="meta"><b class="u9">'+esc(w.name)+'</b>'+(done.indexOf(w.id)>=0?' <span class="tag">已完成</span>':'')+(endingsOf(w.id).length?' <span class="tag">結局 '+endingsOf(w.id).length+'/12</span>':'')+'<br><span class="mut">'+esc(w.domain)+' · '+esc(w.genre)+' · 危險 '+w.danger+'/9'+(locked?' · 尚未開啟':'')+'</span>'
   +'<div class="mut">'+esc(w.hook)+'</div></div></button>'});
- return h+'</div>'}
+ return h+'</div><div class="atlasSpacer"></div>'
+ +'<button class="atlasTop" id="atlasTop" data-act="scrollTop" aria-label="回到頁頂" title="回到頁頂">↑</button>'}
 function worldDetail(id){S.view='detail';S.detail=null;render();
  api('/api/worlds/'+id).then(function(r){S.detail=r;render();window.scrollTo(0,0)})
  .catch(function(e){alert(conv(e.message));go('atlas')})}

@@ -158,6 +158,7 @@ ctx.S.profile = { name: '測試旅人', gender: '不透露', completed_worlds: [
 ctx.S.view = 'atlas'; ctx.S.atlasTab = 'starter'; ctx.render();
 ok(!els.app.innerHTML.includes('世界觀') || els.app.innerHTML.includes('唔劇透'), '圖鑑唔顯示世界觀劇透');
 ok(!els.app.innerHTML.includes('角色名錄') && !els.app.innerHTML.includes('主線三章'), '圖鑑無角色名錄/主線章節入口');
+ok(els.app.innerHTML.includes('id="atlasTop"') && els.app.innerHTML.includes('data-act="scrollTop"') && els.app.innerHTML.includes('aria-label="回到頁頂"'), '圖鑑有回頁頂浮動掣');
 ok(els.app.innerHTML.includes('<img src="/img/world/s01?v=3"') && els.app.innerHTML.includes('loading="lazy"') && els.app.innerHTML.includes('data-remove-on-error'), '圖鑑卡有世界圖lazy載入+漸變fallback');
 ctx.S.detail = { world: ctx.S.worlds[0], completed: false }; ctx.S.view = 'detail'; ctx.render();
 ok(!els.app.innerHTML.includes('劇透') && !els.app.innerHTML.includes('秘密：'), '世界詳情無劇透內容');
@@ -537,7 +538,7 @@ ok(script.includes('function startOAuth') && script.includes('oauthBusy')
 ok(/class="verTag">v\d+\.\d+\.\d+</.test(APP_JS) && APP_CSS.includes('.drawer .verTag'),
    '事務抽屜右下角有語意化版本號');
 ok(!/v\d{8}\.\d+/.test(APP_JS), '版本號唔再用年月日格式');
-ok(APP_JS.includes('v1.3.5'), '版本號v1.3.5');
+ok(APP_JS.includes('v1.3.6'), '版本號v1.3.6');
 ok(APP_JS.includes('🌙 墨色、☀️ 宣紙、⭐️ 青灰') && !APP_JS.includes('🌙 夜'), '教學主題名墨色/宣紙/青灰');
 ok(APP_CSS.includes('overflow-wrap:anywhere'), '長字串overflow-wrap唔橫溢');
 

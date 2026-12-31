@@ -121,7 +121,7 @@ power: [
 '實戰是最好的老師，在{world}打過三場硬仗的人，氣質都與別人不同。',
 '力量有上限，越接近上限，代價漲得越快，這是{world}鐵打的規矩。',
 '器物認主的傳說在{place}流傳甚廣，真假難辨，卻年年有人為此喪命。',
-'技能上限十二，背包四十格，貪多嚼不爛是老江湖的忠告。'],
+'技能上限五十，背包一百格，貪多嚼不爛是老江湖的忠告。'],
 rules: [
 '代價寫得很清楚：{cost}',
 '規矩的第一條是{rule}，違反的人會被這座世界本身記住。',
@@ -186,17 +186,75 @@ rumors: [
 };
 function pick(r, arr) { return arr[Math.floor(r() * arr.length)]; }
 function shuffle(r, arr) { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-function uniqueNames(r, style, count) {
+// 命名方式按世界觀分流：每個 genre 一套名池/格式，deterministic。
+const DAO_GIVEN = ['聽瀾','望舒','歸塵','抱朴','守拙','青冥','無咎','照夜','棲梧','臨淵','問渠','疏影','停雲','知遙','清晏','安瀾','若水','觀瀾','聽雪','明澈','懷素','致遠','清和','景行','昭明','承宇','子衿','滄海','星野','月白','霜降','穀雨','白露','寒酥','浮光','驚蟄','霧隱','舟遙'];
+const JIANGHU_NICK = ['鐵掌','快刀','夜行','聽風','斷橋','落梅','長街','雨燕','鐵衣','青鋒','白眉','黑面','笑面','冷面','飛燕','追風','沉舟','破浪','驚鴻','無影','金刀','銀槍','銅頭','鐵腳'];
+const MODERN_GIVEN = ['子軒','雨桐','嘉豪','詠詩','俊傑','曉彤','家俊','芷晴','浩然','思穎','樂天','可欣','志強','美玲','建華','小燕','文博','詩涵','天宇','欣怡','俊宏','雅婷','子豪','嘉欣','明軒','曉琳','家豪','詠琳','浩宇','思婷'];
+const RURAL_GIVEN = ['春花','秋菊','大山','小滿','阿福','阿珍','石頭','桂英','建國','秀英','大勇','小燕','根生','玉蘭','鐵柱','翠花','長生','喜妹','水生','金鳳','阿牛','阿梅','福貴','春梅','大海','小菊','有田','招娣','平安','順子'];
+const SEA_SUR = '潮汐浪濤珊瑚珠貝鯨海瀾漪沫'.split('');
+const SEA_GIVEN = ['聽潮','望汐','拾貝','抱珠','踏浪','歸潮','含光','映月','沉星','浮沫','聽鯨','守礁','採珠','逐浪','含潮','望海','聽汐','抱月','沉璧','浮光'];
+const TIME_GIVEN = ['守刻','聽鐘','望漏','拾秒','抱晷','歸刻','停針','倒影','留痕','記刻','聽擺','望塔','守夜','拾光','刻痕','漏聲','鐘影','塔心','曆心','沙痕'];
+const CALLSIGN = ['夜鷹','鐵錨','灰狼','靜電','回聲','斷線','黑匣','白噪','潛行','跳頻','冷焰','鏽刃','盲點','死角','幽靈','獵手','哨兵','礁石','風暴','零度'];
+const WEST_DARK_FIRST = ['艾德蒙','薇薇安','埃莉諾','塞巴斯蒂安','伊莎貝拉','阿瑟','莫德','雨果','西爾維亞','康拉德','奧菲莉亞','費利克斯','克拉拉','埃德加','露西','安布羅斯','塞西莉亞','雨果','瑪蒂爾達','奧古斯特'];
+const WEST_DARK_LAST = ['格雷','布萊克伍德','霍桑','莫里亞蒂','克勞','范海辛','阿什福德','溫特斯','哈洛','格里姆','索恩','貝爾','克羅斯','達克','弗羅斯特'];
+export const NAMING_STYLE = {
+  '仙俠': '修仙道號式：姓氏加二字道意名，或單字加子／生／真人，如沈聽瀾、青冥子',
+  '東方神話': '神話仙名式：姓氏加山海意象名，或神號式稱呼，如陸望舒、扶桑君',
+  '武俠': '江湖名號式：綽號加姓名，或姓氏加江湖氣二字名，如鐵掌沈行舟',
+  '江湖市井': '市井江湖名：姓氏加二字名，帶行當綽號，如燈市陸拾光',
+  '格鬥成長': '拳館名號式：綽號加姓名，如快刀韓長風',
+  '宮廷權謀': '宮廷世家名：姓氏加典雅二字名，如顧懷瑾、沈令儀',
+  '鄉土日常': '鄉土樸素名：姓氏加春花、大山、阿福一類日常名',
+  '都市奇譚': '現代都市名：姓氏加現代二字名，如陳子軒、林雨桐',
+  '跨界日常': '學宮同窗名：現代名與異界名混雜，如林曉彤、艾琳·晨星',
+  '科幻機甲': '機甲部隊式：姓名加駕駛員代號，如沈行舟（代號K-17）',
+  '星際貿易': '星際商路式：音譯名加商號式姓氏，或姓名加航線代號',
+  '賽博末世': '街頭代號式：代號加姓名，如夜鷹·沈行舟',
+  '全息困境': '玩家暱稱式：遊戲暱稱加真名，如靜電·林子軒',
+  '西方奇幻': '西方奇幻名：音譯名加意象姓氏，如艾琳·夜歌',
+  '神秘恐怖': '西式陰鬱名：古典音譯全名，如埃莉諾·格雷',
+  '灰霧神秘': '霧港西式名：音譯名加意象姓氏，如薇拉·霧港',
+  '海洋奇幻': '海族名：海意象姓氏加潮汐意象名，如潮聽鯨、珊抱珠',
+  '時間奇幻': '鐘塔名：姓氏加時刻意象名，如沈守刻、陸聽鐘',
+  '末世旅途': '廢土行者名：樸素姓名加行者綽號，如石頭·老郵差一類',
+  '航海冒險': '航海名：姓氏加海意象名，或音譯水手名',
+  '混沌邊疆': '邊疆混雜名：各界命名方式混雜，帶邊疆綽號',
+  '跨界冒險': '港口混雜名：東方姓名與音譯名並存',
+};
+function genName(r, genre) {
+  const east = () => pick(r, EAST_SUR) + pick(r, EAST_GIVEN);
+  const west = () => pick(r, WEST_FIRST) + '·' + pick(r, WEST_LAST);
+  const code = () => pick(r, 'ABCDEFGHJKLMNPRSTUVXYZ'.split('')) + '-' + (10 + Math.floor(r() * 89));
+  switch (genre) {
+    case '仙俠': return r() < 0.35 ? pick(r, DAO_GIVEN) + pick(r, ['子','生','真人','道人'])
+      : pick(r, EAST_SUR) + pick(r, DAO_GIVEN);
+    case '東方神話': return r() < 0.3 ? pick(r, ['扶桑','崑崙','蓬萊','弱水','山海','龍宮','神木','不周']) + pick(r, ['君','仙','翁','使','守'])
+      : pick(r, EAST_SUR) + pick(r, DAO_GIVEN);
+    case '武俠': case '格鬥成長':
+      return r() < 0.55 ? pick(r, JIANGHU_NICK) + east() : east();
+    case '江湖市井': return r() < 0.4 ? pick(r, ['燈市','河坊','老街','橋頭','夜市','茶樓']) + east() : east();
+    case '宮廷權謀': return pick(r, EAST_SUR) + pick(r, ['懷瑾','令儀','昭明','承宇','子衿','維楨','嘉樹','景行','清和','致遠','明澈','懷素','靜姝','疏影','停雲','望舒','歸塵','半夏','驚鴻','棲梧']);
+    case '鄉土日常': return pick(r, EAST_SUR) + pick(r, RURAL_GIVEN);
+    case '都市奇譚': return pick(r, EAST_SUR) + pick(r, MODERN_GIVEN);
+    case '跨界日常': return r() < 0.35 ? west() : pick(r, EAST_SUR) + pick(r, MODERN_GIVEN);
+    case '科幻機甲': return east() + '（代號' + code() + '）';
+    case '星際貿易': return r() < 0.5 ? west() : east() + '（航線' + code() + '）';
+    case '賽博末世': case '全息困境': return pick(r, CALLSIGN) + '·' + pick(r, EAST_SUR) + pick(r, MODERN_GIVEN);
+    case '西方奇幻': case '灰霧神秘': return west();
+    case '神秘恐怖': return pick(r, WEST_DARK_FIRST) + '·' + pick(r, WEST_DARK_LAST);
+    case '海洋奇幻': return pick(r, SEA_SUR) + pick(r, SEA_GIVEN);
+    case '時間奇幻': return pick(r, EAST_SUR) + pick(r, TIME_GIVEN);
+    case '末世旅途': return r() < 0.45 ? pick(r, RURAL_GIVEN) + '·' + pick(r, ['老郵差','守井人','拾荒者','嚮導','哨兵','修車匠','說書人','獨行者'])
+      : pick(r, EAST_SUR) + pick(r, RURAL_GIVEN);
+    case '航海冒險': return r() < 0.45 ? west() : pick(r, SEA_SUR) + pick(r, SEA_GIVEN);
+    case '混沌邊疆': return r() < 0.4 ? pick(r, JIANGHU_NICK) + east() : (r() < 0.5 ? west() : east());
+    default: return r() < 0.35 ? west() : east();
+  }
+}
+function uniqueNames(r, genre, count) {
   const names = new Set();
   let guard = 0;
-  while (names.size < count && guard++ < 5000) {
-    let n;
-    if (style === 'west') n = pick(r, WEST_FIRST) + '·' + pick(r, WEST_LAST);
-    else if (style === 'code') n = pick(r, EAST_SUR) + pick(r, EAST_GIVEN) + '（代號' + pick(r, 'ABCDEFGHJKLMNPRSTUVXYZ'.split('')) + '-' + (10 + Math.floor(r() * 89)) + '）';
-    else if (style === 'mixed' && r() < 0.4) n = pick(r, WEST_FIRST) + '·' + pick(r, WEST_LAST);
-    else n = pick(r, EAST_SUR) + pick(r, EAST_GIVEN);
-    names.add(n);
-  }
+  while (names.size < count && guard++ < 8000) names.add(genName(r, genre));
   return [...names];
 }
 function fill(t, ctx) { return t.replace(/\{(\w+)\}/g, (m, k) => ctx[k] ?? m); }
@@ -214,7 +272,7 @@ export function getWorldBible(world) {
   while (factionNames.size < nFactions && guard++ < 5000) factionNames.add(pick(r, arch.fa) + pick(r, arch.fs));
   const places = [...placeNames].map(name => ({ name, desc: '' }));
   const factions = [...factionNames].map(name => ({ name, desc: '' }));
-  const charNames = uniqueNames(r, arch.name, 20);
+  const charNames = uniqueNames(r, world.genre, 20);
   const roles = shuffle(r, [...arch.roles, ...arch.roles]);
   const characters = charNames.map((name, i) => ({
     name, role: roles[i % roles.length],
@@ -333,6 +391,7 @@ export function bibleContext(world, opts = {}) {
     '出場/相關固定角色（必須用固定名字，不可改名）：',
     ...chars.map(c => `- ${c.name}（${c.role}，${c.faction}）：${c.personality}；目標：${c.goal}；與主線：${c.mainline}；初登場：${c.firstPlace}`),
     `主要勢力：${b.factions.map(f => f.name).join('、')}；聲望維度：${(world.rep || []).join('、')}`,
+    `命名方式：此界角色名須符合「${NAMING_STYLE[world.genre] || NAMING_STYLE['跨界冒險']}」；新出場路人也要按此方式命名，不可用其他世界觀的命名方式。`,
   ];
   let out = parts.join('\n');
   if (out.length > 1500) out = out.slice(0, 1500);

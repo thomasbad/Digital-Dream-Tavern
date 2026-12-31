@@ -134,7 +134,7 @@ ok(!els.app.innerHTML.includes('>事務</button>') && !els.app.innerHTML.include
 ok(els.app.innerHTML.includes('>送出</button>') && els.app.innerHTML.includes('inputWrap'), '送出掣+輸入欄同行對齊結構');
 ok(HTML.includes('.optFab{') && HTML.includes('white-space:nowrap') && HTML.includes('width:60px;height:60px'), '選項掣橫排唔斷行CSS');
 ok(HTML.includes('.jumpBtns button{width:40px;height:40px') && HTML.includes('backdrop-filter:blur(8px)'), '上下捷徑40px毛玻璃');
-ok(HTML.includes('bottom:calc(166px'), '回到底部pill偏上唔壓行動卡');
+ok(HTML.includes('bottom:calc(var(--dockH,98px) + 82px'), '回到底部pill跟輸入高度聯動唔壓行動卡');
 ok(els.app.innerHTML.includes('主線第1/12章'), '行動卡顯示主線第X/12章');
 // 事務抽屜：存檔管理 + 匯出自訂幻夢條件顯示
 ctx.S.drawer = true; ctx.S.panel = null; ctx.renderLayers();
@@ -289,6 +289,22 @@ ok(!!ctx.localStorage.store['ddt:save:x'], '登出後本地存檔保留');
 
 // 技能50/背包100擴容
 ok(script.includes('/ 50）') && script.includes('/ 100 格）') && script.includes('技能上限為五十個，背包上限為一百格'), '技能50背包100顯示與教學同步');
+
+
+// 粗體/對白/技能/道具/主角分色渲染 + XSS escape
+ctx.S.save = { char_name: 'MKAA', state: { skills: [{ name: '辨潮步' }], items: [{ name: '無字船票' }], options: [] } };
+const richHtml = ctx.rich('MKAA握著無字船票，施展辨潮步，遠處**聽泉派**的人說：「走吧。」<script>alert(1)</' + 'script>');
+ok(richHtml.includes('<strong>聽泉派</strong>'), '粗體渲染');
+ok(richHtml.includes('class="dlg"') && richHtml.includes('「走吧。」'), '對白分色');
+ok(richHtml.includes('class="skillName">辨潮步<'), '技能名分色');
+ok(richHtml.includes('class="itemName">無字船票<'), '道具名分色');
+ok(richHtml.includes('class="heroName">MKAA<'), '主角名分色');
+ok(!richHtml.includes('<script>'), 'rich XSS escape');
+// 輸入清除 + 浮動掣避讓 CSS/JS
+ok(script.includes('S.clearInput=true') && script.includes("cc.textContent='0/500'"), '成功送出清輸入欄+字數歸零');
+ok(script.includes('S.pendingAction=action'), '生成失敗保留輸入');
+ok(HTML.includes('var(--dockH,98px)') && script.includes("setProperty('--dockH'"), '浮動掣跟輸入高度聯動避讓');
+ok(HTML.includes('--dlg:') && HTML.includes('--skill:') && HTML.includes('--item:'), '三主題分色變數');
 
 console.log(fail ? `frontend FAIL (${fail})` : 'frontend ALL PASS');
 process.exit(fail ? 1 : 0);

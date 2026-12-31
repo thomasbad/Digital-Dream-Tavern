@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Upload assets/world-images-v3/*.webp into D1 table world_images.
-(Pass a directory name under assets/ as argv[1] to upload another set.)
+(Pass a directory name under assets/ as argv[1] to upload another set;
+argv[2] is an optional id prefix, e.g. "npc-" for NPC portraits served
+at GET /img/npc/:id.)
 
 Images are stored base64 in a TEXT column; the Worker decodes them on
 GET /img/world/:id.
@@ -16,6 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 IMG_DIR = ROOT / "assets" / (sys.argv[1] if len(sys.argv) > 1 else "world-images-v3")
+ID_PREFIX = sys.argv[2] if len(sys.argv) > 2 else ""
 UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) "
       "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1")
 
@@ -32,11 +35,7 @@ payload = base64.b64encode(gzip.compress(json.dumps(
     {"modules": modules, "schema": schema, "token": token},
     ensure_ascii=False).encode(), 9)).decode()
 
-deploy_code = """
-async () => {
-  const gz = Uint8Array.from(atob(%s), c => c.charCodeAt(0));
-  const P = JSON.parse(await new Response(
-    new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+DEPLOY_JS = """
   const accounts = await cloudflare.request({method:'GET', path:'/accounts'});
   const aid = accounts.result[0].id;
   const dbs = await cloudflare.request({method:'GET',
@@ -64,8 +63,7 @@ async () => {
     path:`/accounts/${aid}/workers/scripts/qianjie-mengxing`, body:form});
   const sub = await cloudflare.request({method:'GET', path:`/accounts/${aid}/workers/subdomain`});
   return { deployed:true, url:'https://qianjie-mengxing.' + sub.result.subdomain + '.workers.dev' };
-}
-""" % json.dumps(payload)
+"""
 
 cleanup_code = """
 async () => {
@@ -101,12 +99,49 @@ def cf_execute(code, label):
         raise SystemExit(f"{label} failed")
     return r.stdout
 
-out = cf_execute(deploy_code, "deploy with one-run token:")
+def deploy_with_token():
+    if len(payload) <= 100000:
+        code = ("async () => { const gz = Uint8Array.from(atob(%s), c => c.charCodeAt(0));"
+                " const P = JSON.parse(await new Response(new Blob([gz]).stream()"
+                ".pipeThrough(new DecompressionStream('gzip'))).text()); %s }"
+                % (json.dumps(payload), DEPLOY_JS))
+        return cf_execute(code, "deploy with one-run token:")
+    chunks = [payload[i:i + 60000] for i in range(0, len(payload), 60000)]
+    print(f"payload {len(payload)} chars, staging in {len(chunks)} chunks")
+    for idx, chunk in enumerate(chunks):
+        setup = ("await q('DROP TABLE IF EXISTS _deploy_stage');"
+                 " await q('CREATE TABLE _deploy_stage (idx INTEGER PRIMARY KEY, data TEXT)');") if idx == 0 else ""
+        code = ("async () => { const accounts = await cloudflare.request({method:'GET', path:'/accounts'});"
+                " const aid = accounts.result[0].id;"
+                " const dbs = await cloudflare.request({method:'GET', path:`/accounts/${aid}/d1/database`, query:{per_page:100}});"
+                " const db = dbs.result.find(d => d.name === 'qianjie-mengxing');"
+                " const q = (sql, params) => cloudflare.request({method:'POST',"
+                " path:`/accounts/${aid}/d1/database/${db.uuid}/query`, body:{sql, params: params || []}});"
+                f" {setup} await q('INSERT INTO _deploy_stage (idx, data) VALUES (?, ?)', [{idx}, {json.dumps(chunk)}]);"
+                f" return {{ staged: {idx} }}; }}")
+        cf_execute(code, f"stage chunk {idx}:")
+    code = ("async () => { const accounts0 = await cloudflare.request({method:'GET', path:'/accounts'});"
+            " const aid0 = accounts0.result[0].id;"
+            " const dbs0 = await cloudflare.request({method:'GET', path:`/accounts/${aid0}/d1/database`, query:{per_page:100}});"
+            " const db0 = dbs0.result.find(d => d.name === 'qianjie-mengxing');"
+            " const res = await cloudflare.request({method:'POST',"
+            " path:`/accounts/${aid0}/d1/database/${db0.uuid}/query`,"
+            " body:{sql:'SELECT data FROM _deploy_stage ORDER BY idx'}});"
+            " const b64 = res.result[0].results.map(r => r.data).join('');"
+            " await cloudflare.request({method:'POST',"
+            " path:`/accounts/${aid0}/d1/database/${db0.uuid}/query`,"
+            " body:{sql:'DROP TABLE IF EXISTS _deploy_stage'}});"
+            " const gz = Uint8Array.from(atob(b64), c => c.charCodeAt(0));"
+            " const P = JSON.parse(await new Response(new Blob([gz]).stream()"
+            ".pipeThrough(new DecompressionStream('gzip'))).text()); " + DEPLOY_JS + " }")
+    return cf_execute(code, "deploy with one-run token:")
+
+out = deploy_with_token()
 import re
 url = re.search(r"https://qianjie-mengxing\.[\w-]+\.workers\.dev", out).group(0)
 try:
     for i, f in enumerate(files, 1):
-        body = json.dumps({"id": f.stem,
+        body = json.dumps({"id": ID_PREFIX + f.stem,
                            "data": base64.b64encode(f.read_bytes()).decode()}).encode()
         # Secret/binding propagation can lag the deploy by some seconds.
         for attempt in range(20):

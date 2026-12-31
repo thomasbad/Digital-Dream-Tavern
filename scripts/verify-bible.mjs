@@ -31,6 +31,26 @@ for (const w of WORLDS) {
   if (ctx.length > maxContext) maxContext = ctx.length;
   if (ctx.length > 1500) { console.error(`FAIL ${w.id} context ${ctx.length} > 1500`); fail++; }
 }
+
+// 命名合世界觀：逐 genre 抽查格式
+const byGenre = {};
+for (const w of WORLDS) if (!byGenre[w.genre]) byGenre[w.genre] = getWorldBible(w).characters.map(c => c.name);
+const nameChecks = [
+  ['科幻機甲', n => /（代號[A-Z]-\d\d）/.test(n), 15],
+  ['賽博末世', n => n.includes('·'), 15],
+  ['全息困境', n => n.includes('·'), 15],
+  ['西方奇幻', n => n.includes('·'), 15],
+  ['神秘恐怖', n => n.includes('·'), 15],
+  ['海洋奇幻', n => /^[潮汐浪濤珊瑚珠貝鯨海瀾漪沫]/.test(n), 15],
+  ['鄉土日常', n => !n.includes('·') && !n.includes('代號'), 20],
+  ['都市奇譚', n => !n.includes('·') && !n.includes('代號'), 20],
+];
+for (const [genre, test, min] of nameChecks) {
+  const hits = (byGenre[genre] || []).filter(test).length;
+  if (hits < min) { console.error(`FAIL ${genre} 命名格式 ${hits}/20 < ${min}`); fail++; }
+}
+console.log('naming samples:', Object.entries(byGenre).map(([g, ns]) => g + '=' + ns[0]).join(' '));
+
 // deterministic：清 cache 重新生成，hash 必須一致
 const before = WORLDS.map(w => createHash('sha256').update(getWorldBible(w).fullText).digest('hex'));
 __clearBibleCache();

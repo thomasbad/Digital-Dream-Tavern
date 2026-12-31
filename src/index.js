@@ -393,8 +393,8 @@ function buildPrompt(ctx, save, recent, action, storyLen) {
   const ch = ctx.mainline ? ctx.mainline[st.chapter.idx - 1] : null;
   const long = storyLen === 'long';
   const lenSpec = long
-    ? '正文長篇約1000字（900-1100個中文字符，7-10段）：場景、對話、心理、轉折寫足，但不要注水重複'
-    : '正文短篇約500字（450-550個中文字符，4-6段）：節奏明快，場景與對話精煉';
+    ? '正文長篇約1000字（900-1100個中文字符，8-12段，每段不超過約150字）：場景、對話、心理、轉折寫足，但不要注水重複；段落要短，寧可多分段也不要一段寫滿'
+    : '正文短篇約500字（450-550個中文字符，6-8段，每段不超過約120字）：節奏明快，場景與對話精煉；段落要短，寧可多分段也不要一段寫滿';
   const sys = `你是《電子幻夢館》文字RPG的敘事與裁決引擎。用繁體中文書面語寫小說式正文，${lenSpec}，每回合推進劇情、留懸念。敘事與對白一律書面語，不用粵語口語。
 【文筆】目標是讓人讀得有趣、有代入感，去除AI味：
 - 以玩家角色的視角與身體感受寫：他看見什麼、聽見什麼、手碰到什麼、聞到什麼、痛在哪裡。行動的後果要具體可感，不要抽象交代。
@@ -470,10 +470,24 @@ function cleanCliches(text) {
   }
   return out;
 }
+function splitLongParagraphs(text, maxLen = 180) {
+  return String(text || '').split(/\n{2,}/).map(para => {
+    const p = para.trim();
+    if (p.replace(/\s/g, '').length <= maxLen) return p;
+    const sentences = p.split(/(?<=[。！？…」』])/).filter(Boolean);
+    const chunks = []; let cur = '';
+    for (const s of sentences) {
+      if (cur && (cur + s).replace(/\s/g, '').length > 150) { chunks.push(cur); cur = s; }
+      else cur += s;
+    }
+    if (cur) chunks.push(cur);
+    return chunks.join('\n\n');
+  }).join('\n\n');
+}
 function cleanNarrative(text) {
   const fade = '……燈火暗了下去，後來的事，只留在兩個人之間。';
-  return cleanCliches(renameDisplay(String(text || '').split(/(?<=[。！？\n])/).map(seg =>
-    WARNING_RE.test(seg) ? fade : seg).join('').replace(/(……燈火暗了下去，後來的事，只留在兩個人之間。)+/g, fade)));
+  return splitLongParagraphs(cleanCliches(renameDisplay(String(text || '').split(/(?<=[。！？\n])/).map(seg =>
+    WARNING_RE.test(seg) ? fade : seg).join('').replace(/(……燈火暗了下去，後來的事，只留在兩個人之間。)+/g, fade))));
 }
 function rarityCap(realm, danger) {
   if (realm >= 6 && danger >= 7) return 3;
@@ -761,14 +775,15 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     const path = url.pathname;
-    const mImg = path.match(/^\/img\/world\/([a-z][0-9]{2})$/);
+    const mImg = path.match(/^\/img\/(world|npc)\/([a-z][0-9]{2})$/);
     if (mImg && req.method === 'GET') {
-      // Public atlas artwork only; no other data is exposed here.
+      // Public atlas/portal artwork only; no other data is exposed here.
+      const imgKey = mImg[1] === 'npc' ? 'npc-' + mImg[2] : mImg[2];
       try {
         await env.DB.prepare(`CREATE TABLE IF NOT EXISTS world_images (world_id TEXT PRIMARY KEY, mime TEXT DEFAULT 'image/webp', data TEXT NOT NULL, updated_at INTEGER DEFAULT 0)`).run();
-        const row = await env.DB.prepare('SELECT mime, data, updated_at FROM world_images WHERE world_id=?').bind(mImg[1]).first();
+        const row = await env.DB.prepare('SELECT mime, data, updated_at FROM world_images WHERE world_id=?').bind(imgKey).first();
         if (!row) return new Response('not found', { status: 404 });
-        const etag = `"${mImg[1]}-${row.updated_at}"`;
+        const etag = `"${imgKey}-${row.updated_at}"`;
         if (req.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers: { etag } });
         const bin = atob(row.data);
         const bytes = new Uint8Array(bin.length);
@@ -786,7 +801,9 @@ export default {
       if (!env.IMAGE_UPLOAD_TOKEN) return err('not found', 404);
       if (req.headers.get('x-upload-token') !== env.IMAGE_UPLOAD_TOKEN) return err('未授權。', 401);
       const b = await req.json().catch(() => ({}));
-      if (!WORLDS.some(w => w.id === b.id)) return err('世界不存在。', 404);
+      if (!WORLDS.some(w => w.id === b.id) &&
+          !(typeof b.id === 'string' && b.id.startsWith('npc-') &&
+            WORLDS.some(w => w.id === b.id.slice(4)))) return err('世界不存在。', 404);
       if (typeof b.data !== 'string' || b.data.length < 100 || b.data.length > 300000)
         return err('圖片資料不合規格。', 400);
       await env.DB.prepare(`INSERT INTO world_images(world_id, mime, data, updated_at)

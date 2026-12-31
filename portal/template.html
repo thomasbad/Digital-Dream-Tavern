@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>電子幻夢館｜九十五界，任你入夢</title>
+<meta name="description" content="電子幻夢館：小說式敘事文字冒險。九十五個世界、十二章主線、技能與行囊全靠際遇，跨界保留一切。">
+<link rel="icon" href="/img/logo.webp">
+<style>
+:root{--bg:#07080a;--panel:#0e1013;--line:#2a2d33;--yellow:#fcee0a;--cyan:#00f0ff;--red:#ff2a4d;--gold:#d8a93c;--text:#f2ead8;--muted:#a89f8d}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:"Noto Serif TC","Songti TC","PMingLiU",serif;line-height:1.8;-webkit-text-size-adjust:100%}
+.hero{position:relative;min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:48px 20px 64px;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:0;background:url(/img/hero.webp) center/cover no-repeat;opacity:.55}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(7,8,10,.55),rgba(7,8,10,.25) 40%,rgba(7,8,10,.92) 88%,var(--bg))}
+.hero>*{position:relative;z-index:1}
+.logo{width:min(220px,52vw);height:auto;border-radius:50%;box-shadow:0 0 60px rgba(252,238,10,.35),0 0 140px rgba(0,240,255,.25)}
+h1{font-size:clamp(44px,11vw,88px);letter-spacing:.14em;margin:18px 0 4px;color:#fff;text-shadow:0 0 18px rgba(252,238,10,.65),3px 3px 0 rgba(255,42,77,.55),-3px -2px 0 rgba(0,240,255,.45)}
+.slogan{font-size:clamp(16px,4.4vw,22px);color:var(--yellow);letter-spacing:.3em;margin-bottom:34px}
+.enter{display:inline-block;background:var(--yellow);color:#0a0a0a;font-weight:900;font-size:clamp(20px,5.4vw,26px);letter-spacing:.22em;text-decoration:none;padding:16px 46px 16px 52px;clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px);box-shadow:0 0 34px rgba(252,238,10,.45);transition:transform .15s,box-shadow .15s}
+.enter:hover,.enter:active{transform:translateY(-2px);box-shadow:0 0 54px rgba(252,238,10,.75)}
+.hero .note{margin-top:18px;color:var(--muted);font-size:14px;letter-spacing:.12em}
+section{max-width:880px;margin:0 auto;padding:56px 22px}
+.kicker{color:var(--cyan);letter-spacing:.4em;font-size:13px;margin-bottom:8px}
+h2{font-size:clamp(26px,6.4vw,38px);letter-spacing:.1em;margin-bottom:16px}
+h2 .y{color:var(--yellow)}
+p.lead{color:#d9d0ba;font-size:17px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:26px}
+.card{background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--yellow);padding:20px}
+.card:nth-child(2){border-top-color:var(--cyan)}
+.card:nth-child(3){border-top-color:var(--red)}
+.card:nth-child(4){border-top-color:var(--gold)}
+.card h3{font-size:19px;letter-spacing:.08em;margin-bottom:8px}
+.card p{color:var(--muted);font-size:15px}
+.band{position:relative;padding:0;max-width:none}
+.band img{width:100%;height:auto;display:block}
+.band .cap{position:absolute;left:0;right:0;bottom:0;padding:60px 22px 26px;background:linear-gradient(180deg,transparent,rgba(7,8,10,.94));text-align:center}
+.band .cap h2{margin:0}
+.stats{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;margin-top:28px}
+.stat{border:1px solid var(--line);background:var(--panel);padding:14px 22px;text-align:center;min-width:128px}
+.stat b{display:block;font-size:32px;color:var(--yellow);line-height:1.2}
+.stat span{color:var(--muted);font-size:14px;letter-spacing:.14em}
+.steps{counter-reset:step;margin-top:24px;display:grid;gap:14px}
+.step{display:flex;gap:16px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);padding:18px}
+.step::before{counter-increment:step;content:counter(step);flex:0 0 38px;height:38px;display:grid;place-items:center;background:var(--yellow);color:#0a0a0a;font-weight:900;font-size:19px;clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px)}
+.step h3{font-size:17px;letter-spacing:.06em}
+.step p{color:var(--muted);font-size:15px}
+.final{text-align:center;padding-bottom:80px}
+footer{border-top:1px solid var(--line);padding:26px 22px 40px;text-align:center;color:var(--muted);font-size:13px;letter-spacing:.14em}
+.talisman{width:44px;height:120px;margin:0 auto 18px;background:linear-gradient(180deg,#f5d76e,#e8b93e);color:#8c1d18;display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;letter-spacing:.5em;font-weight:900;font-size:17px;box-shadow:0 0 24px rgba(216,169,60,.35)}
+
+.worldsSec{max-width:1180px}
+.circuit{background:linear-gradient(rgba(0,240,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(0,240,255,.05) 1px,transparent 1px);background-size:34px 34px;border-top:1px solid rgba(0,240,255,.25);border-bottom:1px solid rgba(0,240,255,.25)}
+.wTools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:24px 0 8px}
+.wTabs{display:flex;gap:8px;flex-wrap:wrap}
+.wTabs button{background:#0b0e12;color:var(--muted);border:1px solid var(--line);padding:9px 18px;font:inherit;font-size:15px;letter-spacing:.14em;cursor:pointer;clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+.wTabs button.on{background:var(--yellow);color:#0a0a0a;font-weight:900;border-color:var(--yellow)}
+.wSearch{flex:1;min-width:180px;background:#0b0e12;border:1px solid rgba(0,240,255,.4);color:var(--text);padding:10px 14px;font:inherit;font-size:15px;border-radius:0;outline:none}
+.wSearch:focus{border-color:var(--cyan);box-shadow:0 0 14px rgba(0,240,255,.35)}
+.wCount{color:var(--cyan);font-size:13px;letter-spacing:.2em}
+.wGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(255px,1fr));gap:18px;margin-top:18px}
+.wCard{background:linear-gradient(180deg,rgba(0,240,255,.06),rgba(10,12,16,.96) 42%);border:1px solid rgba(0,240,255,.32);clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px);overflow:hidden;display:flex;flex-direction:column}
+.wCard .npcImg{position:relative;aspect-ratio:4/3;overflow:hidden;background:#0b0e12}
+.wCard .npcImg img{width:100%;height:100%;object-fit:cover;object-position:top center;display:block;filter:saturate(1.08)}
+.wCard .npcImg::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,transparent 0 3px,rgba(0,240,255,.05) 3px 4px),linear-gradient(180deg,transparent 55%,rgba(7,8,10,.88))}
+.wCard .danger{position:absolute;top:10px;right:10px;z-index:2;background:rgba(7,8,10,.78);border:1px solid var(--yellow);color:var(--yellow);font-size:12px;letter-spacing:.14em;padding:2px 9px}
+.wCard .body{padding:16px 18px 18px;display:flex;flex-direction:column;gap:8px;flex:1}
+.wCard .meta{color:var(--cyan);font-size:12.5px;letter-spacing:.22em}
+.wCard h3{font-size:21px;letter-spacing:.06em;line-height:1.35}
+.wCard .intro{color:#cfc6ae;font-size:14.5px;line-height:1.75}
+.wCard .npc{margin-top:auto;border-top:1px dashed rgba(252,238,10,.4);padding-top:10px}
+.wCard .npc .who{color:var(--yellow);font-weight:700;font-size:16px}
+.wCard .npc .role{color:var(--muted);font-size:13px;letter-spacing:.1em}
+.wCard .npc p{color:var(--muted);font-size:13.5px;line-height:1.7;margin-top:4px}
+.wMore{display:block;margin:26px auto 0;background:transparent;border:1px solid var(--cyan);color:var(--cyan);padding:12px 38px;font:inherit;font-size:16px;letter-spacing:.24em;cursor:pointer;clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px)}
+.wMore:hover{background:rgba(0,240,255,.12)}
+</style>
+</head>
+<body>
+<header class="hero">
+  <img class="logo" src="/img/logo.webp" alt="電子幻夢館標誌：電路羅盤環抱霓虹夢門">
+  <h1>電子幻夢館</h1>
+  <div class="slogan">九十五界 · 任你入夢</div>
+  <a class="enter" href="https://qianjie-mengxing.thomasgoodboy.workers.dev">體驗電子幻夢</a>
+  <div class="note">按下按鈕，推開夢門</div>
+</header>
+
+<section>
+  <div class="kicker">玩法</div>
+  <h2>以<span class="y">文字</span>行走諸界</h2>
+  <p class="lead">每一回合都是一段小說。你可以從選項中抉擇，也可以親自寫下行動——借地勢、攻弱點、設伏、詐降，寫得越具體，勝算越高。以粗體宣告你想要的結局，成敗仍由你的修為與處境裁決。每個世界都有十二章主線，從入局走到結局。</p>
+  <div class="grid">
+    <div class="card"><h3>小說式敘事</h3><p>故事逐段展開，人物有恩有怨，承諾與伏筆都會被記下，久別重逢也不會忘記你。</p></div>
+    <div class="card"><h3>自由行動</h3><p>選項之外，任何想法都可以寫下來。環境、道具、人心，皆可為你所用。</p></div>
+    <div class="card"><h3>十二章主線</h3><p>入局、立足、結緣、暗湧、抉擇、危機、真相——每界一條完整人生線。</p></div>
+    <div class="card"><h3>粗體宣告</h3><p>宣告你想要的結果，世界會按你的實力與佈局回應，不會輕易放行。</p></div>
+  </div>
+</section>
+
+<div class="band">
+  <img src="/img/worlds.webp" alt="星海諸界：羅盤環抱各個世界之門" loading="lazy">
+  <div class="cap"><h2>星海諸界，<span class="y">門門相通</span></h2></div>
+</div>
+
+<section class="worldsSec circuit" id="worlds">
+  <div class="kicker">諸界圖鑑 · 電子羅盤</div>
+  <h2>九十五個世界，等你<span class="y">逐一走完</span></h2>
+  <p class="lead">十四個起步世界任君入門；完成任何一個，八十一個星海諸界隨即開啟。每一界都有自己的風水格局、規矩與代價，也有一位最具標誌性的引路人，在門後等你。完成星海諸界之後，更可親手寫下屬於自己的自訂幻夢，與友人互換世界。</p>
+  <div class="stats">
+    <div class="stat"><b>95</b><span>世界總數</span></div>
+    <div class="stat"><b>14</b><span>起步世界</span></div>
+    <div class="stat"><b>81</b><span>星海諸界</span></div>
+    <div class="stat"><b>12</b><span>每界主線章數</span></div>
+  </div>
+  <div class="wTools">
+    <div class="wTabs" role="tablist">
+      <button data-tab="starter" class="on">起步十四界</button>
+      <button data-tab="advanced">星海八十一界</button>
+      <button data-tab="all">全部九十五界</button>
+    </div>
+    <input class="wSearch" id="wSearch" type="search" placeholder="搜尋世界、題材或引路人…" aria-label="搜尋世界">
+    <span class="wCount" id="wCount"></span>
+  </div>
+  <div class="wGrid" id="wGrid"></div>
+  <button class="wMore" id="wMore" hidden>顯示更多世界</button>
+</section>
+
+<section>
+  <div class="kicker">特色</div>
+  <h2>一切所得，皆由<span class="y">際遇</span></h2>
+  <div class="grid">
+    <div class="card"><h3>技能印記</h3><p>沒有預設技能。拜師、頓悟、實戰領悟，學到甚麼全看你的經歷，最多修成五十門。</p></div>
+    <div class="card"><h3>行囊百格</h3><p>拾取、購買、打造、受贈、戰利品——行囊一百格，裝得下你走過的江湖。</p></div>
+    <div class="card"><h3>跨界保留</h3><p>技能、行囊、同伴、恩怨，跨越夢門一併帶走；界幣在手，諸界通行。</p></div>
+    <div class="card"><h3>記憶卷</h3><p>承諾、恩怨、伏筆逐條記入記憶卷，故事再長，世界也不會自相矛盾。</p></div>
+  </div>
+</section>
+
+<section>
+  <div class="kicker">開始</div>
+  <h2>入館<span class="y">三步</span></h2>
+  <div class="steps">
+    <div class="step"><div><h3>推開夢門</h3><p>按下「體驗電子幻夢」，進入館中。</p></div></div>
+    <div class="step"><div><h3>留下名字</h3><p>序章會引導你寫下名字，夢門隨即為你挑選一個起步世界。</p></div></div>
+    <div class="step"><div><h3>寫下第一步</h3><p>選擇行動，或親自落筆——你的故事，由此開始。</p></div></div>
+  </div>
+</section>
+
+<section class="final">
+  <div class="talisman">入夢大吉</div>
+  <h2>今夜，你想去<span class="y">哪一界</span>？</h2>
+  <p class="lead" style="margin-bottom:30px">霓虹巷口，羅盤正轉。門後是九十五段人生。</p>
+  <a class="enter" href="https://qianjie-mengxing.thomasgoodboy.workers.dev">體驗電子幻夢</a>
+</section>
+
+<footer>電子幻夢館 · 九十五界 · 任你入夢</footer>
+
+<script>
+var WORLDS=__WORLDS_DATA__;
+var wTab='starter',wShown=24;
+function escW(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function wFiltered(){
+ var q=document.getElementById('wSearch').value.trim();
+ return WORLDS.filter(function(w){
+  if(wTab==='starter'&&!w.starter)return false;
+  if(wTab==='advanced'&&w.starter)return false;
+  if(q&&(w.name+w.genre+w.domain+w.npc.name+w.npc.role).indexOf(q)<0)return false;
+  return true})}
+function renderWorlds(){
+ var list=wFiltered(),grid=document.getElementById('wGrid');
+ document.getElementById('wCount').textContent='顯示 '+Math.min(wShown,list.length)+' / '+list.length+' 界';
+ grid.innerHTML=list.slice(0,wShown).map(function(w){
+  return '<article class="wCard"><div class="npcImg">'
+   +'<img loading="lazy" src="https://qianjie-mengxing.thomasgoodboy.workers.dev/img/npc/'+w.id+'?v=1" alt="'+escW(w.npc.name)+'半身立繪">'
+   +'<span class="danger">危險 '+w.danger+'/9</span></div>'
+   +'<div class="body"><div class="meta">'+escW(w.domain)+' · '+escW(w.genre)+'</div>'
+   +'<h3>'+escW(w.name)+'</h3><p class="intro">'+escW(w.intro)+'</p>'
+   +'<div class="npc"><span class="who">'+escW(w.npc.name)+'</span> <span class="role">'+escW(w.npc.faction)+' · '+escW(w.npc.role)+'</span>'
+   +'<p>'+escW(w.npc.intro)+'</p></div></div></article>'}).join('')
+  ||'<p class="lead">沒有符合的世界，換個關鍵詞試試。</p>';
+ document.getElementById('wMore').hidden=list.length<=wShown}
+document.querySelectorAll('.wTabs button').forEach(function(b){
+ b.addEventListener('click',function(){
+  document.querySelectorAll('.wTabs button').forEach(function(x){x.classList.remove('on')});
+  b.classList.add('on');wTab=b.dataset.tab;wShown=24;renderWorlds()})});
+document.getElementById('wSearch').addEventListener('input',function(){wShown=24;renderWorlds()});
+document.getElementById('wMore').addEventListener('click',function(){wShown+=24;renderWorlds()});
+renderWorlds();
+</script>
+</body>
+</html>

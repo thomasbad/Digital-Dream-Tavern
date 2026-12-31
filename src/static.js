@@ -2,9 +2,9 @@ export const HTML = `<!DOCTYPE html><html lang="zh-Hant" data-theme="night"><hea
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>電子幻夢館</title><style>
 :root{--fs:19px;--lh:1.9}
-html[data-theme="night"]{--bg:#12100e;--paper:#1b1815;--card:#221e1a;--card2:#2a251f;--ink:#e9e2d4;--mut:#a79c8a;--gold:#c9a45c;--goldink:#d8b878;--red:#c96a5a;--grn:#93b06e;--line:#3a332a;--input:#171410;--barbg:#100e0c;--shadow:rgba(0,0,0,.5)}
-html[data-theme="fog"]{--bg:#4e4f53;--paper:#5a5b60;--card:#636468;--card2:#6d6e73;--ink:#f4f1e9;--mut:#d3cfc4;--gold:#e0bc7a;--goldink:#eed09a;--red:#e08a7a;--grn:#b5cc96;--line:#7c7d82;--input:#48494e;--barbg:#3f4045;--shadow:rgba(0,0,0,.35)}
-html[data-theme="day"]{--bg:#f5f0e4;--paper:#fffdf6;--card:#ffffff;--card2:#faf5e9;--ink:#2c2620;--mut:#7d7263;--gold:#9a742f;--goldink:#8a6420;--red:#b04a3a;--grn:#5c7a3e;--line:#ddd0b8;--input:#ffffff;--barbg:#e8dfca;--shadow:rgba(90,70,30,.18)}
+html[data-theme="night"]{--bg:#12100e;--paper:#1b1815;--card:#221e1a;--card2:#2a251f;--ink:#e9e2d4;--mut:#a79c8a;--gold:#c9a45c;--goldink:#d8b878;--red:#c96a5a;--grn:#93b06e;--line:#3a332a;--input:#171410;--barbg:#100e0c;--shadow:rgba(0,0,0,.5);--dlg:#e8c87a;--skill:#7fd4c9;--item:#c9a7eb;--hero:#f0a868}
+html[data-theme="fog"]{--bg:#4e4f53;--paper:#5a5b60;--card:#636468;--card2:#6d6e73;--ink:#f4f1e9;--mut:#d3cfc4;--gold:#e0bc7a;--goldink:#eed09a;--red:#e08a7a;--grn:#b5cc96;--line:#7c7d82;--input:#48494e;--barbg:#3f4045;--shadow:rgba(0,0,0,.35);--dlg:#ffe1a0;--skill:#9fe8dd;--item:#ddc2ff;--hero:#ffc08a}
+html[data-theme="day"]{--bg:#f5f0e4;--paper:#fffdf6;--card:#ffffff;--card2:#faf5e9;--ink:#2c2620;--mut:#7d7263;--gold:#9a742f;--goldink:#8a6420;--red:#b04a3a;--grn:#5c7a3e;--line:#ddd0b8;--input:#ffffff;--barbg:#e8dfca;--shadow:rgba(90,70,30,.18);--dlg:#8a5a10;--skill:#0f6f63;--item:#6d3fa0;--hero:#b3541e}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Serif TC","Songti TC","PMingLiU",serif;font-size:var(--fs);line-height:var(--lh);transition:background .25s,color .25s}
 .topbar{position:fixed;top:0;left:0;right:0;z-index:40;background:var(--paper);border-bottom:1px solid var(--line);padding:8px 12px;display:flex;align-items:center;gap:10px}
@@ -55,13 +55,13 @@ details.changes summary{cursor:pointer;color:var(--mut);letter-spacing:.1em}
 .world .meta{padding:12px 16px}
 .pin{text-align:center;font-size:30px;letter-spacing:.6em}
 .err{color:var(--red);min-height:1.4em;text-align:center}
-.fixed{position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--paper);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+.fixed{position:fixed;left:0;right:0;bottom:0;z-index:45;background:var(--paper);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
 .fixed .in{max-width:760px;margin:0 auto;display:flex;gap:8px;align-items:stretch}
 .inputWrap{flex:1;position:relative;min-width:0}
 .fixed textarea{margin:0;resize:none;height:54px;width:100%;border-radius:27px;padding:13px 56px 13px 18px;line-height:1.45}
 .fixed .affair{border:none;background:none;color:var(--mut);font-size:16px;letter-spacing:.2em}
 .fixed .submit{border-radius:27px;padding:0;width:78px;flex:0 0 78px;height:54px;letter-spacing:.25em;text-indent:.25em;font-size:17px;align-self:stretch}
-.optFab{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:calc(98px + env(safe-area-inset-bottom));z-index:41;width:60px;height:60px;border-radius:50%;background:color-mix(in srgb,var(--card2) 88%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--gold);color:var(--goldink);font-size:15px;letter-spacing:.08em;white-space:nowrap;box-shadow:0 4px 16px var(--shadow);padding:0}
+.optFab{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:calc(var(--dockH,98px) + 14px + env(safe-area-inset-bottom));z-index:41;width:60px;height:60px;border-radius:50%;background:color-mix(in srgb,var(--card2) 88%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--gold);color:var(--goldink);font-size:15px;letter-spacing:.08em;white-space:nowrap;box-shadow:0 4px 16px var(--shadow);padding:0}
 .overlay{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.45)}
 .drawer{position:fixed;top:0;right:0;bottom:0;z-index:51;width:min(340px,86vw);background:var(--paper);border-left:1px solid var(--line);overflow-y:auto;padding:18px 20px 40px;box-shadow:-6px 0 24px var(--shadow)}
 .drawer h3{letter-spacing:.4em;margin:4px 0 10px}
@@ -114,9 +114,9 @@ details.changes summary{cursor:pointer;color:var(--mut);letter-spacing:.1em}
 .loading{color:var(--mut);letter-spacing:.25em;margin:16px 0}
 .loading .dot{animation:blink 1.2s infinite}
 @keyframes blink{0%,100%{opacity:.25}50%{opacity:1}}
-.jumpBtns{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:calc(172px + env(safe-area-inset-bottom));z-index:41;display:flex;flex-direction:column;gap:8px}
+.jumpBtns{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:calc(var(--dockH,98px) + 88px + env(safe-area-inset-bottom));z-index:41;display:flex;flex-direction:column;gap:8px}
 .jumpBtns button{width:40px;height:40px;border-radius:50%;background:color-mix(in srgb,var(--card) 78%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--line);color:var(--mut);font-size:16px;box-shadow:0 3px 12px var(--shadow);padding:0;opacity:.92}
-.toBottom{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(166px + env(safe-area-inset-bottom));z-index:42;background:var(--gold);color:#1a1409;border:none;border-radius:99px;padding:7px 18px;font-size:14px;font-weight:700;white-space:nowrap;box-shadow:0 4px 16px var(--shadow);display:none}
+.toBottom{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--dockH,98px) + 82px + env(safe-area-inset-bottom));z-index:42;background:var(--gold);color:#1a1409;border:none;border-radius:99px;padding:7px 18px;font-size:14px;font-weight:700;white-space:nowrap;box-shadow:0 4px 16px var(--shadow);display:none}
 .actionCard .cardHead{cursor:pointer;display:flex;justify-content:space-between;align-items:center}
 .actionCard .fold{color:var(--mut);font-size:15px}
 .loadEarlier{display:block;margin:6px auto 14px}
@@ -133,6 +133,11 @@ details.changes summary{cursor:pointer;color:var(--mut);letter-spacing:.1em}
 .fixed .in{align-items:stretch}
 .optHead{color:var(--mut);font-size:14px;letter-spacing:.15em;margin-bottom:4px}
 .opt b{color:var(--goldink);margin-right:10px}
+.narr strong,.playerAct strong,.histFull strong{color:var(--goldink);font-weight:800}
+.dlg{color:var(--dlg)}
+.skillName{color:var(--skill);font-weight:700}
+.itemName{color:var(--item);font-weight:700}
+.heroName{color:var(--hero);font-weight:700}
 </style></head><body>
 <div class="topbar" id="topbar"></div>
 <div class="wrap" id="app"><h1>電子幻夢館</h1><div class="sub">九十五界 · 自由落筆</div><div class="card">載入中…</div></div>
@@ -216,6 +221,33 @@ function setFont(k){fontKey=k;localStorage.setItem('hm_font',k);applyPrefs();ren
 function setLh(k){lhKey=k;localStorage.setItem('hm_lh',k);applyPrefs();render()}
 function disp(s){return String(s==null?'':s).replace(/夢氣/g,'血量').replace(/夢識/g,'氣脈').replace(/仁德/g,'正義').replace(/戾氣/g,'暴力').replace(/隱秘/g,'隱密')}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function rich(text){
+ var raw=disp(text);
+ var names=[];
+ if(S.save&&S.save.state){
+  (S.save.state.skills||[]).forEach(function(k){if(k.name&&k.name.length>=2)names.push([k.name,'skillName'])});
+  (S.save.state.items||[]).forEach(function(i){if(i.name&&i.name.length>=2)names.push([i.name,'itemName'])});
+  if(S.save.char_name&&S.save.char_name.length>=2)names.push([S.save.char_name,'heroName']);
+ }
+ names.sort(function(a,b){return b[0].length-a[0].length});
+ function markNames(seg){
+  var out=esc(seg);
+  names.forEach(function(pair){
+   var needle=esc(pair[0]);
+   if(out.indexOf(needle)>=0)out=out.split(needle).join('<span class="'+pair[1]+'">'+needle+'</span>');
+  });
+  return out;
+ }
+ // 先切粗體，再切對白，其餘片段先標技能/道具/主角名，避免誤染標籤
+ var parts=raw.split(/(\\*\\*[^*]+\\*\\*)/g);
+ return parts.map(function(part){
+  if(/^\\*\\*[^*]+\\*\\*$/.test(part))return '<strong>'+markNames(part.slice(2,-2))+'</strong>';
+  return part.split(/(「[^」]*」|『[^』]*』)/g).map(function(seg){
+   if(/^(「[^」]*」|『[^』]*』)$/.test(seg))return '<span class="dlg">'+markNames(seg)+'</span>';
+   return markNames(seg);
+  }).join('');
+ }).join('');
+}
 function api(p,m,b){return fetch(p,{method:m||'GET',headers:{'content-type':'application/json'},body:b?JSON.stringify(b):undefined}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j})})}
 function el(id){return document.getElementById(id)}
 function unlocked(){return !!(S.profile&&S.profile.advanced_unlocked)}
@@ -271,9 +303,11 @@ function render(){renderTop();var a=el('app');
  a.innerHTML=h;renderLayers();
  if(S.view==='game'){
   var ta=el('act');
+  if(S.clearInput){S.clearInput=false;prevAct='';
+   if(ta){ta.value='';var cc=el('charCount');if(cc)cc.textContent='0/500'}}
   if(ta&&prevAct&&!S.pendingAction){ta.value=prevAct;autoGrow(ta)}
   if(ta&&S.pendingAction){ta.value=S.pendingAction;S.pendingAction='';autoGrow(ta);if(!ta.disabled)ta.focus()}
-  fitViewport();
+  fitViewport();updateDockH();
   if(S.anchorTurn!=null){var an=S.anchorTurn;S.anchorTurn=null;scrollToAnchor(an)}
   else if(S.scrollTurn!=null){var sec=el('turn-'+S.scrollTurn);S.scrollTurn=null;
    if(sec)window.scrollTo({top:sec.offsetTop-70,behavior:'smooth'})}
@@ -701,7 +735,7 @@ function toggleCard(n,isLast){var cur=S.cardOpen[n];if(cur===undefined)cur=isLas
  S.cardOpen[n]=!cur;render()}
 function turnHtml(t,isLast){
  var h='<section class="turn" id="turn-'+t.n+'">';
- if(t.action)h+='<div class="playerAct">'+esc(t.action)+'</div>';
+ if(t.action)h+='<div class="playerAct">'+rich(t.action)+'</div>';
  if(t.pending){
   h+='<div class="loading">夢境編織中<span class="dot">…</span></div></section>';
   return h}
@@ -709,7 +743,7 @@ function turnHtml(t,isLast){
  var revealing=S.reveal&&S.reveal.n===t.n&&S.reveal.idx<ps.length;
  var show=revealing?ps.slice(0,S.reveal.idx):ps;
  h+='<div class="narr"'+(revealing?' onclick="revealAll()" title="按下顯示全部"':'')+'>'
-  +show.map(function(pp,i){return '<p'+(revealing&&i===show.length-1?' class="revealP"':'')+'>'+esc(disp(pp))+'</p>'}).join('')+'</div>';
+  +show.map(function(pp,i){return '<p'+(revealing&&i===show.length-1?' class="revealP"':'')+'>'+rich(pp)+'</p>'}).join('')+'</div>';
  if(revealing){h+='<div class="mut" style="text-align:center">按下正文顯示全部</div></section>';return h}
  var hasCheck=t.check&&t.check.result,hasCons=t.consequences&&t.consequences.length;
  if(hasCheck||hasCons)h+='<details class="changes"'+(isLast?' open':'')+'><summary>本回合變動</summary>'
@@ -745,7 +779,11 @@ function viewGame(){var h='';
  return h}
 function autoGrow(ta){ta.style.height='auto';
  ta.style.height=Math.min(140,Math.max(54,ta.scrollHeight))+'px';
- var c=el('charCount');if(c)c.textContent=ta.value.length+'/500'}
+ var c=el('charCount');if(c)c.textContent=ta.value.length+'/500';
+ updateDockH()}
+function updateDockH(){var bar=el('inputBar');
+ var h=bar?bar.offsetHeight:98;
+ document.documentElement.style.setProperty('--dockH',h+'px')}
 function startReveal(n){var t=S.turns.filter(function(x){return x.n===n})[0];
  if(!t)return;var total=paras(t.narrative).length;
  S.reveal={n:n,idx:Math.min(1,total),total:total};
@@ -760,7 +798,7 @@ function revealAll(){if(S.reveal){clearInterval(S.revealTimer);S.reveal=null;ren
 function doOption(i){S.optSheet=false;submitAct(st().options[i])}
 function doAct(){var v=el('act').value.trim();if(!v){el('actErr').textContent=conv('請先寫下行動，或者按下右下「選項」。');return}submitAct(v)}
 function submitAct(action){if(S.pendingTurn)return;
- S.pendingTurn=true;S.optSheet=false;
+ S.pendingTurn=true;S.optSheet=false;S.clearInput=true;
  var optimistic={n:S.save.turn_count+1,action:action,narrative:'',pending:true,check:{},consequences:[]};
  S.turns.push(optimistic);S.anchorTurn=optimistic.n;S.stickBottom=false;render();
  api('/api/saves/'+S.save.id+'/turn','POST',{action:action}).then(function(r){
@@ -769,7 +807,7 @@ function submitAct(action){if(S.pendingTurn)return;
    refreshLists().then(function(){openSave(S.save.id,{reveal:true,anchor:optimistic.n})})}
   else openSave(S.save.id,{reveal:true,anchor:optimistic.n});
  }).catch(function(e){
-  S.pendingTurn=false;
+  S.pendingTurn=false;S.clearInput=false;
   S.turns=S.turns.filter(function(t){return t!==optimistic});
   S.pendingAction=action;render();
   var ae=el('actErr');if(ae)ae.textContent=conv(e.message+'（輸入已保留，這一回合尚未推進）')})}
@@ -837,8 +875,8 @@ function histRowHtml(e){
  if(S.hist&&S.hist.expanded===e.n){
   var t=S.hist.cache[e.n];
   h+='<div class="histFull">'+(t
-   ?(t.action?'<div class="playerAct">'+esc(t.action)+'</div>':'')
-    +'<div class="narr">'+paras(t.narrative).map(function(pp){return '<p>'+esc(disp(pp))+'</p>'}).join('')+'</div>'
+   ?(t.action?'<div class="playerAct">'+rich(t.action)+'</div>':'')
+    +'<div class="narr">'+paras(t.narrative).map(function(pp){return '<p>'+rich(pp)+'</p>'}).join('')+'</div>'
     +(S.turns.some(function(x){return x.n===e.n})
       ?'<button class="btn-sm" onclick="jumpToTurn('+e.n+')">跳回故事該處</button>':'')
    :'<div class="mut">載入中…</div>')+'</div>'}

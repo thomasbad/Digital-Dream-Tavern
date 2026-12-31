@@ -22,10 +22,14 @@ ID_PREFIX = sys.argv[2] if len(sys.argv) > 2 else ""
 UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) "
       "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1")
 
-files = sorted(IMG_DIR.glob("*.webp"))
+files = [f for f in sorted(IMG_DIR.glob("*.webp")) if f.stem != "logo-emblem"]
 if not files:
     sys.exit("no webp images found; run scripts/gen-world-images.py first")
-print(f"{len(files)} images, {sum(f.stat().st_size for f in files)//1024}KB total")
+# Portal artwork rides the same one-run upload (served at /img/portal/:name).
+extra = [(f"portal-{n}", ROOT / "portal" / "assets" / f"{n}.webp")
+         for n in ["hero", "logo-full", "worlds", "bg"]]
+uploads = [(ID_PREFIX + f.stem, f) for f in files] + extra
+print(f"{len(uploads)} images, {sum(f.stat().st_size for _, f in uploads)//1024}KB total")
 
 token = secrets.token_urlsafe(32)
 modules = {n: (ROOT / "src" / n).read_text()
@@ -106,7 +110,7 @@ def deploy_with_token():
                 ".pipeThrough(new DecompressionStream('gzip'))).text()); %s }"
                 % (json.dumps(payload), DEPLOY_JS))
         return cf_execute(code, "deploy with one-run token:")
-    chunks = [payload[i:i + 60000] for i in range(0, len(payload), 60000)]
+    chunks = [payload[i:i + 115000] for i in range(0, len(payload), 115000)]
     print(f"payload {len(payload)} chars, staging in {len(chunks)} chunks")
     for idx, chunk in enumerate(chunks):
         setup = ("await q('DROP TABLE IF EXISTS _deploy_stage');"
@@ -140,8 +144,8 @@ out = deploy_with_token()
 import re
 url = re.search(r"https://qianjie-mengxing\.[\w-]+\.workers\.dev", out).group(0)
 try:
-    for i, f in enumerate(files, 1):
-        body = json.dumps({"id": ID_PREFIX + f.stem,
+    for i, (img_id, f) in enumerate(uploads, 1):
+        body = json.dumps({"id": img_id,
                            "data": base64.b64encode(f.read_bytes()).decode()}).encode()
         # Secret/binding propagation can lag the deploy by some seconds.
         for attempt in range(20):
@@ -163,8 +167,8 @@ try:
                     time.sleep(5)
                     continue
                 raise
-        if i % 20 == 0 or i == len(files):
-            print(f"uploaded {i}/{len(files)}")
+        if i % 20 == 0 or i == len(uploads):
+            print(f"uploaded {i}/{len(uploads)}")
 finally:
     cf_execute(cleanup_code, "token cleanup + table count:")
 print("done")

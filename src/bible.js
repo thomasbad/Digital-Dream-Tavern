@@ -269,7 +269,8 @@ export function getWorldBible(world) {
   const placeNames = new Set(); let guard = 0;
   while (placeNames.size < nPlaces && guard++ < 5000) placeNames.add(pick(r, arch.pl) + pick(r, arch.ps));
   const factionNames = new Set(); guard = 0;
-  while (factionNames.size < nFactions && guard++ < 5000) factionNames.add(pick(r, arch.fa) + pick(r, arch.fs));
+  const RENAME = { '祠堂堂': '山宗堂', '擂台團': '暗黑格鬥' };
+  while (factionNames.size < nFactions && guard++ < 5000) { const fn = pick(r, arch.fa) + pick(r, arch.fs); factionNames.add(RENAME[fn] || fn); }
   const places = [...placeNames].map(name => ({ name, desc: '' }));
   const factions = [...factionNames].map(name => ({ name, desc: '' }));
   const charNames = uniqueNames(r, world.genre, 20);

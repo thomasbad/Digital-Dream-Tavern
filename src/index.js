@@ -775,10 +775,11 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     const path = url.pathname;
-    const mImg = path.match(/^\/img\/(world|npc)\/([a-z][0-9]{2})$/);
+    const mImg = path.match(/^\/img\/(world|npc)\/([a-z][0-9]{2})$/) ||
+      path.match(/^\/img\/(portal)\/(hero|logo-full|worlds|bg)$/);
     if (mImg && req.method === 'GET') {
       // Public atlas/portal artwork only; no other data is exposed here.
-      const imgKey = mImg[1] === 'npc' ? 'npc-' + mImg[2] : mImg[2];
+      const imgKey = mImg[1] === 'world' ? mImg[2] : mImg[1] + '-' + mImg[2];
       try {
         await env.DB.prepare(`CREATE TABLE IF NOT EXISTS world_images (world_id TEXT PRIMARY KEY, mime TEXT DEFAULT 'image/webp', data TEXT NOT NULL, updated_at INTEGER DEFAULT 0)`).run();
         const row = await env.DB.prepare('SELECT mime, data, updated_at FROM world_images WHERE world_id=?').bind(imgKey).first();
@@ -803,7 +804,9 @@ export default {
       const b = await req.json().catch(() => ({}));
       if (!WORLDS.some(w => w.id === b.id) &&
           !(typeof b.id === 'string' && b.id.startsWith('npc-') &&
-            WORLDS.some(w => w.id === b.id.slice(4)))) return err('世界不存在。', 404);
+            WORLDS.some(w => w.id === b.id.slice(4))) &&
+          !['portal-hero', 'portal-logo-full', 'portal-worlds', 'portal-bg'].includes(b.id))
+        return err('世界不存在。', 404);
       if (typeof b.data !== 'string' || b.data.length < 100 || b.data.length > 300000)
         return err('圖片資料不合規格。', 400);
       await env.DB.prepare(`INSERT INTO world_images(world_id, mime, data, updated_at)

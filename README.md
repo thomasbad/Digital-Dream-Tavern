@@ -57,7 +57,7 @@
 
 ## 入口網站
 
-`portal/` 是獨立的入口網站（Cyberpunk 霓虹加九龍風水風格）：`template.html` 為頁面源碼，`worlds-data.json` 為 95 界卡片數據（由 `scripts/export-portal-worlds.mjs` 從世界資料與世界觀生成：世界觀簡介與該界最標誌性 NPC 的名字、身份與介紹），`scripts/build-portal.py` 把數據注入模板生成 `index.html`；`assets/` 為主視覺、電子電路羅盤 logo 圖騰與星海諸界圖（WebP 為部署用，JPG 為原圖），`deploy.py` 把頁面與三張圖內嵌部署為獨立 Worker，按「體驗電子幻夢」跳轉遊戲入口。「星海諸界」段落為電子全息電路風格，95 界逐界卡片（世界觀簡介、標誌性 NPC 與半身立繪），可按起步十四界／星海八十一界／全部九十五界分頁與搜尋，卡片分批渲染、立繪 lazy load。95 張 NPC 半身立繪由 `scripts/gen-npc-portraits.py` 以 Modal Z-Image 生成（832×1024 WebP、逐界按 NPC 身份與世界觀寫 prompt、霓虹邊光加全息羅盤環統一風格、checkpoint manifest 與用量上限保護、`--contact-sheets` 出對照圖），不在 GitHub 倉庫內，經 `scripts/upload-world-images.py npc-portraits npc-` 上傳入遊戲 D1 `world_images` 表（id 為 `npc-<世界id>`），由遊戲 Worker 的 `/img/npc/:id` 長快取供應，入口網站卡片直接引用。之後接上自訂域名即可作正式門面。
+`portal/` 是獨立的入口網站（Cyberpunk 霓虹加九龍風水風格）：`template.html` 為頁面源碼，`worlds-data.json` 為 95 界卡片數據（由 `scripts/export-portal-worlds.mjs` 從世界資料與世界觀生成：世界觀簡介與該界最標誌性 NPC 的名字、身份與介紹），`scripts/build-portal.py` 把數據注入模板生成 `index.html`；`assets/` 為主視覺（窗邊床上戴電子儀器入睡、窗外雨夜香港式霓虹城市）、含「電子幻夢館」標題的完整 logo、全站雨夜霓虹背景與星海諸界圖（WebP 為部署用，JPG/PNG 為原圖），四張圖經上傳腳本同批存入遊戲 D1，由 `/img/portal/:name` 供應，`deploy.py` 只部署頁面 HTML 為獨立 Worker（單次呼叫）；玩法與特色各六項，按「體驗電子幻夢」跳轉遊戲入口。「星海諸界」段落為電子全息電路風格，95 界逐界卡片（世界觀簡介、標誌性 NPC 與半身立繪），可按起步十四界／星海八十一界／全部九十五界分頁與搜尋，卡片分批渲染、立繪 lazy load。95 張 NPC 半身立繪由 `scripts/gen-npc-portraits-v2.py` 以 Modal Z-Image 生成（832×1024 WebP、逐界按 NPC 身份與世界觀設計各異服裝造型、頭後不加光環或圓環、背景為該界場景、checkpoint manifest 與用量上限保護、`--contact-sheets` 出對照圖），不在 GitHub 倉庫內，經 `scripts/upload-world-images.py npc-portraits-v2 npc-` 上傳入遊戲 D1 `world_images` 表（id 為 `npc-<世界id>`），由遊戲 Worker 的 `/img/npc/:id` 長快取供應，入口網站卡片直接引用。之後接上自訂域名即可作正式門面。
 
 ## 說明
 

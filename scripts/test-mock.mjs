@@ -273,6 +273,11 @@ function aiResult(action) {
     base.companions_add = [{ name: o }];
     base.quests = [{ title: o, status: '進行中' }];
   }
+  if (action.includes('ATTITUDE')) {
+    base.character_updates = [{ name: '測試角色甲', attitude_delta: 99, event: '主角救了他一命' },
+      { name: '__proto__', attitude_delta: 99, event: '污染' }];
+    base.characters_met = ['測試角色甲'];
+  }
   if (action.includes('MEMRESOLVE')) {
     base.memory_delta = { ledger_add: [], ledger_resolve: ['霧港'], persona: '', chapter_note: '' };
   }
@@ -437,7 +442,7 @@ ok(rst2.status === 200 && rst2.j.world.id === 's05', '自己揀起始世界重�
 const BRIEF = '一座被濃霧包圍的海邊小鎮，燈塔每晚只亮三次，第三次亮起時海裡會有人敲門。鎮民靠交換記憶維生，忘記越多活得越久，記得太多的人會被霧帶走。';
 const created2 = await call('/api/custom-worlds', 'POST', { name: '霧海燈塔鎮', genre: '恐怖', brief: BRIEF });
 ok(created2.status === 200 && created2.j.generated.char_count >= 10000, '自訂生成世界觀>=10000字 (' + created2.j.generated.char_count + ')');
-ok(created2.j.generated.characters === 20 && created2.j.generated.chapters === 12, '自訂生成20角色+12章');
+ok(created2.j.generated.characters === 50 && created2.j.generated.chapters === 12, '自訂生成50角色+12章');
 const exp1 = await call(`/api/custom-worlds/${created2.j.id}/export`);
 ok(exp1.j.payload.format === 'ddt-dreamworld' && JSON.stringify(exp1.j.payload).length < 20000, '匯出.dreamworld細檔案<20KB');
 ok(typeof exp1.j.code === 'string' && exp1.j.code.length > 50, '匯出碼base64url');
@@ -1176,6 +1181,28 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
   ok(tD.status === 200 && globalThis.__lastPrompt.includes('節奏壓力·強制')
      && globalThis.__lastPrompt.includes('停留 8 個回合'),
      '停留越耐推進壓力越大（強制轉場）');
+}
+// 角色豐富化：態度演變 clamp + prompt 注入角色卡/態度 + 舊存檔遷移
+{
+  const t1 = await call(`/api/saves/${saveId}/turn`, 'POST', { action: 'ATTITUDE 救人' });
+  const row1 = tables.saves.find(x => x.id === saveId);
+  const st1 = JSON.parse(row1.state_json);
+  ok(t1.status === 200 && st1.charStates['測試角色甲']?.attitude === 15
+     && st1.charStates['測試角色甲']?.event === '主角救了他一命'
+     && !Object.prototype.polluted, '態度演變單回合clamp±15+最近事件入存檔');
+  ok(globalThis.__lastPrompt.includes('角色刻畫') && globalThis.__lastPrompt.includes('慾望：')
+     && globalThis.__lastPrompt.includes('招牌：') && globalThis.__lastPrompt.includes('關係網：')
+     && globalThis.__lastPrompt.includes('character_updates'), 'prompt注入角色卡性格維度+招牌+關係網');
+  const t2 = await call(`/api/saves/${saveId}/turn`, 'POST', { action: 'ATTITUDE 再救' });
+  const st2 = JSON.parse(tables.saves.find(x => x.id === saveId).state_json);
+  ok(t2.status === 200 && st2.charStates['測試角色甲']?.attitude === 30, '態度跨回合累積演變');
+  // 舊存檔無 charStates：刪欄後回合照常，自動補空再寫入
+  const row3 = tables.saves.find(x => x.id === saveId);
+  const st3 = JSON.parse(row3.state_json); delete st3.charStates;
+  row3.state_json = JSON.stringify(st3);
+  const t3 = await call(`/api/saves/${saveId}/turn`, 'POST', { action: 'ATTITUDE 舊存檔' });
+  const st4 = JSON.parse(tables.saves.find(x => x.id === saveId).state_json);
+  ok(t3.status === 200 && st4.charStates['測試角色甲']?.attitude === 15, '舊存檔無charStates自動遷移');
 }
 const worlds = await call('/api/worlds');
 ok(worlds.j.count === 95 && worlds.j.advanced_unlocked, '95界+解鎖狀態');

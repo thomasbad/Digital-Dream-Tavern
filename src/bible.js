@@ -1,5 +1,5 @@
 // 《電子幻夢館》世界聖經生成器：deterministic，seed=world id，零 AI 額度。
-// 每界固定 >=10,000 字世界觀 + 20 個固定角色；生成器+模板入 code，唔塞全文入 bundle。
+// 每界固定 >=10,000 字世界觀 + 50 個固定角色（原20人保留，另加30人）；生成器+模板入 code，唔塞全文入 bundle。
 const cache = new Map();
 export function __clearBibleCache() { cache.clear(); }
 function hashSeed(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -311,6 +311,38 @@ function genderedRole(role, gender) {
   return role;
 }
 
+
+// 角色豐富化（2026-12-31）：性格維度/關係網/標誌行為，逐人獨立種子，唔郁原20人生成序列。
+const DESIRES = ['得到眾人承認','護住身邊的人','查清舊事真相','離開此地重新開始','在勢力中站穩位置','賺夠錢買回自由','學成本事不再受制於人','守住祖輩留下的東西','證明自己的選擇沒錯','找到失散的至親','讓故鄉不再受欺','完成拖了多年的承諾','爬到無人敢小看的位置','安安穩穩過完一生','親手結束一場恩怨','看見世界之外的風景'];
+const FEARS = ['重蹈覆轍','連累身邊人','秘密被揭穿','被最信任的人背叛','失去賴以生存的本事','故鄉因自己遭殃','欠下還不清的債','被困在原地老死','親手害了無辜的人','真相與自己有關','名聲一夜崩塌','再次面對當年的人','失去唯一的親人','被勢力當棄子','夢想被證明是笑話','孤獨終老無人記得'];
+const SPEECH = ['短句連發，少用修飾','說話繞圈，先試探後表態','敬語周到，笑裡藏鋒','口頭禪多，語氣隨和','慢條斯理，一字一頓','毒舌刻薄，句句帶刺','溫聲細語，卻不退讓','直來直去，不懂婉轉','愛用反問，逼人表態','說話留半句，等人追問','市井俚語多，親切熱絡','文縐縐，愛引舊事作比','惜字如金，點頭多過開口','語速飛快，想到什麼說什麼','先笑後說，笑意不達眼底','稱呼人必帶身份，禮數分明'];
+const MANNERS = ['熱情好客，先幫忙後問來歷','疏離戒備，熟了才露真心','熱心腸，見不得人落難','公事公辦，不講私情','愛開玩笑，化解尷尬','試探型，先給小恩惠看反應','護短，對自己人極好','冷面熱心，幫人不留名','八面玲瓏，誰都不得罪','直腸子，喜怒全在臉上','慢熱，觀察很久才親近','好為人師，愛指點後輩','獨來獨往，不欠人情','重禮數，親疏分明','嘴硬心軟，罵完照樣幫','謹慎多疑，凡事留後手'];
+const BOTTOMLINES = ['不傷無辜','不背叛恩人','不拿孩子作籌碼','不說違心話','不欠債過夜','不欺負弱者','不賣朋友換前程','不碰禁忌之物','不對死者不敬','不食言','不偷不搶','不拿故鄉作賭注','不背後下手','不棄同伴','不為錢改立場','不辱師門'];
+const WEAKNESSES = ['心軟，聽不得人求情','好面子，激不得','貪杯，酒後失言','舊傷陰雨天發作','怕黑，夜裡不獨行','記仇，小事也記多年','好奇心重，容易被引開','不擅拒絕熟人','賭性重，見局就想下注','怕欠人情，急於償還','耳根軟，聽信枕邊話','逞強，傷了也不說','念舊，捨不得舊物舊人','脾氣急，先動手後想','迷信，忌諱多','路痴，離開熟路就慌'];
+const SIGNATURES = ['說話前先敲三下桌面','袖口永遠藏著一枚舊錢幣','出場先看天色再看人','緊張時摸袖口','隨身帶一把不離身的舊傘','笑前先抿嘴','走路無聲，總站在人背後','喝茶只喝半杯','手指常在桌上打拍子','衣襟別著一朵乾花','說話時盯著對方鞋尖','進門先掃視出口','腰間掛一串鑰匙，聲響清脆','慣用左手遞東西','思考時轉動指間的戒指','身上總有淡淡藥香','帽簷壓得很低','隨身帶一本記滿名字的小冊','出場伴著風鈴聲','袖中藏一截紅繩'];
+const START_REL = ['對主角好奇，想探底','對主角戒備，先觀察','把主角當普通過客','覺得主角面善，願意幫一把','懷疑主角來歷不簡單','對主角無感，公事公辦','聽聞主角之名，想見識本事','覺得主角會惹麻煩，想保持距離','對主角有幾分好感','想利用主角達成目的','把主角當後輩看待','對主角既敬且疑'];
+const REL_TYPES = ['師徒','債主與欠債人','舊情','競爭對手','秘密同盟','救命恩人與受恩者','宿敵','表親','舊同門','生意夥伴','互相握有把柄','青梅竹馬','同鄉','恩怨未清','師兄妹','忘年交'];
+const REL_NOTES = ['表面客氣，暗地較勁','多年未見，情分未斷','欠下的人情一直未還','關鍵時刻會互相掩護','見面必吵，吵完照樣合作','秘密只與對方分享','立場不同，卻彼此敬重','舊事不提，心裡有數','利益綁在一起','誰也不肯先低頭','對外一致，對內算帳','曾經決裂，等待契機修補'];
+function enrichCharacters(world, characters, iconic) {
+  characters.forEach((c, i) => {
+    const r = rng(hashSeed(world.id + '|' + world.name + '|persona|' + c.name));
+    c.desire = pick(r, DESIRES); c.fear = pick(r, FEARS);
+    c.speech = pick(r, SPEECH); c.manner = pick(r, MANNERS);
+    c.bottomLine = pick(r, BOTTOMLINES); c.weakness = pick(r, WEAKNESSES);
+    c.signature = pick(r, SIGNATURES); c.startRelation = pick(r, START_REL);
+    const roll = r();
+    c.age = c === iconic ? 24 + Math.floor(r() * 19)
+      : roll < 0.7 ? 18 + Math.floor(r() * 18)
+      : roll < 0.9 ? 36 + Math.floor(r() * 15)
+      : roll < 0.97 ? 51 + Math.floor(r() * 15)
+      : 66 + Math.floor(r() * 15);
+    const rr = rng(hashSeed(world.id + '|' + world.name + '|relnet|' + c.name));
+    const others = [characters[(i + 7) % characters.length], characters[(i + 23) % characters.length]]
+      .filter((x, k, a) => x !== c && a.indexOf(x) === k);
+    c.relations = others.map(o => ({ name: o.name, type: pick(rr, REL_TYPES), note: pick(rr, REL_NOTES) }));
+  });
+}
+
 export function getWorldBible(world) {
   const cacheKey = world.id + '|' + world.name + '|' + (world.hook || '');
   if (cache.has(cacheKey)) { const hit = cache.get(cacheKey);
@@ -431,6 +463,33 @@ export function getWorldBible(world) {
     { id: 'places', title: '地點誌', text: placeBook },
     { id: 'rumors', title: '傳聞秘辛', text: section(TPL.rumors, 800) },
   ];
+  // 每界50人：原20人名字/身份/性別/目標原封不動，獨立種子新增30人合世界觀
+  {
+    const er = rng(hashSeed(world.id + '|' + world.name + '|extra50'));
+    const extraRoles = shuffle(er, [...arch.roles, ...arch.roles, ...arch.roles]);
+    let guard2 = 0;
+    while (characters.length < 50 && guard2++ < 8000) {
+      const name = stripTitleName(genName(er, world.genre));
+      if (seenNames.has(name)) continue;
+      seenNames.add(name);
+      const gender = genderOfName(name);
+      const i = characters.length;
+      const c = { name, gender, role: genderedRole(extraRoles[i % extraRoles.length], gender),
+        faction: factions[i % factions.length].name,
+        personality: pick(er, PERSONALITY), goal: '', secret: '',
+        mainline: (() => { const m = pick(er, MAINLINE_REL);
+          return m.includes('引路人') ? '與主線轉折有直接利害關係' : m; })(),
+        firstPlace: places[i % places.length].name };
+      const ctx = { faction: c.faction, place: c.firstPlace };
+      c.goal = fill(pick(er, GOALS), ctx); c.secret = fill(pick(er, SECRETS), ctx);
+      characters.push(c);
+    }
+  }
+  enrichCharacters(world, characters, iconic);
+  const roster = characters.map(c =>
+    `【${c.name}】${c.gender}，${c.age}歲，${c.role}，隸屬${c.faction}，常在${c.firstPlace}一帶活動，${c.personality}，最想要的是${c.desire}，最怕${c.fear}，說話${c.speech}，待人${c.manner}，底線是${c.bottomLine}，弱點是${c.weakness}，標誌是${c.signature}，與${c.relations.map(x => x.name + '是' + x.type).join('、')}。`
+  ).join('\n\n');
+  chapters.splice(chapters.length - 1, 0, { id: 'characters', title: '人物誌', text: roster });
   const charCount = chapters.reduce((a, c) => a + c.text.replace(/\s/g, '').length, 0);
   const summary = (`${world.name}（${world.domain}·${world.genre}，危險度${world.danger}/9）：${world.hook}` +
     `力量規則：${world.rule}代價：${world.cost}` +
@@ -456,9 +515,14 @@ export function bibleContext(world, opts = {}) {
   // 章節關鍵角色排先：已知角色多時 slice(0,4) 唔可以將主線引路人切走
   let chars = ch.keyCharacters
     .map(n => b.characters.find(x => x.name === n)).filter(Boolean);
-  for (const c of b.characters)
-    if ((hay.includes(c.name) || known.includes(c.name)) && !chars.includes(c)) chars.push(c);
+  for (const c of b.characters) // 行動點名優先
+    if (hay.includes(c.name) && !chars.includes(c)) chars.push(c);
+  for (const c of b.characters) // 已認識次之
+    if (known.includes(c.name) && !chars.includes(c)) chars.push(c);
+  for (const c of b.characters) // 同地點人物補位
+    if (c.firstPlace === place.name && !chars.includes(c)) chars.push(c);
   chars = chars.slice(0, 4);
+  const charStates = (opts.charStates && typeof opts.charStates === 'object') ? opts.charStates : {};
   const parts = [
     `世界：${world.name}（${world.domain}·${world.genre}，危險度${world.danger}/9）`,
     `處境：${world.hook}`,
@@ -467,16 +531,21 @@ export function bibleContext(world, opts = {}) {
     `主線第${idx}/12章「${ch.title}」目標：${ch.goal}`,
     `相關地點【${place.name}】${place.desc.slice(0, 180)}`,
     '出場/相關固定角色（必須用固定名字，不可改名）：',
-    ...chars.map(c => `- ${c.name}（${c.gender}，${c.role}，${c.faction}）：${c.personality}；目標：${c.goal}；與主線：${c.mainline}；初登場：${c.firstPlace}`),
+    ...chars.map(c => {
+      const st = charStates[c.name];
+      const att = st ? `對主角態度${st.attitude > 0 ? '+' : ''}${st.attitude}` + (st.event ? `（最近：${st.event}）` : '')
+        : `與主角起點：${c.startRelation}`;
+      return `- ${c.name}（${c.gender}，${c.age}歲，${c.role}，${c.faction}）：${c.personality}；慾望：${c.desire}；恐懼：${c.fear}；說話：${c.speech}；待人：${c.manner}；底線：${c.bottomLine}；弱點：${c.weakness}；招牌：${c.signature}；關係網：${(c.relations || []).map(x => x.name + '（' + x.type + '）').join('、')}；${att}；目標：${c.goal}；與主線：${c.mainline}；初登場：${c.firstPlace}`;
+    }),
     `主要勢力：${b.factions.map(f => f.name).join('、')}；聲望維度：${(world.rep || []).join('、')}`,
     `命名方式：此界角色名須符合「${NAMING_STYLE[world.genre] || NAMING_STYLE['跨界冒險']}」；新出場路人也要按此方式命名，不可用其他世界觀的命名方式。`,
   ];
   let out = parts.join('\n');
-  if (out.length > 1500) out = out.slice(0, 1500);
+  if (out.length > 2200) out = out.slice(0, 2200);
   return out;
 }
 
-// 自訂世界：玩家簡短世界觀 -> 官方規格（>=1萬字世界觀、20角色、12章主線），deterministic。
+// 自訂世界：玩家簡短世界觀 -> 官方規格（>=1萬字世界觀、50角色、12章主線），deterministic。
 export const CUSTOM_SPEC_VERSION = 1;
 const GENRE_ALIAS = { '奇幻':'西方奇幻','科幻':'科幻機甲','現代':'都市奇譚','校園':'跨界日常',
   '末日':'末世旅途','宮廷':'宮廷權謀','歷史':'江湖市井','恐怖':'神秘恐怖','其他':'跨界冒險' };

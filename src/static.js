@@ -613,7 +613,7 @@ function viewDrawer(){function item(panel,label){return '<button class="item" da
  +'<button class="seg'+(scriptMode==='hans'?' on':'')+'" data-act="setScript" data-arg="hans">簡體</button></div>'
  +'<button class="item logoutItem" data-act="logout"><span>'+(S.mode==='byok'?'登出並清除 API Token':S.mode==='oauth'?'登出 Cloudflare':'登出')+'</span><span class="mut">◇</span></button>'
  +'<a class="kofiItem" href="https://ko-fi.com/mkaaa" target="_blank" rel="noopener"><span>☕ 請館主喝杯咖啡</span><span class="mut">◇</span></a>'
- +'<div class="verTag">v20261231.1</div>'
+ +'<div class="verTag">v20261231.2</div>'
  +'</div>'}
 function openPanel(p){S.panel=p;S.drawer=false;
  if(p==='history'&&S.save){S.hist={entries:null,open:{},shown:{},q:'',expanded:null,cache:{},searchShown:50};
@@ -1186,7 +1186,8 @@ function viewPeople(){var x=st();var h='<div class="card"><h4>同伴</h4>';
  x.companions.forEach(function(c){h+='<div class="stat"><span>'+esc(c.name)+'</span><span class="mut">'+esc(c.note||'')+'</span></div>'});
  h+='</div><div class="card"><h4>紀事恩怨</h4>';
  if(!x.relations.length)h+='<div class="mut">未同人結怨，亦未受大恩。</div>';
- x.relations.forEach(function(r){h+='<div class="stat"><span>'+esc(r.name)+'</span><span>'+esc(r.stance||'')+' '+(r.score>0?'+':'')+r.score+'</span></div>'});
+ x.relations.forEach(function(r){var cs=(x.charStates||{})[r.name];
+  h+='<div class="stat"><span>'+esc(r.name)+(cs&&cs.event?' <span class="mut">'+esc(cs.event)+'</span>':'')+'</span><span>'+esc(r.stance||'')+' '+(r.score>0?'+':'')+r.score+'</span></div>'});
  h+='</div><div class="card"><h4>已認識角色</h4><div class="mut">'+
   ((x.knownChars||[]).length?x.knownChars.map(esc).join('、'):'尚未認識任何角色，在故事裡遇見才會記下。')+'</div></div>';
  return h}
@@ -1302,7 +1303,7 @@ function sanitizeLocalIds(db){
    source:str(i.source,20)}}).filter(function(i){return i.name});
   st.companions=arr(st.companions).slice(0,20).map(function(c){c=obj(c);
    return{name:str(c.name,30),note:str(c.note,80)}}).filter(function(c){return c.name});
-  st.relations=arr(st.relations).slice(0,60).map(function(r){r=obj(r);
+  st.relations=arr(st.relations).slice(0,120).map(function(r){r=obj(r);
    return{name:str(r.name,30),stance:str(r.stance,10),score:num(r.score,0,-100,100)}})
    .filter(function(r){return r.name});
   st.quests=arr(st.quests).slice(0,40).map(function(q){q=obj(q);
@@ -1310,7 +1311,12 @@ function sanitizeLocalIds(db){
   var rep={};Object.keys(obj(st.reputation)).slice(0,12).forEach(function(k){
    if(k!=='__proto__'&&k!=='constructor'&&k!=='prototype')rep[str(k,20)]=num(st.reputation[k],0,-100,100)});
   st.reputation=rep;
-  st.knownChars=arr(st.knownChars).slice(0,80).map(function(n){return str(n,30)}).filter(Boolean);
+  st.knownChars=arr(st.knownChars).slice(0,200).map(function(n){return str(n,30)}).filter(Boolean);
+  var cs={};Object.keys(obj(st.charStates)).slice(0,200).forEach(function(k){
+   if(k==='__proto__'||k==='constructor'||k==='prototype')return;
+   var v=obj(st.charStates[k]);cs[str(k,30)]={attitude:num(v.attitude,0,-100,100),
+    event:str(v.event,60),turn:num(v.turn,0,0,100000)}});
+  st.charStates=cs;
   st.completedWorlds=arr(st.completedWorlds).slice(0,120).map(function(n){return str(n,40)});
   st.options=arr(st.options).slice(0,5).map(function(o){return str(o,120)}).filter(Boolean);
   st.location=str(st.location,60);st.time=str(st.time,40);st.injury=str(st.injury,60);

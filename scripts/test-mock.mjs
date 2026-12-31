@@ -1150,6 +1150,12 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
      && globalThis.__lastPrompt.includes('不可逆變化')
      && globalThis.__lastPrompt.includes('至少一個直接推進主線目標'),
      'prompt含推進鐵律+選項推進規則');
+  ok(globalThis.__lastPrompt.includes('開場即衝突或異常')
+     && globalThis.__lastPrompt.includes('具體名詞與動詞代替形容詞堆砌')
+     && globalThis.__lastPrompt.includes('每段結尾留鈎子')
+     && globalThis.__lastPrompt.includes('禁沉悶套路')
+     && globalThis.__lastPrompt.includes('適度幽默與反差'),
+     'prompt含文筆改善規則（開場衝突/具體名詞/段尾鈎子/禁沉悶/幽默反差）');
   // mock 每回合回同一段正文，相似度應超閾值並標記 loopWarn（唔重生成）
   const callsBeforeLoop = globalThis.__aiCalls;
   const tB = await call(`/api/saves/${saveId}/turn`, 'POST', { action: '防繞圈檢查二' });

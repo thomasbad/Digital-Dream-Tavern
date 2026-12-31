@@ -471,5 +471,9 @@ ok(script.includes('function startOAuth') && script.includes('oauthBusy')
   ctx.S.mode = 'pin';
 }
 
+// 版本號：事務抽屜右下角細字，格式 v年月日.序號
+ok(/class="verTag">v\d{8}\.\d+</.test(APP_JS) && APP_CSS.includes('.drawer .verTag'),
+   '事務抽屜右下角有版本號');
+
 console.log(fail ? `frontend FAIL (${fail})` : 'frontend ALL PASS');
 process.exit(fail ? 1 : 0);

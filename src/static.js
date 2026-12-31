@@ -73,6 +73,7 @@ details.changes summary{cursor:pointer;color:var(--mut);letter-spacing:.1em}
 .drawer .grp{color:var(--mut);font-size:13px;letter-spacing:.35em;margin:20px 0 6px}
 .segRow{display:flex;gap:8px;margin:6px 0 4px}.segRow .seg{flex:1;padding:9px 0;font-size:16px;letter-spacing:.3em}.segRow .seg.on{background:var(--gold);color:#1a1409;font-weight:700}.drawer .logoutItem{margin-top:18px;border-top:1px solid var(--line)}
 .drawer .item{display:flex;justify-content:space-between;align-items:center;width:100%;background:none;border:none;border-bottom:1px solid var(--line);color:var(--ink);font-size:18px;letter-spacing:.2em;padding:13px 2px;text-align:left;cursor:pointer;font-family:inherit}
+.drawer .verTag{text-align:right;color:var(--mut);font-size:12px;letter-spacing:.15em;margin-top:22px}
 .sheet{position:fixed;left:0;right:0;bottom:0;z-index:51;background:var(--paper);border-top:1px solid var(--line);border-radius:18px 18px 0 0;padding:16px 18px calc(18px + env(safe-area-inset-bottom));max-height:72vh;overflow-y:auto;box-shadow:0 -6px 24px var(--shadow)}
 .sheet .in{max-width:760px;margin:0 auto}
 .opt{display:block;width:100%;text-align:left;margin:8px 0;line-height:1.55;padding:13px 16px}
@@ -612,6 +613,7 @@ function viewDrawer(){function item(panel,label){return '<button class="item" da
  +'<button class="seg'+(scriptMode==='hans'?' on':'')+'" data-act="setScript" data-arg="hans">簡體</button></div>'
  +'<button class="item logoutItem" data-act="logout"><span>'+(S.mode==='byok'?'登出並清除 API Token':S.mode==='oauth'?'登出 Cloudflare':'登出')+'</span><span class="mut">◇</span></button>'
  +'<a class="kofiItem" href="https://ko-fi.com/mkaaa" target="_blank" rel="noopener"><span>☕ 請館主喝杯咖啡</span><span class="mut">◇</span></a>'
+ +'<div class="verTag">v20261231.1</div>'
  +'</div>'}
 function openPanel(p){S.panel=p;S.drawer=false;
  if(p==='history'&&S.save){S.hist={entries:null,open:{},shown:{},q:'',expanded:null,cache:{},searchShown:50};

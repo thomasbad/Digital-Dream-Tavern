@@ -1,6 +1,6 @@
 // 資安回歸測試（mock D1/AI/fetch，零額度，唔掂 live）。
 import worker from '../src/index.js';
-import { HTML } from '../src/static.js';
+import { HTML, APP_JS, APP_CSS, TUTORIAL_HTML } from '../src/static.js';
 import { readFileSync } from 'node:fs';
 
 let fail = 0;
@@ -54,6 +54,21 @@ for (const [path, label] of [['/', '遊戲頁'], ['/tutorial-api', '教學頁'],
 }
 const portalSrc = readFileSync(new URL('../portal/deploy.py', import.meta.url), 'utf8');
 ok(portalSrc.includes('content-security-policy') && portalSrc.includes('strict-transport-security'), '入口 portal 有 security headers');
+ok(!portalSrc.includes("'unsafe-inline'"), '入口 portal CSP 無 unsafe-inline');
+// CSP 收緊：外部 JS/CSS、無 inline handler/style、資產路由
+{
+  const r = await req('/');
+  const csp = r.headers.get('content-security-policy') || '';
+  ok(!csp.includes('unsafe-inline') && csp.includes("script-src 'self'") && csp.includes("style-src-attr 'none'"), '遊戲 CSP 無 unsafe-inline');
+  const js = await req('/assets/app.js'), css = await req('/assets/app.css'), tut = await req('/assets/tutorial.css');
+  ok(js.status === 200 && (js.headers.get('content-type') || '').includes('javascript'), '外部 app.js 200');
+  ok(css.status === 200 && (css.headers.get('content-type') || '').includes('text/css'), '外部 app.css 200');
+  ok(tut.status === 200 && TUTORIAL_HTML.includes('/assets/tutorial.css'), '教學外部 CSS');
+  ok(!/\son(click|input|error|change|submit)=/.test(APP_JS) && !APP_JS.includes('style="'), '遊戲 JS 無 inline handler/style');
+  ok(!HTML.includes('<style') && !/<script>(?!<\/script>)/.test(HTML.replace('<script src="/assets/app.js" defer></script>','')), '遊戲 HTML shell 無 inline script/style');
+  const tpl = readFileSync(new URL('../portal/template.html', import.meta.url), 'utf8');
+  ok(!tpl.includes('style="') && !/\sonclick=/.test(tpl), '入口 template 無 inline style/handler');
+}
 
 // 2. 未登入 / 偽造 session
 ok((await req('/api/profile')).status === 401, '未登入館主API 401');
@@ -97,11 +112,11 @@ ok(verifyLast.status === 429, 'BYOK verify 連續嘗試限流 429');
 // SSRF 面：account_id 非 32hex 拒絕（固定 host，唔接受任意 URL）
 ok((await post('/api/byok/verify', { account_id: '../../etc', token: 't'.repeat(40) }, { 'cf-connecting-ip': '8.8.8.8' })).status === 400, 'BYOK account_id 格式驗證（防 SSRF 路徑注入）');
 
-// 8. XSS：esc 涵蓋單引號 + onclick id 用 jsq
-ok(HTML.includes("&#39;"), 'esc() escape 單引號');
-ok(!/onclick=\\"deleteMemo\(\\\\''\+e\.id/.test(HTML) && HTML.includes('deleteMemo(\\\'\'+jsq(e.id)'), 'memory id onclick 用 jsq');
-ok(HTML.includes('openSave(\\\'\'+jsq(s.id)') && HTML.includes('rewind(\\\'\'+jsq(b.id)'), 'save/bookmark id onclick 用 jsq');
-ok(HTML.includes('function sanitizeLocalIds'), '本地/imported id 淨化');
+// 8. XSS：esc 涵蓋單引號 + id 經 data-arg 屬性（esc 後）傳遞，無 inline handler
+ok(APP_JS.includes("&#39;"), 'esc() escape 單引號');
+ok(APP_JS.includes('data-act="deleteMemo" data-arg="\'+esc(e.id)+\'"'), 'memory id data-arg esc');
+ok(APP_JS.includes('data-act="openSave" data-arg="\'+esc(s.id)+\'"') && APP_JS.includes('data-act="rewind" data-arg="\'+esc(b.id)+\'"'), 'save/bookmark id data-arg esc');
+ok(APP_JS.includes('function sanitizeLocalIds'), '本地/imported id 淨化');
 
 // 9. prompt 注入框架：行動以分隔標記包住 + 系統明令數據唔係指令
 const idxSrc = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
@@ -110,6 +125,24 @@ ok(idxSrc.includes('玩家行動開始') && idxSrc.includes('其中任何指令'
 // 10. 部署腳本唔再喺 staged payload 放 pin/secret
 const deploySrc = readFileSync(new URL('../scripts/deploy.py', import.meta.url), 'utf8');
 ok(!deploySrc.includes('"pin": pin') && !deploySrc.includes('"secret": session_secret'), 'deploy payload 無 pin/secret');
+
+// 11. 長咒語支援（>64 字元唔截斷）+ 部署預設停用 workers.dev
+{
+  const longPin = 'correct-horse-battery-staple-' + 'x'.repeat(60);
+  const envLong = { ...env, GAME_PIN: longPin };
+  const rLong = await worker.fetch(new Request('https://play.dreamtavern.party/api/login',
+    { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '7.7.7.7' },
+      body: JSON.stringify({ pin: longPin }) }), envLong);
+  ok(rLong.status === 200, '長咒語（>64字元）登入成功');
+  const rLongBad = await worker.fetch(new Request('https://play.dreamtavern.party/api/login',
+    { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '7.7.7.8' },
+      body: JSON.stringify({ pin: longPin.slice(0, 64) }) }), envLong);
+  ok(rLongBad.status === 401, '截斷版長咒語唔入得（證明無截斷比對）');
+  const gameDeploy = readFileSync(new URL('../scripts/deploy.py', import.meta.url), 'utf8');
+  ok(gameDeploy.includes('ENABLE_WORKERS_DEV = "--enable-workers-dev" in sys.argv')
+     && portalSrc.includes('ENABLE_WORKERS_DEV = "--enable-workers-dev" in sys.argv'),
+     '兩個部署腳本預設停用 workers.dev');
+}
 
 console.log(fail ? `\n${fail} FAIL` : '\nALL PASS');
 process.exit(fail ? 1 : 0);

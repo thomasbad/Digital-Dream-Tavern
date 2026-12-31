@@ -2,12 +2,13 @@
 import worker from '../src/index.js';
 import { gzipSync } from 'node:zlib';
 
-const tables = { saves: [], turns: [], bookmarks: [], custom_worlds: [], usage: [], login_attempts: [], profile: [], world_images: [], oauth_states: [], oauth_sessions: [], oauth_handoffs: [] };
+const tables = { saves: [], turns: [], bookmarks: [], custom_worlds: [], usage: [], login_attempts: [], profile: [], world_images: [], oauth_states: [], oauth_sessions: [], oauth_handoffs: [], idempotency_keys: [], rate_limits: [] };
+globalThis.__aiCalls = 0;
 let turnSeq = 0;
 function stmt(sql, args = []) {
   return {
     bind(...a) { return stmt(sql, a); },
-    async run() { exec(sql, args); return { success: true }; },
+    async run() { const changes = exec(sql, args); return { success: true, meta: { changes: changes ?? 1 } }; },
     async first() { return query(sql, args)[0] || null; },
     async all() { return { results: query(sql, args) }; },
   };
@@ -39,6 +40,39 @@ function exec(sql, args) {
     if (ex) { ex.fails = args[3]; ex.locked_until = args[4]; }
     else tables.login_attempts.push({ ip: args[0], fails: args[1], locked_until: args[2] });
     return;
+  }
+  if (sql.startsWith('INSERT INTO idempotency_keys')) {
+    if (tables.idempotency_keys.some(x => x.scope === args[0] && x.k === args[1]))
+      throw new Error('UNIQUE constraint failed');
+    tables.idempotency_keys.push({ scope: args[0], k: args[1], request_hash: args[2],
+      status: 'pending', response_json: '', created_at: args[3], updated_at: args[4], expires_at: args[5] });
+    return 1;
+  }
+  if (sql.startsWith('UPDATE idempotency_keys SET status=')) {
+    const r = tables.idempotency_keys.find(x => x.scope === args[3] && x.k === args[4]);
+    if (r) Object.assign(r, { status: 'done', response_json: args[0], updated_at: args[1], expires_at: args[2] });
+    return r ? 1 : 0;
+  }
+  if (sql.startsWith('UPDATE idempotency_keys SET updated_at=')) {
+    const r = tables.idempotency_keys.find(x => x.scope === args[2] && x.k === args[3] && x.updated_at === args[4]);
+    if (r) Object.assign(r, { updated_at: args[0], expires_at: args[1] });
+    return r ? 1 : 0;
+  }
+  if (sql.startsWith('DELETE FROM idempotency_keys WHERE expires_at')) {
+    const n = tables.idempotency_keys.length;
+    tables.idempotency_keys = tables.idempotency_keys.filter(x => x.expires_at >= args[0]);
+    return n - tables.idempotency_keys.length;
+  }
+  if (sql.startsWith('DELETE FROM idempotency_keys')) {
+    tables.idempotency_keys = tables.idempotency_keys.filter(x => !(x.scope === args[0] && x.k === args[1] && x.status === 'pending'));
+    return 1;
+  }
+  if (sql.startsWith('INSERT INTO rate_limits')) {
+    const ex = tables.rate_limits.find(x => x.k === args[0]);
+    if (ex && ex.window_start === args[1]) ex.count += 1;
+    else if (ex) Object.assign(ex, { window_start: args[1], count: 1 });
+    else tables.rate_limits.push({ k: args[0], window_start: args[1], count: 1 });
+    return 1;
   }
   if (sql.startsWith('INSERT INTO')) {
     const { table, row } = parseInsert(sql, args);
@@ -124,6 +158,8 @@ function query(sql, args) {
   if (sql.includes('FROM world_images')) return tables.world_images.filter(x => x.world_id === args[0]);
   if (sql.includes('FROM usage')) return tables.usage.filter(x => x.day === args[0]);
   if (sql.includes('FROM login_attempts')) return tables.login_attempts.filter(x => x.ip === args[0]);
+  if (sql.includes('FROM idempotency_keys')) return tables.idempotency_keys.filter(x => x.scope === args[0] && x.k === args[1]);
+  if (sql.includes('FROM rate_limits')) return tables.rate_limits.filter(x => x.k === args[0]);
   if (sql.includes('FROM profile')) return tables.profile;
   if (sql.startsWith('SELECT id FROM saves')) return [...tables.saves].sort((a, b) => b.updated_at - a.updated_at);
   if (sql.startsWith('SELECT * FROM saves')) return tables.saves.filter(x => x.id === args[0]);
@@ -182,7 +218,7 @@ function aiResult(action) {
   return base;
 }
 const env = { DB, GAME_PIN: '000000', SESSION_SECRET: 'mock-secret', MODEL: 'mock', DAILY_NEURON_CAP: '8000',
-  AI: { run: async (model, opts) => {
+  AI: { run: async (model, opts) => { globalThis.__aiCalls++;
     globalThis.__lastPrompt = opts.messages.map(m => m.content).join('\n');
     globalThis.__lastMaxTokens = opts.max_tokens;
     const user = opts.messages[opts.messages.length - 1].content;
@@ -594,7 +630,7 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
                   : reply(401, { success: false, errors: [{ message: 'Invalid API Token' }] });
     if (String(url).includes('/ai/models/search'))
       return good ? reply(200, { success: true, result: [] }) : reply(403, { success: false });
-    if (String(url).includes('/ai/run/')) {
+    if (String(url).includes('/ai/run/')) { globalThis.__byokAiCalls = (globalThis.__byokAiCalls || 0) + 1;
       if (!good) return reply(401, { success: false });
       const payload = JSON.parse(opts.body);
       const user = payload.messages[payload.messages.length - 1].content;
@@ -641,6 +677,22 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
   const bt = await byokTurn.json();
   ok(byokTurn.status === 200 && bt.turn.n === 1 && bt.save.state.skills.length === 1
      && bt.usage.byok === true, 'BYOK回合經玩家token proxy成功');
+  // BYOK 冪等：同 key 同請求重送回放，唔再 call AI；同 key 唔同行動衝突
+  const byokIdemBody = { account_id: acct, token: 'valid-token-1234567890',
+    save: bc.save, action: '觀察四周', recent: [bc.turn], story_length: 'short',
+    profile: { completed_worlds: [] }, idempotency_key: 'byok-idem-key-0001' };
+  const bi1 = await worker.fetch(new Request('https://x/api/byok/turn', { method: 'POST',
+    headers: { 'content-type': 'application/json' }, body: JSON.stringify(byokIdemBody) }), env);
+  const aiAfterFirst = globalThis.__byokAiCalls;
+  const bi2 = await worker.fetch(new Request('https://x/api/byok/turn', { method: 'POST',
+    headers: { 'content-type': 'application/json' }, body: JSON.stringify(byokIdemBody) }), env);
+  const bi2j = await bi2.json();
+  ok(bi1.status === 200 && bi2.status === 200 && bi2j.idempotent_replay === true
+     && globalThis.__byokAiCalls === aiAfterFirst, 'BYOK冪等重送回放唔重複消耗');
+  const bi3 = await worker.fetch(new Request('https://x/api/byok/turn', { method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ...byokIdemBody, action: '完全唔同嘅行動' }) }), env);
+  ok(bi3.status === 409, 'BYOK同冪等鍵唔同請求409');
   ok(tables.saves.length === savesBefore, 'BYOK唔寫館主D1存檔');
   ok(JSON.stringify(tables.usage) === usageBefore, 'BYOK唔計館主每日額度');
   const byokBadTurn = await worker.fetch(new Request('https://x/api/byok/turn', { method: 'POST',
@@ -676,7 +728,7 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
     'https://play.dreamtavern.party/oauth/callback?code=fake&state=wrong',
     { headers: { cookie: stateCookie } }), envOauth);
   ok(badCb.status === 400 && (await badCb.text()).includes('重新登入'), 'OAuth callback state不符拒絕');
-  let kv = '';
+  let kv = ''; const kvMap = new Map(); const revokeForms = []; globalThis.__oauthAiCalls = 0;
   globalThis.fetch = async (url, opts = {}) => {
     const reply = (status, obj) => ({ ok: status < 300, status, json: async () => obj });
     const u = String(url);
@@ -688,18 +740,30 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
     }
     if (u.includes('/client/v4/memberships'))
       return reply(200, { success: true, result: [{ status: 'accepted', account: { id: 'b'.repeat(32) } }] });
+    if (u.includes('dash.cloudflare.com/oauth2/revoke')) {
+      revokeForms.push(new URLSearchParams(opts.body)); return reply(200, {}); }
     if (u.includes('/d1/database?')) return reply(200, { success: true, result: [] });
-    if (u.endsWith('/d1/database')) return reply(200, { success: true, result: { uuid: 'db-uuid-1' } });
-    if (u.includes('/d1/database/db-uuid-1/query')) {
+    if (u.endsWith('/d1/database')) return reply(200, { success: true, result: { uuid: '12345678-1234-1234-1234-123456789abc' } });
+    if (u.includes('/query')) {
       const payload = JSON.parse(opts.body);
-      if (payload.sql.startsWith('INSERT INTO kv')) kv = payload.params[0];
-      if (payload.sql.startsWith('SELECT v FROM kv'))
-        return reply(200, { success: true, result: [{ results: kv ? [{ v: kv }] : [] }] });
+      if (payload.sql.startsWith('INSERT INTO kv')) {
+        if (payload.params.length >= 2) {
+          if (kvMap.has(payload.params[0]) && !payload.sql.includes('ON CONFLICT'))
+            return reply(200, { success: false, errors: [{ code: 7500, message: 'UNIQUE constraint failed' }] });
+          kvMap.set(payload.params[0], payload.params[1]);
+        } else { kv = payload.params[0]; kvMap.set('db', kv); }
+      }
+      if (payload.sql.startsWith('UPDATE kv')) kvMap.set(payload.params[1], payload.params[0]);
+      if (payload.sql.startsWith('DELETE FROM kv')) kvMap.delete(payload.params[0]);
+      if (payload.sql.startsWith('SELECT v FROM kv')) {
+        const v = kvMap.get(payload.params[0] || 'db');
+        return reply(200, { success: true, result: [{ results: v ? [{ v }] : [] }] });
+      }
       return reply(200, { success: true, result: [{ results: [] }] });
     }
-    if (u.includes('/ai/run/'))
+    if (u.includes('/ai/run/')) { globalThis.__oauthAiCalls++;
       return reply(200, { success: true, result: { response: JSON.stringify(aiResult('觀察')),
-        usage: { neurons: 35, prompt_tokens: 2000, completion_tokens: 600 } } });
+        usage: { neurons: 35, prompt_tokens: 2000, completion_tokens: 600 } } }); }
     throw new Error('unexpected fetch ' + u);
   };
   const state = loc.searchParams.get('state');
@@ -734,6 +798,52 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
   const gotSave = await worker.fetch(new Request('https://play.dreamtavern.party/api/oauth/save',
     { headers: authH }), envOauth);
   ok((await gotSave.json()).db.profile.name === '雲端旅人', 'OAuth存檔由玩家D1讀回');
+  // OAuth 冪等（記錄存玩家自己 D1）+ 絕對到期 + 登出撤銷
+  const authH2 = { authorization: 'Bearer ' + putJ.session_blob, 'content-type': 'application/json' };
+  const oc = await (await worker.fetch(new Request('https://x/api/byok/create', { method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ world_id: 's01', char_name: '雲端旅人', gender: '不透露',
+      profile: { name: '雲端旅人', gender: '不透露', completed_worlds: [] } }) }), env)).json();
+  const oauthIdemBody = { save: oc.save, action: '觀察四周', recent: [oc.turn],
+    story_length: 'short', profile: { completed_worlds: [] }, idempotency_key: 'oauth-idem-key-001' };
+  const oi1 = await worker.fetch(new Request('https://play.dreamtavern.party/api/oauth/turn',
+    { method: 'POST', headers: authH2, body: JSON.stringify(oauthIdemBody) }), envOauth);
+  const oauthAiAfter = globalThis.__oauthAiCalls;
+  const oi2 = await worker.fetch(new Request('https://play.dreamtavern.party/api/oauth/turn',
+    { method: 'POST', headers: authH2, body: JSON.stringify(oauthIdemBody) }), envOauth);
+  const oi2j = await oi2.json();
+  ok(oi1.status === 200 && oi2.status === 200 && oi2j.idempotent_replay === true
+     && globalThis.__oauthAiCalls === oauthAiAfter, 'OAuth冪等重送回放唔重複消耗');
+  ok([...kvMap.keys()].some(k => k.startsWith('idem:')), 'OAuth冪等記錄存玩家自己D1');
+  const oi3 = await worker.fetch(new Request('https://play.dreamtavern.party/api/oauth/turn',
+    { method: 'POST', headers: authH2, body: JSON.stringify({ ...oauthIdemBody, action: '另一行動' }) }), envOauth);
+  ok(oi3.status === 409, 'OAuth同冪等鍵唔同請求409');
+  const sealForTest = async obj => {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('mock-secret:oauth-cookie'));
+    const key = await crypto.subtle.importKey('raw', digest, 'AES-GCM', false, ['encrypt']);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(obj)));
+    const b64 = b => Buffer.from(b).toString('base64url');
+    return b64(iv) + '.' + b64(new Uint8Array(ct));
+  };
+  const expiredBlob = await sealForTest({ a: 'oauth-access', r: 'oauth-refresh',
+    e: Date.now() + 900000, abs: Date.now() - 1000, acct: 'b'.repeat(32), db: '' });
+  const meExpired = await worker.fetch(new Request('https://play.dreamtavern.party/api/oauth/me',
+    { headers: { authorization: 'Bearer ' + expiredBlob } }), envOauth);
+  ok(meExpired.status === 401 && (await meExpired.json()).code === 'OAUTH-ABSOLUTE-EXPIRED',
+     'OAuth絕對到期30日後拒絕');
+  const legacyBlob = await sealForTest({ a: 'oauth-access', r: 'oauth-refresh',
+    e: Date.now() + 900000, acct: 'b'.repeat(32), db: '' });
+  const meLegacy = await worker.fetch(new Request('https://play.dreamtavern.party/api/oauth/me',
+    { headers: { authorization: 'Bearer ' + legacyBlob } }), envOauth);
+  const meLegacyJ = await meLegacy.json();
+  ok(meLegacy.status === 200 && !!meLegacyJ.session_blob, 'OAuth舊blob遷移補絕對到期並回傳新blob');
+  const logoutRes = await worker.fetch(new Request('https://play.dreamtavern.party/api/oauth/logout',
+    { method: 'POST', headers: authH2 }), envOauth);
+  const logoutJ = await logoutRes.json();
+  ok(logoutRes.status === 200 && logoutJ.revoked >= 1
+     && revokeForms.some(f => f.get('token_type_hint') === 'refresh_token' && f.get('token')),
+     'OAuth登出向官方endpoint撤銷refresh token');
   const login2 = await worker.fetch(new Request('https://play.dreamtavern.party/oauth/login'), envOauth);
   const loc2 = new URL(login2.headers.get('location'));
   const cookie2 = (login2.headers.get('set-cookie') || '').split(';')[0];
@@ -754,6 +864,24 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
   delete globalThis.fetch;
 }
 
+// PIN 冪等：回合+重新生成同 key 重送回放，AI 只 call 一次
+{
+  const aiBefore = globalThis.__aiCalls;
+  const t1 = await call(`/api/saves/${saveId}/turn`, 'POST',
+    { action: '冪等測試行動', idempotency_key: 'pin-idem-key-00001' });
+  const t2 = await call(`/api/saves/${saveId}/turn`, 'POST',
+    { action: '冪等測試行動', idempotency_key: 'pin-idem-key-00001' });
+  ok(t1.status === 200 && t2.j.idempotent_replay === true && globalThis.__aiCalls === aiBefore + 1,
+     'PIN回合冪等重送回放AI只call一次');
+  const t3 = await call(`/api/saves/${saveId}/turn`, 'POST',
+    { action: '唔同行動', idempotency_key: 'pin-idem-key-00001' });
+  ok(t3.status === 409 && globalThis.__aiCalls === aiBefore + 1, 'PIN同冪等鍵唔同請求409');
+  const aiBeforeRegen = globalThis.__aiCalls;
+  const g1 = await call(`/api/saves/${saveId}/regenerate`, 'POST', { idempotency_key: 'pin-regen-key-0001' });
+  const g2 = await call(`/api/saves/${saveId}/regenerate`, 'POST', { idempotency_key: 'pin-regen-key-0001' });
+  ok(g1.status === 200 && g2.j.idempotent_replay === true && globalThis.__aiCalls === aiBeforeRegen + 1,
+     'PIN重新生成冪等重送回放AI只call一次');
+}
 const worlds = await call('/api/worlds');
 ok(worlds.j.count === 95 && worlds.j.advanced_unlocked, '95界+解鎖狀態');
 console.log(fail ? `mock FAIL (${fail})` : 'mock ALL PASS');

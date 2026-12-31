@@ -1,7 +1,7 @@
 // 前端 DOM stub 驗證：序章捲動揭示、夢門卡、捲動流、行動卡摺疊、reveal、選項面板。
 import vm from 'node:vm';
-import { HTML } from '../src/static.js';
-const script = HTML.match(/<script>([\s\S]*)<\/script>/)[1];
+import { HTML, APP_JS, APP_CSS } from '../src/static.js';
+const script = APP_JS;
 const els = {};
 const mkEl = () => ({ innerHTML: '', textContent: '', value: '', style: { setProperty() {} },
   setAttribute() {}, focus() {}, setSelectionRange() {}, scrollHeight: 60, offsetTop: 0 });
@@ -78,7 +78,7 @@ ok(els.app.innerHTML.includes('載入更早回合'), '載入更早掣');
 ok(els.app.innerHTML.includes('actionCard'), '行動卡');
 for (const k of ['體魄','心智','機運','魅力','正義','暴力','名聲','隱密','血量','氣脈','狀態'])
   ok(els.app.innerHTML.includes(k), '行動卡有' + k);
-ok(els.app.innerHTML.includes('jumpBtns') && els.app.innerHTML.includes('jumpTurn(-1)'), '上下捷徑掣');
+ok(els.app.innerHTML.includes('jumpBtns') && els.app.innerHTML.includes('data-act="jumpTurn" data-arg="-1"'), '上下捷徑掣');
 ok(els.app.innerHTML.includes('toBottom') && els.app.innerHTML.includes('回到底部'), '回到底部pill');
 ok(els.app.innerHTML.includes('charCount') && els.app.innerHTML.includes('0/500'), '輸入字數顯示');
 ok(els.app.innerHTML.includes('optFab') && els.app.innerHTML.includes('選項'), '浮動選項掣');
@@ -132,9 +132,9 @@ ctx.render();
 ok(els.topbar.innerHTML.includes('gearBtn') && els.topbar.innerHTML.includes('事務選單'), '右上角齒輪開事務選單');
 ok(!els.app.innerHTML.includes('>事務</button>') && !els.app.innerHTML.includes('class="affair"'), '底部無事務文字掣');
 ok(els.app.innerHTML.includes('>送出</button>') && els.app.innerHTML.includes('inputWrap'), '送出掣+輸入欄同行對齊結構');
-ok(HTML.includes('.optFab{') && HTML.includes('white-space:nowrap') && HTML.includes('width:60px;height:60px'), '選項掣橫排唔斷行CSS');
-ok(HTML.includes('.jumpBtns button{width:40px;height:40px') && HTML.includes('backdrop-filter:blur(8px)'), '上下捷徑40px毛玻璃');
-ok(HTML.includes('bottom:calc(var(--dockH,98px) + 82px'), '回到底部pill跟輸入高度聯動唔壓行動卡');
+ok(APP_CSS.includes('.optFab{') && APP_CSS.includes('white-space:nowrap') && APP_CSS.includes('width:60px;height:60px') && HTML.includes('/assets/app.css') && HTML.includes('/assets/app.js'), '選項掣橫排唔斷行CSS');
+ok(APP_CSS.includes('.jumpBtns button{width:40px;height:40px') && APP_CSS.includes('backdrop-filter:blur(8px)'), '上下捷徑40px毛玻璃');
+ok(APP_CSS.includes('bottom:calc(var(--dockH,98px) + 82px'), '回到底部pill跟輸入高度聯動唔壓行動卡');
 ok(els.app.innerHTML.includes('主線第1/12章'), '行動卡顯示主線第X/12章');
 // 事務抽屜：存檔管理 + 匯出自訂幻夢條件顯示
 ctx.S.drawer = true; ctx.S.panel = null; ctx.renderLayers();
@@ -156,7 +156,7 @@ ctx.S.profile = { name: '測試旅人', gender: '不透露', completed_worlds: [
 ctx.S.view = 'atlas'; ctx.S.atlasTab = 'starter'; ctx.render();
 ok(!els.app.innerHTML.includes('世界觀') || els.app.innerHTML.includes('唔劇透'), '圖鑑唔顯示世界觀劇透');
 ok(!els.app.innerHTML.includes('角色名錄') && !els.app.innerHTML.includes('主線三章'), '圖鑑無角色名錄/主線章節入口');
-ok(els.app.innerHTML.includes('<img src="/img/world/s01?v=3"') && els.app.innerHTML.includes('loading="lazy"') && els.app.innerHTML.includes('onerror'), '圖鑑卡有世界圖lazy載入+漸變fallback');
+ok(els.app.innerHTML.includes('<img src="/img/world/s01?v=3"') && els.app.innerHTML.includes('loading="lazy"') && els.app.innerHTML.includes('data-remove-on-error'), '圖鑑卡有世界圖lazy載入+漸變fallback');
 ctx.S.detail = { world: ctx.S.worlds[0], completed: false }; ctx.S.view = 'detail'; ctx.render();
 ok(!els.app.innerHTML.includes('劇透') && !els.app.innerHTML.includes('秘密：'), '世界詳情無劇透內容');
 // 自訂世界門檻提示
@@ -303,13 +303,13 @@ ok(!richHtml.includes('<script>'), 'rich XSS escape');
 // 輸入清除 + 浮動掣避讓 CSS/JS
 ok(script.includes('S.clearInput=true') && script.includes("cc.textContent='0/500'"), '成功送出清輸入欄+字數歸零');
 ok(script.includes('S.pendingAction=action'), '生成失敗保留輸入');
-ok(HTML.includes('var(--dockH,98px)') && script.includes("setProperty('--dockH'"), '浮動掣跟輸入高度聯動避讓');
-ok(HTML.includes('--dlg:') && HTML.includes('--skill:') && HTML.includes('--item:'), '三主題分色變數');
+ok(APP_CSS.includes('var(--dockH,98px)') && script.includes("setProperty('--dockH'"), '浮動掣跟輸入高度聯動避讓');
+ok(APP_CSS.includes('--dlg:') && APP_CSS.includes('--skill:') && APP_CSS.includes('--item:'), '三主題分色變數');
 
 
 // 登入頁移除自定API/教學掣 + BYOK表單(後端保留) + 頂欄額度 + 登出清除token
 ctx.S.mode = 'pin'; ctx.S.view = 'login'; ctx.render();
-ok(els.app.innerHTML.includes('使用 Cloudflare 登入') && els.app.innerHTML.includes('startOAuth(this)')
+ok(els.app.innerHTML.includes('使用 Cloudflare 登入') && els.app.innerHTML.includes('data-act="startOAuth"')
    && els.app.innerHTML.includes('館主入口') && els.app.innerHTML.includes('id="pin"')
    && els.app.innerHTML.includes('請念開門咒語') && !els.app.innerHTML.includes('輸入 6 位 PIN')
    && !els.app.innerHTML.includes('inputmode="numeric"'),
@@ -328,22 +328,22 @@ ok(els.topbar.innerHTML.includes('自定 API'), 'BYOK頂欄額度顯示自定API
 await ctx.logout();
 ok(ctx.S.mode === 'pin' && ctx.S.view === 'login' && !ctx.localStorage.store['hm_byok'],
   'BYOK登出清除本地token回PIN頁');
-ok(HTML.includes("localStorage.setItem('hm_oauth'") && HTML.includes("authorization='Bearer '")
-   && HTML.includes("cache:'no-store'") && HTML.includes('history.replaceState') && !HTML.includes('/api/oauth/claim'),
+ok(script.includes("localStorage.setItem('hm_oauth'") && script.includes("authorization='Bearer '")
+   && script.includes("cache:'no-store'") && script.includes('history.replaceState') && !script.includes('/api/oauth/claim'),
    'OAuth blob存localStorage+Authorization header+清fragment，唔經伺服器claim');
-ok(HTML.includes('hm_oauth_diag') && HTML.includes('oauthDiagText') && HTML.includes('oauthMemBlob')
-   && HTML.includes('S.loginErr') && HTML.includes('/oauth/login?t='),
+ok(script.includes('hm_oauth_diag') && script.includes('oauthDiagText') && script.includes('oauthMemBlob')
+   && script.includes('S.loginErr') && script.includes('/oauth/login?t='),
    'OAuth診斷碼顯示+記憶體blob後備+登入錯誤唔靜默');
-ok(HTML.includes('Cloudflare 登入已完成，但遊戲載入失敗') && HTML.includes('idb timeout'),
+ok(script.includes('Cloudflare 登入已完成，但遊戲載入失敗') && script.includes('idb timeout'),
    'OAuth boot失敗唔靜默回PIN登入+本地儲存逾時fallback');
-ok(HTML.includes('正在入館…') && HTML.includes('enterOverlay') && HTML.includes('showEntering')
-   && HTML.includes('hideEntering') && HTML.includes('正在確認授權…')
-   && HTML.includes('正在讀取你的存檔…') && HTML.includes('正在推開夢門…')
-   && HTML.includes('勿重複按下登入'),
+ok(script.includes('正在入館…') && script.includes('enterOverlay') && script.includes('showEntering')
+   && script.includes('hideEntering') && script.includes('正在確認授權…')
+   && script.includes('正在讀取你的存檔…') && script.includes('正在推開夢門…')
+   && script.includes('勿重複按下登入'),
    'OAuth授權後全屏載入畫面+階段提示');
-ok(HTML.includes('function startOAuth') && HTML.includes('oauthBusy')
-   && HTML.includes("btn.disabled=true") && HTML.includes('正在前往授權…')
-   && HTML.includes('ev.persisted'),
+ok(script.includes('function startOAuth') && script.includes('oauthBusy')
+   && script.includes("btn.disabled=true") && script.includes('正在前往授權…')
+   && script.includes('ev.persisted'),
    '登入掣按下disabled防重複+bfcache返回回復');
 console.log(fail ? `frontend FAIL (${fail})` : 'frontend ALL PASS');
 process.exit(fail ? 1 : 0);

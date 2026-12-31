@@ -14,7 +14,8 @@ payload = base64.b64encode(gzip.compress(json.dumps(
     {"modules": modules, "schema": schema},
     ensure_ascii=False).encode(), 9)).decode()
 
-DEPLOY_JS = """
+ENABLE_WORKERS_DEV = "--enable-workers-dev" in sys.argv
+DEPLOY_JS = ("const ENABLE_WORKERS_DEV = " + ("true" if ENABLE_WORKERS_DEV else "false") + ";\n") + """
   const accounts = await cloudflare.request({method:'GET', path:'/accounts'});
   const aid = accounts.result[0].id;
   let dbs = await cloudflare.request({method:'GET', path:`/accounts/${aid}/d1/database`, query:{per_page:100}});
@@ -39,7 +40,8 @@ DEPLOY_JS = """
   let newPin = null;
   if (firstDeploy) {
     // PIN/secret 只喺部署當刻生成，唔入 staged payload（D1 staging 表唔會存秘密）
-    newPin = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b % 10).join('');
+    const pinAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+    newPin = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => pinAlphabet[b % pinAlphabet.length]).join('');
     const secretBytes = crypto.getRandomValues(new Uint8Array(32));
     const newSecret = Array.from(secretBytes, b => b.toString(16).padStart(2, '0')).join('');
     bindings.push({type:'secret_text', name:'GAME_PIN', text: newPin});
@@ -52,10 +54,9 @@ DEPLOY_JS = """
   for (const [name, src] of Object.entries(P.modules))
     form.append(name, new Blob([src], {type:'application/javascript+module'}), name);
   await cloudflare.request({method:'PUT', path:`/accounts/${aid}/workers/scripts/qianjie-mengxing`, body:form});
-  await cloudflare.request({method:'POST', path:`/accounts/${aid}/workers/scripts/qianjie-mengxing/subdomain`, body:{enabled:true, previews_enabled:false}});
-  const sub = await cloudflare.request({method:'GET', path:`/accounts/${aid}/workers/subdomain`});
+  await cloudflare.request({method:'POST', path:`/accounts/${aid}/workers/scripts/qianjie-mengxing/subdomain`, body:{enabled:ENABLE_WORKERS_DEV, previews_enabled:false}});
   return { deployed:true, firstDeploy, db: db.uuid,
-           url: 'https://qianjie-mengxing.' + sub.result.subdomain + '.workers.dev',
+           url: 'https://play.dreamtavern.party', workers_dev_enabled: ENABLE_WORKERS_DEV,
            pin: newPin };
 """
 

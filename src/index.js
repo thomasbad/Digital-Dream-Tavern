@@ -1,5 +1,5 @@
 import { WORLDS } from './worlds.js';
-import { HTML, TUTORIAL_HTML } from './static.js';
+import { HTML, TUTORIAL_HTML, APP_JS, APP_CSS, TUTORIAL_CSS } from './static.js';
 import { getWorldBible, bibleContext, customWorldObject, getCustomBible, customSeed, CUSTOM_SPEC_VERSION } from './bible.js';
 
 const REALMS = ['入夢','立足','行遠','凝界','跨海','鎮域','掌局','立規','極境'];
@@ -8,7 +8,7 @@ const SKILL_SOURCES = ['學藝','拜師','頓悟','傳承','實戰領悟'];
 const ITEM_SOURCES = ['拾取','購買','打造','受贈','戰利品','交換'];
 const SKILL_CAP = 50, BAG_CAP = 100;
 const SEC_HEADERS = {
-  'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://play.dreamtavern.party; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  'content-security-policy': "default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'; img-src 'self' data: https://play.dreamtavern.party; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; worker-src 'none'; manifest-src 'none'",
   'x-content-type-options': 'nosniff',
   'x-frame-options': 'DENY',
   'strict-transport-security': 'max-age=31536000; includeSubDomains',
@@ -56,6 +56,52 @@ async function checkRate(env, key, limit, windowMs) {
   } catch { return true; } // 限流表故障唔好拖冧成個遊戲（PIN 鎖另有 login_attempts）
 }
 const clientIp = req => req.headers.get('cf-connecting-ip') || 'unknown';
+
+// ---------- AI 回合冪等（防雙擊/重試重複消耗額度） ----------
+// key 由前端每回合生成；同 key+同請求重送只回放已完成結果，處理中回 409。
+// BYOK 回應以 AES-GCM 加密後暫存館主 D1（24 小時）；OAuth 回應存玩家自己 D1；
+// PIN 回應存館主 D1（存檔本身已在此）。過期列在 claim 時順手清理。
+const IDEM_TTL = 86400000, IDEM_PENDING_MS = 600000;
+const idemKeyOf = body => { const k = str(body?.idempotency_key, 80);
+  return /^[A-Za-z0-9_-]{16,80}$/.test(k) ? k : ''; };
+async function sha256Hex(text) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+const idemHash = parts => sha256Hex(JSON.stringify(parts));
+async function idemBegin(env, scope, key, hash) {
+  if (!key) return { mode: 'none' };
+  const now = Date.now();
+  try { await env.DB.prepare('DELETE FROM idempotency_keys WHERE expires_at<?').bind(now).run(); } catch {}
+  try {
+    await env.DB.prepare('INSERT INTO idempotency_keys(scope,k,request_hash,status,response_json,created_at,updated_at,expires_at) VALUES(?,?,?,\'pending\',\'\',?,?,?)')
+      .bind(scope, key, hash, now, now, now + IDEM_TTL).run();
+    return { mode: 'claimed' };
+  } catch {}
+  const row = await env.DB.prepare('SELECT * FROM idempotency_keys WHERE scope=? AND k=?').bind(scope, key).first();
+  if (!row) return { mode: 'claimed' }; // 競態下對方已清理，視為可執行（前端 pendingTurn 兜底）
+  if (!timingSafeEq(row.request_hash, hash)) return { mode: 'conflict' };
+  if (row.status === 'done') return { mode: 'replay', response: row.response_json };
+  if (now - row.updated_at > IDEM_PENDING_MS) {
+    const upd = await env.DB.prepare('UPDATE idempotency_keys SET updated_at=?, expires_at=? WHERE scope=? AND k=? AND updated_at=?')
+      .bind(now, now + IDEM_TTL, scope, key, row.updated_at).run();
+    if (upd?.meta?.changes) return { mode: 'claimed' };
+  }
+  return { mode: 'pending' };
+}
+async function idemComplete(env, scope, key, responseText) {
+  if (!key) return;
+  const now = Date.now();
+  await env.DB.prepare('UPDATE idempotency_keys SET status=\'done\', response_json=?, updated_at=?, expires_at=? WHERE scope=? AND k=?')
+    .bind(responseText, now, now + IDEM_TTL, scope, key).run();
+}
+async function idemFail(env, scope, key) {
+  if (!key) return;
+  try { await env.DB.prepare('DELETE FROM idempotency_keys WHERE scope=? AND k=? AND status=\'pending\'').bind(scope, key).run(); } catch {}
+}
+const idemPendingErr = () => err('這一回合正在處理中，請稍候片刻再試，不會重複消耗額度。', 409);
+const idemConflictErr = () => err('冪等鍵已用於另一請求，請重新送出。', 409);
+
 // CSRF：mutating 請求若帶 Origin / Sec-Fetch-Site，必須同源（無 header 嘅非瀏覽器 client 放行，靠 auth 本身）
 function csrfOk(req) {
   const origin = req.headers.get('origin');
@@ -92,6 +138,7 @@ async function ensureSchema(env) {
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS profile (id INTEGER PRIMARY KEY CHECK(id=1), name TEXT DEFAULT '', gender TEXT DEFAULT '', prologue_done_at INTEGER DEFAULT 0, completed_worlds_json TEXT DEFAULT '[]', last_world_id TEXT DEFAULT '')`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS world_images (world_id TEXT PRIMARY KEY, mime TEXT DEFAULT 'image/webp', data TEXT NOT NULL, updated_at INTEGER DEFAULT 0)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS rate_limits (k TEXT PRIMARY KEY, window_start INTEGER DEFAULT 0, count INTEGER DEFAULT 0)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS idempotency_keys (scope TEXT NOT NULL, k TEXT NOT NULL, request_hash TEXT NOT NULL, status TEXT NOT NULL, response_json TEXT DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, PRIMARY KEY(scope,k))`),
   ]);
   try { await env.DB.prepare(`ALTER TABLE profile ADD COLUMN completed_worlds_json TEXT DEFAULT '[]'`).run(); } catch {}
   try { await env.DB.prepare(`ALTER TABLE profile ADD COLUMN last_world_id TEXT DEFAULT ''`).run(); } catch {}
@@ -1089,8 +1136,22 @@ async function handleByok(path, body, env, req) {
     if (!action) return err('行動不可空白。');
     const recent = (Array.isArray(body.recent) ? body.recent : []).slice(-3)
       .map(t => ({ action: str(t.action, 500), narrative: str(t.narrative, 4000) }));
-    const { result, completed, story_length, narrative_chars } = await doAiTurn(env, save, action, undefined,
-      { byok: creds, recent, profile: prof, storyLength: body.story_length === 'long' ? 'long' : 'short' });
+    const idemKey = idemKeyOf(body);
+    const idemScope = 'byok:' + (await sha256Hex(creds.accountId)).slice(0, 32);
+    const idemReqHash = await idemHash(['byok-turn', save.id, action, body.story_length || 'short']);
+    const idem = await idemBegin(env, idemScope, idemKey, idemReqHash);
+    if (idem.mode === 'conflict') return idemConflictErr();
+    if (idem.mode === 'pending') return idemPendingErr();
+    if (idem.mode === 'replay') {
+      const sealed = await unsealCookie(env, idem.response);
+      if (sealed) return json({ ...sealed, idempotent_replay: true });
+      return idemPendingErr();
+    }
+    let result, completed, story_length, narrative_chars;
+    try {
+      ({ result, completed, story_length, narrative_chars } = await doAiTurn(env, save, action, undefined,
+        { byok: creds, recent, profile: prof, storyLength: body.story_length === 'long' ? 'long' : 'short' }));
+    } catch (e) { await idemFail(env, idemScope, idemKey); throw e; }
     save.turn_count += 1; save.updated_at = Date.now();
     save.realm = clamp(1 + Math.floor(save.turn_count / 15), 1, 9);
     save.realm_name = REALMS[save.realm - 1];
@@ -1098,9 +1159,11 @@ async function handleByok(path, body, env, req) {
       check: result.check || {},
       consequences: (result.consequences || []).map(c => str(c, 160)).slice(0, 10),
       state: save.state };
-    return json({ ok: true, save: byokPublicSave(save), turn, completed, story_length, narrative_chars,
+    const byokOut = { ok: true, save: byokPublicSave(save), turn, completed, story_length, narrative_chars,
       profile: completed ? byokProfileAfterCompletion(prof, completed.world_id, completed.custom) : prof,
-      usage: { byok: true } });
+      usage: { byok: true } };
+    if (idemKey) await idemComplete(env, idemScope, idemKey, await sealCookie(env, byokOut));
+    return json(byokOut);
   }
   return err('找不到這個入口。', 404);
 }
@@ -1142,12 +1205,13 @@ const oauthCookie = (name, value, maxAge) =>
   `${name}=${encodeURIComponent(value)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
 // state 只存玩家瀏覽器 cookie（加密、15 分鐘）；登入 session 亦只存玩家瀏覽器。
 const OAUTH_STATE_TTL = 900000;
+const OAUTH_ABS_TTL = 30 * 86400000; // 登入絕對到期 30 日，refresh 唔延長
 function oauthErrorPage(msg, code) {
   if (code) msg += '（錯誤碼 ' + code + '）';
   return new Response('<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-    + '<title>電子幻夢館</title><body style="background:#0b0e14;color:#e8e2d4;font-family:sans-serif;padding:40px 22px;line-height:1.8">'
-    + '<h1 style="font-size:22px">登入未完成</h1><p>' + msg + '</p>'
-    + '<p><a style="color:#f5c542" href="/">返回登入頁</a></p></body></html>',
+    + '<title>電子幻夢館</title><link rel="stylesheet" href="/assets/app.css">'
+    + '<body class="oauthErrPage"><h1>登入未完成</h1><p>' + msg + '</p>'
+    + '<p><a href="/">返回登入頁</a></p></body></html>',
     { status: 400, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...SEC_HEADERS } });
 }
 async function oauthTokenRequest(env, params) {
@@ -1199,13 +1263,16 @@ async function oauthSession(req, env) {
   const sess = await unsealCookie(env, blob);
   if (!sess?.a || !/^[a-f0-9]{32}$/.test(sess.acct || '') || (sess.db && !/^[a-f0-9-]{36}$/.test(sess.db)))
     return { sess: null, code: 'OAUTH-SESSION' };
+  if (sess.abs && sess.abs <= Date.now()) return { sess: null, code: 'OAUTH-ABSOLUTE-EXPIRED' };
   const got = { sess, blob, dirty: migrated, code: '' };
+  if (!sess.abs) { sess.abs = Date.now() + OAUTH_ABS_TTL; got.dirty = true; } // 舊 blob 遷移：由首次見到起計 30 日
   if (sess.e && sess.e > Date.now() + 30000) return got;
   if (sess.r && env.OAUTH_CLIENT_SECRET) {
     const j = await oauthTokenRequest(env, { grant_type: 'refresh_token', refresh_token: sess.r });
     if (j) {
       got.sess = { a: j.access_token, r: j.refresh_token || sess.r,
-        e: Date.now() + (Number(j.expires_in) || 900) * 1000, acct: sess.acct, db: sess.db || '' };
+        e: Math.min(Date.now() + (Number(j.expires_in) || 900) * 1000, sess.abs),
+        abs: sess.abs, acct: sess.acct, db: sess.db || '' };
       got.dirty = true;
       return got;
     }
@@ -1242,6 +1309,16 @@ async function ensurePlayerDb(sess) {
   await playerD1(sess, 'CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
   return dbId;
 }
+async function oauthRevoke(env, token, hint) {
+  if (!token || !env.OAUTH_CLIENT_SECRET) return false;
+  try {
+    const res = await fetch('https://dash.cloudflare.com/oauth2/revoke', {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ client_id: OAUTH_CLIENT_ID,
+        client_secret: String(env.OAUTH_CLIENT_SECRET), token, token_type_hint: hint }).toString() });
+    return res.ok;
+  } catch { return false; }
+}
 async function handleOauthApi(path, req, body, env) {
   if (path === '/api/oauth/me') {
     const got = await oauthSession(req, env);
@@ -1249,8 +1326,15 @@ async function handleOauthApi(path, req, body, env) {
     return json(await oauthBlobOut(env, got, { ok: true, mode: 'oauth' }));
   }
   if (path === '/api/oauth/logout' && req.method === 'POST') {
-    // 登入狀態只存玩家瀏覽器，前端清除 localStorage；此處只清舊 cookie。
-    return json({ ok: true }, 200, { 'set-cookie': oauthCookie('qj_oauth', '', 0) });
+    // 登出即向 Cloudflare 撤銷 refresh + access token（官方 revoke endpoint），
+    // 前端同時清除 localStorage；此處亦清舊 cookie。撤銷失敗唔阻登出。
+    const auth = req.headers.get('authorization') || '';
+    const blob = auth.startsWith('Bearer ') ? auth.slice(7).trim() : cookieVal(req, 'qj_oauth');
+    const sess = blob ? await unsealCookie(env, blob) : null;
+    let revoked = 0;
+    if (sess?.r && await oauthRevoke(env, sess.r, 'refresh_token')) revoked++;
+    if (sess?.a && await oauthRevoke(env, sess.a, 'access_token')) revoked++;
+    return json({ ok: true, revoked }, 200, { 'set-cookie': oauthCookie('qj_oauth', '', 0) });
   }
   const got = await oauthSession(req, env);
   if (!got.sess) return json({ error: '登入已過期，請重新使用 Cloudflare 登入。', code: got.code || 'OAUTH-SESSION' }, 401);
@@ -1264,18 +1348,59 @@ async function handleOauthApi(path, req, body, env) {
     if (!action) return err('行動不可空白。');
     const recent = (Array.isArray(body.recent) ? body.recent : []).slice(-3)
       .map(t => ({ action: str(t.action, 500), narrative: str(t.narrative, 4000) }));
-    const { result, completed, story_length, narrative_chars } = await doAiTurn(env, save, action, undefined,
-      { byok: { accountId: sess.acct, token: sess.a }, recent, profile: prof,
-        storyLength: body.story_length === 'long' ? 'long' : 'short' });
+    const idemKey = idemKeyOf(body);
+    const idemReqHash = await idemHash(['oauth-turn', sess.acct, save.id, action, body.story_length || 'short']);
+    let idemKvKey = '';
+    if (idemKey) {
+      const hadDb0 = !!sess.db;
+      await ensurePlayerDb(sess);
+      if (!hadDb0 && sess.db) got.dirty = true;
+      idemKvKey = 'idem:' + (await sha256Hex(sess.acct + ':' + idemKey)).slice(0, 48);
+      const now = Date.now();
+      let claimed = true;
+      try {
+        await playerD1(sess, 'INSERT INTO kv(k,v) VALUES(?,?)',
+          [idemKvKey, JSON.stringify({ h: idemReqHash, st: 'pending', at: now, exp: now + IDEM_TTL })]);
+      } catch { claimed = false; }
+      if (!claimed) {
+        const rows = await playerD1(sess, 'SELECT v FROM kv WHERE k=?', [idemKvKey]);
+        let rec = null; try { rec = JSON.parse(rows[0]?.v || 'null'); } catch {}
+        if (!rec || rec.exp < now) {
+          await playerD1(sess, 'INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v',
+            [idemKvKey, JSON.stringify({ h: idemReqHash, st: 'pending', at: now, exp: now + IDEM_TTL })]);
+        } else if (!timingSafeEq(rec.h || '', idemReqHash)) return idemConflictErr();
+        else if (rec.st === 'done' && rec.resp)
+          return json(await oauthBlobOut(env, got, { ...rec.resp, idempotent_replay: true }));
+        else if (now - (rec.at || 0) > IDEM_PENDING_MS) {
+          await playerD1(sess, 'UPDATE kv SET v=? WHERE k=?',
+            [JSON.stringify({ h: idemReqHash, st: 'pending', at: now, exp: now + IDEM_TTL }), idemKvKey]);
+        } else return idemPendingErr();
+      }
+    }
+    let result, completed, story_length, narrative_chars;
+    try {
+      ({ result, completed, story_length, narrative_chars } = await doAiTurn(env, save, action, undefined,
+        { byok: { accountId: sess.acct, token: sess.a }, recent, profile: prof,
+          storyLength: body.story_length === 'long' ? 'long' : 'short' }));
+    } catch (e) {
+      if (idemKvKey) { try { await playerD1(sess, 'DELETE FROM kv WHERE k=?', [idemKvKey]); } catch {} }
+      throw e;
+    }
     save.turn_count += 1; save.updated_at = Date.now();
     save.realm = clamp(1 + Math.floor(save.turn_count / 15), 1, 9);
     save.realm_name = REALMS[save.realm - 1];
     const turn = { n: save.turn_count, action, narrative: str(result.narrative, 4000),
       check: result.check || {}, consequences: (result.consequences || []).map(c => str(c, 160)).slice(0, 10),
       state: save.state };
-    return json(await oauthBlobOut(env, got, { ok: true, save: byokPublicSave(save), turn, completed, story_length, narrative_chars,
+    const oauthOut = { ok: true, save: byokPublicSave(save), turn, completed, story_length, narrative_chars,
       profile: completed ? byokProfileAfterCompletion(prof, completed.world_id, completed.custom) : prof,
-      usage: { oauth: true } }));
+      usage: { oauth: true } };
+    if (idemKvKey) {
+      const now2 = Date.now();
+      try { await playerD1(sess, 'UPDATE kv SET v=? WHERE k=?',
+        [JSON.stringify({ h: idemReqHash, st: 'done', at: now2, exp: now2 + IDEM_TTL, resp: oauthOut }), idemKvKey]); } catch {}
+    }
+    return json(await oauthBlobOut(env, got, oauthOut));
   }
   if (path === '/api/oauth/save' && req.method === 'GET') {
     const hadDb = !!sess.db;
@@ -1302,6 +1427,16 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     const path = url.pathname;
+    const asset = { '/assets/app.js': [APP_JS, 'text/javascript; charset=utf-8'],
+      '/assets/app.css': [APP_CSS, 'text/css; charset=utf-8'],
+      '/assets/tutorial.css': [TUTORIAL_CSS, 'text/css; charset=utf-8'] }[path];
+    if (asset && req.method === 'GET') {
+      const etag = '"' + (await sha256Hex(asset[0])).slice(0, 32) + '"';
+      if (req.headers.get('if-none-match') === etag)
+        return new Response(null, { status: 304, headers: { etag, ...SEC_HEADERS } });
+      return new Response(asset[0], { headers: { ...SEC_HEADERS, etag,
+        'content-type': asset[1], 'cache-control': 'public, max-age=0, must-revalidate' } });
+    }
     const mImg = path.match(/^\/img\/(world|npc)\/([a-z][0-9]{2})$/) ||
       path.match(/^\/img\/(portal)\/(hero|logo-full|worlds|bg)$/);
     if (mImg && req.method === 'GET') {
@@ -1356,8 +1491,10 @@ export default {
       const acct = resolved.acct;
       if (!acct)
         return oauthErrorPage('未能確認你的 Cloudflare 帳戶，請返回登入頁重新登入。', resolved.code);
+      const absExp = Date.now() + OAUTH_ABS_TTL;
       const sess = { a: tok.access_token, r: tok.refresh_token || '',
-        e: Date.now() + (Number(tok.expires_in) || 900) * 1000, acct, db: '' };
+        e: Math.min(Date.now() + (Number(tok.expires_in) || 900) * 1000, absExp),
+        abs: absExp, acct, db: '' };
       const blob = await sealCookie(env, sess);
       const headers = new Headers({ ...SEC_HEADERS, location: '/?oauthv=3#oauth=' + encodeURIComponent(blob),
         'cache-control': 'no-store' });
@@ -1404,7 +1541,7 @@ export default {
         const glob = await env.DB.prepare('SELECT * FROM login_attempts WHERE ip=?').bind('__global__').first();
         if ((att && att.locked_until > Date.now()) || (glob && glob.locked_until > Date.now()))
           return err('嘗試太多次，請稍後再試。', 429);
-        if (!timingSafeEq(String(body.pin || '').slice(0, 64), String(env.GAME_PIN))) {
+        if (!timingSafeEq(String(body.pin || '').slice(0, 256), String(env.GAME_PIN))) {
           const fails = (att?.fails || 0) + 1;
           const locked = fails >= 5 ? Date.now() + Math.min(15 * 2 ** (fails - 5), 240) * 60000 : 0;
           await env.DB.prepare('INSERT INTO login_attempts(ip,fails,locked_until) VALUES(?,?,?) ON CONFLICT(ip) DO UPDATE SET fails=?, locked_until=?')
@@ -1693,10 +1830,24 @@ export default {
         if (sub === '/turn' && req.method === 'POST') {
           const action = str(body.action, 500).trim();
           if (!action) return err('行動不可空白。');
-          const { result, neurons, completed, story_length, narrative_chars } = await doAiTurn(env, save, action);
-          await recordTurn(env, save, action, str(result.narrative, 4000), result.check || {},
-            (result.consequences || []).map(c => str(c, 160)).slice(0, 10));
-          return json({ ok: true, neurons, usage: await getUsage(env), completed, story_length, narrative_chars });
+          const idemKey = idemKeyOf(body), idemScope = 'pin:' + save.id;
+          const idemReqHash = await idemHash(['pin-turn', save.id, action]);
+          const idem = await idemBegin(env, idemScope, idemKey, idemReqHash);
+          if (idem.mode === 'conflict') return idemConflictErr();
+          if (idem.mode === 'pending') return idemPendingErr();
+          if (idem.mode === 'replay') {
+            try { return json({ ...JSON.parse(idem.response), idempotent_replay: true }); }
+            catch { return idemPendingErr(); }
+          }
+          let turnOut;
+          try {
+            const { result, neurons, completed, story_length, narrative_chars } = await doAiTurn(env, save, action);
+            await recordTurn(env, save, action, str(result.narrative, 4000), result.check || {},
+              (result.consequences || []).map(c => str(c, 160)).slice(0, 10));
+            turnOut = { ok: true, neurons, usage: await getUsage(env), completed, story_length, narrative_chars };
+          } catch (e) { await idemFail(env, idemScope, idemKey); throw e; }
+          if (idemKey) await idemComplete(env, idemScope, idemKey, JSON.stringify(turnOut));
+          return json(turnOut);
         }
         if (sub === '/undo' && req.method === 'POST') {
           if (save.turn_count < 1) return err('未有回合可以回滾。');
@@ -1715,13 +1866,27 @@ export default {
           const last = await env.DB.prepare('SELECT * FROM turns WHERE save_id=? AND n=?').bind(save.id, save.turn_count).first();
           const prev = await env.DB.prepare('SELECT * FROM turns WHERE save_id=? AND n=?').bind(save.id, save.turn_count - 1).first();
           if (!last || !prev || !last.action) return err('找不到上一回合。');
+          const idemKey = idemKeyOf(body), idemScope = 'pin:' + save.id;
+          const idemReqHash = await idemHash(['pin-regen', save.id, last.n, last.action]);
+          const idem = await idemBegin(env, idemScope, idemKey, idemReqHash);
+          if (idem.mode === 'conflict') return idemConflictErr();
+          if (idem.mode === 'pending') return idemPendingErr();
+          if (idem.mode === 'replay') {
+            try { return json({ ...JSON.parse(idem.response), idempotent_replay: true }); }
+            catch { return idemPendingErr(); }
+          }
           save.state = migrateState(JSON.parse(prev.state_json), save.world_id);
           save.turn_count = save.turn_count - 1;
-          const { result, neurons, completed, story_length, narrative_chars } = await doAiTurn(env, save, last.action, last.n);
-          await env.DB.prepare('DELETE FROM turns WHERE save_id=? AND n=?').bind(save.id, last.n).run();
-          await recordTurn(env, save, last.action, str(result.narrative, 4000), result.check || {},
-            (result.consequences || []).map(c => str(c, 160)).slice(0, 10));
-          return json({ ok: true, neurons, usage: await getUsage(env), completed, story_length, narrative_chars });
+          let regenOut;
+          try {
+            const { result, neurons, completed, story_length, narrative_chars } = await doAiTurn(env, save, last.action, last.n);
+            await env.DB.prepare('DELETE FROM turns WHERE save_id=? AND n=?').bind(save.id, last.n).run();
+            await recordTurn(env, save, last.action, str(result.narrative, 4000), result.check || {},
+              (result.consequences || []).map(c => str(c, 160)).slice(0, 10));
+            regenOut = { ok: true, neurons, usage: await getUsage(env), completed, story_length, narrative_chars };
+          } catch (e) { await idemFail(env, idemScope, idemKey); throw e; }
+          if (idemKey) await idemComplete(env, idemScope, idemKey, JSON.stringify(regenOut));
+          return json(regenOut);
         }
         if (sub === '/travel' && req.method === 'POST') {
           const target = WORLDS.find(w => w.id === body.world_id);

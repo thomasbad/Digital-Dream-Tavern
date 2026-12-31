@@ -1,6 +1,4 @@
-export const HTML = `<!DOCTYPE html><html lang="zh-Hant" data-theme="night"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>電子幻夢館</title><style>
+export const APP_CSS = `
 :root{--fs:19px;--lh:1.9}
 html[data-theme="night"]{--bg:#12100e;--paper:#1b1815;--card:#221e1a;--card2:#2a251f;--ink:#e9e2d4;--mut:#a79c8a;--gold:#c9a45c;--goldink:#d8b878;--red:#c96a5a;--grn:#93b06e;--line:#3a332a;--input:#171410;--barbg:#100e0c;--shadow:rgba(0,0,0,.5);--dlg:#e8c87a;--skill:#7fd4c9;--item:#c9a7eb;--hero:#f0a868}
 html[data-theme="fog"]{--bg:#4e4f53;--paper:#5a5b60;--card:#636468;--card2:#6d6e73;--ink:#f4f1e9;--mut:#d3cfc4;--gold:#e0bc7a;--goldink:#eed09a;--red:#e08a7a;--grn:#b5cc96;--line:#7c7d82;--input:#48494e;--barbg:#3f4045;--shadow:rgba(0,0,0,.35);--dlg:#ffe1a0;--skill:#9fe8dd;--item:#ddc2ff;--hero:#ffc08a}
@@ -156,11 +154,50 @@ details.changes summary{cursor:pointer;color:var(--mut);letter-spacing:.1em}
 .enterOverlay .enterBar>i{display:block;height:100%;width:38%;background:var(--gold);border-radius:99px;animation:enterSlide 1.4s ease-in-out infinite}
 @keyframes enterSlide{0%{transform:translateX(-110%)}100%{transform:translateX(280%)}}
 .enterOverlay .enterHint{color:var(--mut);font-size:13px;letter-spacing:.1em}
-</style></head><body>
-<div class="topbar" id="topbar"></div>
-<div class="wrap" id="app"><h1>電子幻夢館</h1><div class="sub">九十五界 · 自由落筆</div><div class="card">載入中…</div></div>
-<div id="layers"></div>
-<script>
+
+/* utility classes (CSP: no style attributes) */
+.storyOpt{width:100%;text-align:left}.storyOptOn{border-color:var(--gold)}
+.u1{width:100%;padding:15px;letter-spacing:.12em}
+.u2{text-align:center;margin-top:10px}
+.u3{text-align:center;font-size:12px;margin-top:6px}
+.u4{margin-top:14px;text-align:center}
+.u5{cursor:pointer;font-size:13px}
+.u6{margin-top:0}
+.u7{width:100%;padding:13px;letter-spacing:.2em}
+.u8{display:flex;justify-content:space-between;align-items:center}
+.u9{font-size:19px}
+.u10{white-space:pre-wrap}
+.u11{width:100%}
+.u12{text-align:center;letter-spacing:.4em}
+.u13{text-align:center;margin:14px 0}
+.u14{padding:12px 44px;letter-spacing:.3em}
+.u15{text-align:center}
+.u16{width:100%;padding:12px;letter-spacing:.3em}
+.u17{margin-top:10px}
+.u18{width:100%;padding:15px;letter-spacing:.35em;font-size:18px}
+.u19{text-align:center;margin-top:14px}
+.u20{width:100%;padding:14px;letter-spacing:.3em}
+.u21{text-align:center;margin:6px 0 12px}
+.u22{text-align:center;margin-top:8px}
+.u23{display:block;margin:14px 0}
+.u24{width:auto}
+.u25{width:100%;padding:13px;letter-spacing:.25em}
+.u26{text-align:center;margin-top:12px}
+.u27{letter-spacing:.35em}
+.u28{flex:1}
+.u29{padding:0;overflow:hidden}
+.u30{padding:14px 16px}
+.u31{font-size:22px}
+.u32{width:100%;margin-top:8px}
+.u33{margin:10px 0}
+.u34{text-align:right;margin-top:8px}
+.u35{margin-top:8px}
+.u36{float:right}
+.u37{display:flex;gap:8px;align-items:center}
+
+.oauthErrPage{background:#0b0e14;color:#e8e2d4;font-family:sans-serif;padding:40px 22px;line-height:1.8}.oauthErrPage h1{font-size:22px;text-align:left;letter-spacing:.1em;text-indent:0}.oauthErrPage a{color:#f5c542}
+`;
+export const APP_JS = `
 var S={view:'login',saves:[],worlds:[],customs:[],save:null,turns:[],bookmarks:[],usage:null,profile:null,
  drawer:false,panel:null,optSheet:false,aaOpen:false,atlasTab:'starter',pendingAction:'',pro:null,
  detail:null,detailTab:'lore',charOpen:null,completedMsg:'',gate:null,resetFor:null,pendingReset:null,
@@ -178,6 +215,8 @@ function oauthDiagText(){try{var d=JSON.parse(localStorage.getItem('hm_oauth_dia
  +' · save '+(d.saveStatus||'-')+' · boot '+(d.boot||'-')}catch(e){return ''}}
 function oauthHeaders(h){h=h||{};var b=oauthBlob();if(b)h.authorization='Bearer '+b;return h}
 var oauthBusy=false;
+function newIdemKey(){try{if(crypto.randomUUID)return crypto.randomUUID()}catch(e){}
+ return 'idem-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,14)+Math.random().toString(36).slice(2,14)}
 function showEntering(step){
  var o=document.getElementById('enterOverlay');
  if(!o){o=document.createElement('div');o.id='enterOverlay';o.className='enterOverlay';
@@ -200,6 +239,92 @@ window.addEventListener('pageshow',function(ev){
  oauthBusy=false;hideEntering();
  var b=document.getElementById('oauthBtn');
  if(b&&S.view==='login'){b.disabled=false;b.textContent='使用 Cloudflare 登入'}});
+
+/* CSP: no inline event handlers; all dynamic HTML uses data-act/data-input delegation. */
+function dispatchAct(act,arg,arg2,elx){
+ var num=function(v){return Number(v)};
+ switch(act){
+  case 'toggleAa':S.aaOpen=!S.aaOpen;renderLayers();break;
+  case 'openDrawer':S.drawer=true;renderLayers();break;
+  case 'closeDrawer':S.drawer=false;renderLayers();break;
+  case 'closeAa':S.aaOpen=false;renderLayers();break;
+  case 'closeOpt':S.optSheet=false;renderLayers();break;
+  case 'openOpt':if(!S.pendingTurn){S.optSheet=true;renderLayers()}break;
+  case 'viewLogin':S.view='login';render();break;
+  case 'closePanel':S.panel=null;render();break;
+  case 'tutorial':location.href='/tutorial-api';break;
+  case 'proShowAll':S.pro.shown=7;render();scrollBottom(true);break;
+  case 'proGenderSelect':S.pro.gender=arg;render();break;
+  case 'atlasStarter':S.atlasTab='starter';S.domain='全部';render();break;
+  case 'atlasStar':S.atlasTab='star';render();break;
+  case 'goSaveOrShelf':go(S.save?'game':'shelf');break;
+  case 'completedAtlas':S.completedMsg='';go('atlas');break;
+  case 'completedRender':S.completedMsg='';render();break;
+  case 'startOAuth':startOAuth(elx);break;
+  case 'setFont':setFont(arg);break;
+  case 'setLh':setLh(arg);break;
+  case 'openPanel':openPanel(arg);break;
+  case 'go':go(arg);break;
+  case 'setScript':setScript(arg);break;
+  case 'setStoryLen':setStoryLen(arg);break;
+  case 'deleteMemo':deleteMemo(arg);break;
+  case 'proFinish':proFinish(arg==='true');break;
+  case 'proposeGate':proposeGate(null);break;
+  case 'openSave':openSave(arg);break;
+  case 'noteSave':noteSave(arg);break;
+  case 'resetSheet':resetSheet(arg);break;
+  case 'delSave':delSave(arg);break;
+  case 'domainSelect':S.domain=arg;render();break;
+  case 'worldDetail':worldDetail(arg);break;
+  case 'resetToWorld':resetToWorld(arg);break;
+  case 'travel':travel(arg);break;
+  case 'startCreate':startCreate(arg);break;
+  case 'startCustom':startCustom(arg);break;
+  case 'travelCustom':travelCustom(arg);break;
+  case 'exportCustomById':exportCustomById(arg);break;
+  case 'delCustom':delCustom(arg);break;
+  case 'toggleCard':toggleCard(num(arg),arg2==='true');break;
+  case 'resolveConflict':resolveConflict(arg==='true');break;
+  case 'jumpTurn':jumpTurn(num(arg));break;
+  case 'scrollBottom':scrollBottom(true);break;
+  case 'doOption':doOption(num(arg));break;
+  case 'forgetSkill':forgetSkill(num(arg));break;
+  case 'dropItem':dropItem(num(arg));break;
+  case 'toggleHistTurn':toggleHistTurn(num(arg));break;
+  case 'jumpToTurn':jumpToTurn(num(arg));break;
+  case 'toggleHistGroup':toggleHistGroup(num(arg));break;
+  case 'histMore':histMore(num(arg));break;
+  case 'rewind':rewind(arg);break;
+  case 'delMark':delMark(arg);break;
+  default:
+   var fn={cycleTheme:cycleTheme,clearByokCreds:clearByokCreds,login:login,submitByok:submitByok,
+    exportCustomWorld:exportCustomWorld,rewatchPrologue:rewatchPrologue,logout:logout,addMemo:addMemo,
+    proNext:proNext,proName:proName,proGender:proGender,enterGate:enterGate,gateChooseSelf:gateChooseSelf,
+    doReset:doReset,resetChooseSelf:resetChooseSelf,createSave:createSave,saveCustom:saveCustom,
+    importCustomWorld:importCustomWorld,revealAll:revealAll,regen:regen,undoTurn:undoTurn,
+    loadEarlier:loadEarlier,doAct:doAct,histSearchMore:histSearchMore,exportTxt:exportTxt,
+    addMark:addMark,exportSaveFile:exportSaveFile,importSaveFile:importSaveFile}[act];
+   if(fn)fn();
+ }
+}
+document.addEventListener('click',function(ev){
+ var t=ev.target&&ev.target.closest?ev.target.closest('[data-act]'):null;
+ if(!t||t.disabled)return;
+ dispatchAct(t.getAttribute('data-act'),t.getAttribute('data-arg')||'',t.getAttribute('data-arg2')||'',t);
+});
+document.addEventListener('input',function(ev){
+ var t=ev.target;if(!t||!t.getAttribute)return;
+ var kind=t.getAttribute('data-input');if(!kind)return;
+ if(kind==='autoGrow')autoGrow(t);
+ else if(kind==='histSearch')histSearch(t.value);
+ else if(kind==='worldSearch'){S.q=t.value;render();var i=document.querySelector('input[data-input="worldSearch"]');
+  if(i){i.focus();try{i.setSelectionRange(i.value.length,i.value.length)}catch(e){}}}
+});
+document.addEventListener('error',function(ev){
+ var t=ev.target;
+ if(t&&t.getAttribute&&t.getAttribute('data-remove-on-error'))t.remove();
+},true);
+
 var THEMES=[['night','🌙','夜','黑'],['day','☀️','醒','白'],['fog','⭐️','霧','灰']];
 var theme=localStorage.getItem('hm_theme')||'night';
 if(!THEMES.some(function(t){return t[0]===theme}))theme='night';
@@ -214,7 +339,18 @@ var T2S={};for(var _ti=0;_ti<T2S_PAIRS.length;_ti+=2)T2S[T2S_PAIRS[_ti]]=T2S_PAI
 function conv(s){s=String(s==null?'':s);if(scriptMode!=='hans')return s;
  var o='';for(var i=0;i<s.length;i++)o+=T2S[s[i]]||s[i];return o}
 var scriptApplying=false;
+
+function applyDynamicStyles(root){
+ var scope=root&&root.querySelectorAll?root:document;
+ scope.querySelectorAll('[data-w]').forEach(function(e){
+  var w=Math.max(0,Math.min(100,Number(e.getAttribute('data-w'))||0));e.style.width=w+'%'});
+ scope.querySelectorAll('[data-bg1]').forEach(function(e){
+  var ok=function(v){return /^#[0-9a-fA-F]{3,8}$/.test(v||'')?v:'#222'};
+  e.style.background='linear-gradient(180deg,'+ok(e.getAttribute('data-bg2'))+','+
+   ok(e.getAttribute('data-bg1'))+' 60%,'+ok(e.getAttribute('data-bg3'))+')'});
+}
 function applyScript(root){
+ applyDynamicStyles(root);
  if(scriptMode!=='hans'||scriptApplying||!document.body||!document.createTreeWalker)return;
  scriptApplying=true;
  try{
@@ -310,10 +446,10 @@ function renderTop(){var cur=THEMES[0];THEMES.forEach(function(t){if(t[0]===them
  var money=S.save?S.save.state.money:'—';
  var byokMode=S.mode==='byok'||S.mode==='oauth';
  var u=S.mode==='oauth'?'Cloudflare':byokMode?'自定 API':(S.usage?Math.round(S.usage.neurons)+' / '+S.usage.cap:'—');
- el('topbar').innerHTML='<button class="themeBtn" title="閱讀背景：'+cur[2]+'（'+cur[3]+'），按下切換 🌙／☀️／⭐️" aria-label="閱讀背景：'+cur[2]+'（'+cur[3]+'），按下切換" onclick="cycleTheme()">'+label+'</button>'
- +'<button class="aaBtn" onclick="S.aaOpen=!S.aaOpen;renderLayers()">Aa</button><div class="sp"></div>'
+ el('topbar').innerHTML='<button class="themeBtn" title="閱讀背景：'+cur[2]+'（'+cur[3]+'），按下切換 🌙／☀️／⭐️" aria-label="閱讀背景：'+cur[2]+'（'+cur[3]+'），按下切換" data-act="cycleTheme">'+label+'</button>'
+ +'<button class="aaBtn" data-act="toggleAa">Aa</button><div class="sp"></div>'
  +'<span class="pill">界幣 <b>'+money+'</b></span><span class="pill" title="'+(byokMode?'使用你自己的 Cloudflare 額度':'今日額度用量，每日早上八時重置')+'">額度 <b>'+u+'</b></span>'
- +'<button class="gearBtn" title="事務選單" aria-label="事務選單" onclick="S.drawer=true;renderLayers()">'
+ +'<button class="gearBtn" title="事務選單" aria-label="事務選單" data-act="openDrawer">'
  +'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55h.01a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg></button>'}
 function head(){return '<h1>電子幻夢館</h1><div class="sub">九十五界 · 自由落筆</div>'}
 function go(v){S.view=v;S.drawer=false;S.panel=null;S.resetFor=null;render();window.scrollTo(0,0)}
@@ -345,26 +481,26 @@ if(window.visualViewport){window.visualViewport.addEventListener('resize',fitVie
 function render(){renderTop();var a=el('app');
  if(S.view==='login'){var saved=byokCredsStored();
   a.innerHTML=head()+'<div class="card">'
-  +'<button class="btn-gold" id="oauthBtn" style="width:100%;padding:15px;letter-spacing:.12em" onclick="startOAuth(this)">使用 Cloudflare 登入</button>'
-  +(S.loginErr?'<div class="err" style="text-align:center;margin-top:10px">'+esc(S.loginErr)+'</div>':'')
-  +(oauthDiagText()?'<div class="mut" style="text-align:center;font-size:12px;margin-top:6px">'+esc(oauthDiagText())+'</div>':'')
-  +'<div class="byokNote" style="text-align:center;margin-top:10px">使用你自己 Cloudflare 帳戶的免費額度遊玩，存檔存入你自己的帳戶。</div>'
+  +'<button class="btn-gold u1" id="oauthBtn" data-act="startOAuth">使用 Cloudflare 登入</button>'
+  +(S.loginErr?'<div class="err u2">'+esc(S.loginErr)+'</div>':'')
+  +(oauthDiagText()?'<div class="mut u3">'+esc(oauthDiagText())+'</div>':'')
+  +'<div class="byokNote u2">使用你自己 Cloudflare 帳戶的免費額度遊玩，存檔存入你自己的帳戶。</div>'
   +'<div class="loginAlt">'
-  +(saved?'<button class="btn-sm" onclick="clearByokCreds()">清除已儲存的 API Token</button>':'')
+  +(saved?'<button class="btn-sm" data-act="clearByokCreds">清除已儲存的 API Token</button>':'')
   +'<a class="kofiBtn" href="https://ko-fi.com/mkaaa" target="_blank" rel="noopener">☕ 請館主喝杯咖啡</a>'
-  +'<details style="margin-top:14px;text-align:center"><summary class="mut" style="cursor:pointer;font-size:13px">館主入口</summary>'
+  +'<details class="u4"><summary class="mut u5">館主入口</summary>'
   +'<label>請念開門咒語</label><input id="pin" class="pin" type="password" autocomplete="off"><div class="err" id="err"></div>'
-  +'<button class="btn-sm" onclick="login()">入館</button></details>'
+  +'<button class="btn-sm" data-act="login">入館</button></details>'
   +'</div></div>';renderLayers();applyScript(document.body);return}
  if(S.view==='byok'){var sv=byokCredsStored();
-  a.innerHTML=head()+'<div class="card"><h3 style="margin-top:0">使用自己的 Cloudflare API</h3>'
+  a.innerHTML=head()+'<div class="card"><h3 class="u6">使用自己的 Cloudflare API</h3>'
   +'<div class="byokNote">故事生成會使用你自己 Cloudflare 帳戶的每日免費額度，不消耗館主額度。所有存檔只存這部裝置的瀏覽器，不會上傳；換裝置前請先在存檔管理匯出。Account ID 與 Token 只存這部裝置，登出時會清除 Token。</div>'
   +'<label>Account ID</label><input id="byokAccount" autocomplete="off" spellcheck="false" placeholder="32 位英數字" value="'+esc(sv?sv.account_id:'')+'">'
   +'<label>API Token</label><input id="byokToken" type="password" autocomplete="off" placeholder="'+(sv?'已儲存，留白即沿用':'貼上你的 API Token')+'">'
   +'<div class="err" id="byokErr">'+esc(S.byokErr||'')+'</div>'
-  +'<button class="btn-gold" id="byokGo" style="width:100%;padding:13px;letter-spacing:.2em" onclick="submitByok()">驗證並入館</button>'
-  +'<div class="loginAlt"><button onclick="location.href=\\'/tutorial-api\\'">如何取得 API Key</button>'
-  +'<button onclick="S.view=\\'login\\';render()">返回 PIN 登入</button></div></div>';
+  +'<button class="btn-gold u7" id="byokGo" data-act="submitByok">驗證並入館</button>'
+  +'<div class="loginAlt"><button data-act="tutorial">如何取得 API Key</button>'
+  +'<button data-act="viewLogin">返回 PIN 登入</button></div></div>';
   renderLayers();applyScript(document.body);return}
  var h='';
  if(S.view==='prologue')h=viewPrologue();
@@ -394,32 +530,32 @@ function render(){renderTop();var a=el('app');
  applyScript(document.body);
 }
 function renderLayers(){var h='';
- if(S.aaOpen){h+='<div class="overlay" onclick="S.aaOpen=false;renderLayers()"></div><div class="aaPop">'
-  +'<div class="row"><span class="mut">字號</span>'+[['s','小'],['m','中'],['l','大'],['xl','特大']].map(function(o){return '<button class="'+(fontKey===o[0]?'on':'')+'" onclick="setFont(\\''+o[0]+'\\')">'+o[1]+'</button>'}).join('')+'</div>'
-  +'<div class="row"><span class="mut">行距</span>'+[['tight','緊'],['m','中'],['loose','鬆']].map(function(o){return '<button class="'+(lhKey===o[0]?'on':'')+'" onclick="setLh(\\''+o[0]+'\\')">'+o[1]+'</button>'}).join('')+'</div>'
+ if(S.aaOpen){h+='<div class="overlay" data-act="closeAa"></div><div class="aaPop">'
+  +'<div class="row"><span class="mut">字號</span>'+[['s','小'],['m','中'],['l','大'],['xl','特大']].map(function(o){return '<button class="'+(fontKey===o[0]?'on':'')+'" data-act="setFont" data-arg="'+esc(o[0])+'">'+o[1]+'</button>'}).join('')+'</div>'
+  +'<div class="row"><span class="mut">行距</span>'+[['tight','緊'],['m','中'],['loose','鬆']].map(function(o){return '<button class="'+(lhKey===o[0]?'on':'')+'" data-act="setLh" data-arg="'+esc(o[0])+'">'+o[1]+'</button>'}).join('')+'</div>'
   +'</div>'}
  if(S.drawer)h+=viewDrawer();
  if(S.panel)h+=viewPanel();
- if(S.optSheet&&S.save){h+='<div class="overlay" onclick="S.optSheet=false;renderLayers()"></div><div class="sheet"><div class="in"><div class="optHead">點選一項即送出</div>'
-  +(st().options||[]).map(function(o,i){return '<button class="opt" onclick="doOption('+i+')"><b>'+(i+1)+'</b>'+esc(o)+'</button>'}).join('')
+ if(S.optSheet&&S.save){h+='<div class="overlay" data-act="closeOpt"></div><div class="sheet"><div class="in"><div class="optHead">點選一項即送出</div>'
+  +(st().options||[]).map(function(o,i){return '<button class="opt" data-act="doOption" data-arg="'+i+'"><b>'+(i+1)+'</b>'+esc(o)+'</button>'}).join('')
   +'<div class="mut">或者關閉選項，在下方自行寫下行動。</div></div></div>'}
  el('layers').innerHTML=h;applyScript(document.body)}
-function viewDrawer(){function item(panel,label){return '<button class="item" onclick="openPanel(\\''+panel+'\\')"><span>'+label+'</span><span class="mut">◇</span></button>'}
- function navItem(view,label){return '<button class="item" onclick="go(\\''+view+'\\')"><span>'+label+'</span><span class="mut">◇</span></button>'}
+function viewDrawer(){function item(panel,label){return '<button class="item" data-act="openPanel" data-arg="'+esc(panel)+'"><span>'+label+'</span><span class="mut">◇</span></button>'}
+ function navItem(view,label){return '<button class="item" data-act="go" data-arg="'+esc(view)+'"><span>'+label+'</span><span class="mut">◇</span></button>'}
  var inGame=!!S.save;
- return '<div class="overlay" onclick="S.drawer=false;renderLayers()"></div><div class="drawer">'
- +'<div style="display:flex;justify-content:space-between;align-items:center"><h3>事 務</h3><button class="btn-sm" onclick="S.drawer=false;renderLayers()">✕</button></div>'
+ return '<div class="overlay" data-act="closeDrawer"></div><div class="drawer">'
+ +'<div class="u8"><h3>事 務</h3><button class="btn-sm" data-act="closeDrawer">✕</button></div>'
  +'<div class="grp">設 定</div>'+item('storyset','故事生成設定')
  +(inGame?'<div class="grp">角 色</div>'+item('char','角色卡')+item('bag','背包卡')+item('quest','任務簿')+item('memory','記憶卷')
   +'<div class="grp">諸 界</div>'+navItem('atlas','諸界圖鑑')+item('people','紀事恩怨 · 同伴')+item('history','紀事重讀')
   +'<div class="grp">歲 月</div>'+item('mark','回溯書籤'):'')
- +(inGame&&S.save.custom_world_id?'<div class="grp">自 訂 幻 夢</div><button class="item" onclick="exportCustomWorld()"><span>匯出自訂幻夢</span><span class="mut">◇</span></button>':'')
+ +(inGame&&S.save.custom_world_id?'<div class="grp">自 訂 幻 夢</div><button class="item" data-act="exportCustomWorld"><span>匯出自訂幻夢</span><span class="mut">◇</span></button>':'')
  +'<div class="grp">館 外</div>'+navItem('shelf','存檔書架')+navItem('custom','自訂世界')+item('savemgr','存檔管理')+navItem('guide','新手教學')
- +'<button class="item" onclick="rewatchPrologue()"><span>重溫序章</span><span class="mut">◇</span></button>'
+ +'<button class="item" data-act="rewatchPrologue"><span>重溫序章</span><span class="mut">◇</span></button>'
  +'<div class="grp">文 字</div>'
- +'<div class="segRow"><button class="seg'+(scriptMode==='hant'?' on':'')+'" onclick="setScript(\\'hant\\')">繁體</button>'
- +'<button class="seg'+(scriptMode==='hans'?' on':'')+'" onclick="setScript(\\'hans\\')">簡體</button></div>'
- +'<button class="item logoutItem" onclick="logout()"><span>'+(S.mode==='byok'?'登出並清除 API Token':S.mode==='oauth'?'登出 Cloudflare':'登出')+'</span><span class="mut">◇</span></button>'
+ +'<div class="segRow"><button class="seg'+(scriptMode==='hant'?' on':'')+'" data-act="setScript" data-arg="hant">繁體</button>'
+ +'<button class="seg'+(scriptMode==='hans'?' on':'')+'" data-act="setScript" data-arg="hans">簡體</button></div>'
+ +'<button class="item logoutItem" data-act="logout"><span>'+(S.mode==='byok'?'登出並清除 API Token':S.mode==='oauth'?'登出 Cloudflare':'登出')+'</span><span class="mut">◇</span></button>'
  +'<a class="kofiItem" href="https://ko-fi.com/mkaaa" target="_blank" rel="noopener"><span>☕ 請館主喝杯咖啡</span><span class="mut">◇</span></a>'
  +'</div>'}
 function openPanel(p){S.panel=p;S.drawer=false;
@@ -438,11 +574,11 @@ function viewPanel(){var titles={char:'角色卡',bag:'背包卡',people:'紀事
  else if(S.panel==='people')body=viewPeople();else if(S.panel==='quest')body=viewQuest();
  else if(S.panel==='mark')body=viewMark();else if(S.panel==='history')body=viewHistory();else if(S.panel==='reset')body=viewReset();else if(S.panel==='savemgr')body=viewSaveMgr();
  else if(S.panel==='storyset')body=viewStorySettings();else if(S.panel==='memory')body=viewMemory();
- return '<div class="panel"><div class="in"><div style="display:flex;justify-content:space-between;align-items:center"><h3>'+titles[S.panel]+'</h3><button onclick="S.panel=null;render()">關閉</button></div>'+body+'</div></div>'}
+ return '<div class="panel"><div class="in"><div class="u8"><h3>'+titles[S.panel]+'</h3><button data-act="closePanel">關閉</button></div>'+body+'</div></div>'}
 function viewStorySettings(){
  function opt(v,title,desc){var on=storyLen===v;
-  return '<button class="card" style="width:100%;text-align:left;'+(on?'border-color:var(--gold)':'')+'" onclick="setStoryLen(\\''+v+'\\')">'
-  +'<b class="gold" style="font-size:19px">'+title+(on?' ✓':'')+'</b><div class="mut">'+desc+'</div></button>'}
+  return '<button class="card storyOpt'+(on?' storyOptOn':'')+'" data-act="setStoryLen" data-arg="'+esc(v)+'">'
+  +'<b class="gold u9">'+title+(on?' ✓':'')+'</b><div class="mut">'+desc+'</div></button>'}
  return '<div class="card"><b>每回合故事長度</b><div class="mut">選擇每回合故事的長度。</div></div>'
  +opt('short','短篇 · 約 500 字','450–550 字，4–6 段，節奏明快。')
  +opt('long','長篇 · 約 1000 字','900–1100 字，7–10 段，場景、對話與心理寫得更完整。')
@@ -452,16 +588,16 @@ function viewMemory(){
  if(!d)return '<div class="card">記憶卷載入中…</div>';
  var mem=d.memory||{},ledger=mem.ledger||[];
  var h='';
- h+='<div class="card"><b>跨世界紀錄</b><div class="mut" style="white-space:pre-wrap">'+esc(d.capsule||'')+'</div></div>';
+ h+='<div class="card"><b>跨世界紀錄</b><div class="mut u10">'+esc(d.capsule||'')+'</div></div>';
  h+='<div class="card"><b>加一條備忘</b><div class="mut">自行寫下的備忘會被記住，故事不會與它矛盾（60 字內）。</div>'
  +'<input id="memoText" maxlength="60" placeholder="例如：答應過阿婆不再進入霧港">'
- +'<button class="btn-gold" style="width:100%" onclick="addMemo()">記 下</button></div>';
+ +'<button class="btn-gold u11" data-act="addMemo">記 下</button></div>';
  h+='<div class="card"><b>記憶帳本（'+ledger.length+'）</b>';
  if(!ledger.length)h+='<div class="mut">尚無條目，隨著故事推進會逐漸記下。</div>';
  ledger.slice().reverse().forEach(function(e){
   h+='<div class="stat"><span>'+(e.player?'<span class="tag">玩家備忘</span>':'<span class="tag">'+esc(e.kind)+'</span>')
   +esc(e.text)+'<div class="mut">第 '+e.turn+' 回合'+(e.tags&&e.tags.length?' · '+esc(e.tags.join('、')):'')+'</div></span>'
-  +'<button class="btn-sm btn-red" onclick="deleteMemo(\\''+jsq(e.id)+'\\')">刪除</button></div>'});
+  +'<button class="btn-sm btn-red" data-act="deleteMemo" data-arg="'+esc(e.id)+'">刪除</button></div>'});
  h+='<div class="mut">記錯了便刪去，故事便不會再依從那一條。</div></div>';
  var sums=(d.chapter_summaries||[]).concat(mem.segmentSummaries||[]);
  if(sums.length)h+='<div class="card"><b>章節與段落摘要</b>'+sums.map(function(s){
@@ -507,8 +643,10 @@ function bootByok(){return byokDb().then(function(db){
 function logout(){
  if(S.mode==='oauth'){
   if(!confirm(conv('確定登出？存檔已存入你的 Cloudflare 帳戶，本地副本會保留。')))return;
-  localStorage.removeItem('hm_oauth');oauthMemBlob='';try{localStorage.removeItem('hm_oauth_diag')}catch(e){}
-  return fetch('/api/oauth/logout',{method:'POST'}).catch(function(){}).then(function(){S.mode='pin';S.view='login';S.save=null;S.drawer=false;S.panel=null;S.usage=null;BYOKDB=null;render()})}
+  var logoutHeaders=oauthHeaders();
+  return fetch('/api/oauth/logout',{method:'POST',headers:logoutHeaders}).catch(function(){}).then(function(){
+   localStorage.removeItem('hm_oauth');oauthMemBlob='';try{localStorage.removeItem('hm_oauth_diag')}catch(e){}
+   S.mode='pin';S.view='login';S.save=null;S.drawer=false;S.panel=null;S.usage=null;BYOKDB=null;render()})}
  if(S.mode==='byok'){
   if(!confirm(conv('確定登出並清除已儲存的 API Token？本地存檔會保留。')))return;
   localStorage.removeItem('hm_byok');S.mode='pin';S.view='login';S.save=null;S.drawer=false;S.panel=null;S.usage=null;render();return}
@@ -545,29 +683,29 @@ function proParas(from,to){var h='';
  for(var i=from;i<to;i++)h+='<div class="proPara revealP"><p>'+esc(proText(PROLOGUE[i]))+'</p></div>';
  return h}
 function viewPrologue(){var p=S.pro;
- var h=head()+'<div class="mut" style="text-align:center;letter-spacing:.4em">序 章</div>';
+ var h=head()+'<div class="mut u12">序 章</div>';
  h+=proParas(0,Math.min(p.shown,7));
  if(p.shown<7){
-  h+='<div style="text-align:center;margin:14px 0"><button class="btn-gold" style="padding:12px 44px;letter-spacing:.3em" onclick="proNext()">繼 續</button></div>'
-   +'<div style="text-align:center"><button class="btn-sm" onclick="S.pro.shown=7;render();scrollBottom(true)">跳過序章</button></div>';
+  h+='<div class="u13"><button class="btn-gold u14" data-act="proNext">繼 續</button></div>'
+   +'<div class="u15"><button class="btn-sm" data-act="proShowAll">跳過序章</button></div>';
   return h}
  if(!p.named){
   h+='<div class="inlineCard"><div class="mut">版主的私訊停在那裡，像在等你打字。論壇要求留下夢中名字——這將會是你在九十五界行走的名字。</div>'
   +'<label>夢中名字（20字內）</label><input id="proName" maxlength="20" value="'+esc(p.name)+'" placeholder="例如：沈行舟">'
-  +'<div class="err" id="proErr"></div><button class="btn-gold" style="width:100%;padding:12px;letter-spacing:.3em" onclick="proName()">留 下 名 字</button></div>';
+  +'<div class="err" id="proErr"></div><button class="btn-gold u16" data-act="proName">留 下 名 字</button></div>';
   return h}
  h+=proParas(7,8);
  if(!p.gendered){
   h+='<div class="inlineCard"><label>夢中形相</label><div class="genderRow">'+['男','女','不透露'].map(function(g){
-    return '<button class="'+(p.gender===g?'on':'')+'" onclick="S.pro.gender=\\''+g+'\\';render()">'+g+'</button>'}).join('')+'</div>'
-  +'<div class="err" id="proErr"></div><button class="btn-gold" style="width:100%;padding:12px;letter-spacing:.3em" onclick="proGender()">定 下 形 相</button></div>';
+    return '<button class="'+(p.gender===g?'on':'')+'" data-act="proGenderSelect" data-arg="'+esc(g)+'">'+g+'</button>'}).join('')+'</div>'
+  +'<div class="err" id="proErr"></div><button class="btn-gold u16" data-act="proGender">定 下 形 相</button></div>';
   return h}
  h+=proParas(8,Math.min(p.shown,10));
  if(p.shown<10){
-  h+='<div style="text-align:center;margin:14px 0"><button class="btn-gold" style="padding:12px 44px;letter-spacing:.3em" onclick="proNext()">繼 續</button></div>';
+  h+='<div class="u13"><button class="btn-gold u14" data-act="proNext">繼 續</button></div>';
  }else{
-  h+='<div style="text-align:center;margin:14px 0"><button class="btn-gold" style="padding:12px 44px;letter-spacing:.3em" onclick="proFinish()">'+(p.replay?'返 回':'推 開 第 一 扇 門')+'</button></div>'
-   +(p.replay?'<div style="text-align:center"><button class="btn-sm" onclick="proFinish(true)">用新名字／形相更新</button></div>':'');
+  h+='<div class="u13"><button class="btn-gold u14" data-act="proFinish">'+(p.replay?'返 回':'推 開 第 一 扇 門')+'</button></div>'
+   +(p.replay?'<div class="u15"><button class="btn-sm" data-act="proFinish" data-arg="true">用新名字／形相更新</button></div>':'');
  }
  return h}
 function proNext(){S.pro.shown++;render();setTimeout(function(){scrollBottom(true)},40)}
@@ -592,14 +730,14 @@ function proposeGate(saveId,excludeId){
  }).catch(function(e){alert(conv(e.message))})}
 function viewGate(){var g=S.gate;if(!g)return '<div class="card">夢門編織中…</div>';
  var w=g.world;
- var h=head()+'<div class="mut" style="text-align:center;letter-spacing:.4em">夢 門 已 為 你 選 定</div>'
+ var h=head()+'<div class="mut u12">夢 門 已 為 你 選 定</div>'
  +'<div class="card gateCard"><div class="mut">起始世界 · '+esc(w.genre)+' · 危險 '+w.danger+'/9</div>'
  +'<div class="worldName">'+esc(w.name)+'</div><p>'+esc(w.hook)+'</p>'
  +'<div class="mut">主線共十二章，由第一章「'+esc(w.chapter1.title)+'」展開</div>'
- +'<div class="mut" style="margin-top:10px">零技能、空背包入界；本事與器物都在故事裡賺取。完成這個世界十二章主線（至少 24 回合），進階世界便會開啟。</div></div>'
- +'<button class="btn-gold" style="width:100%;padding:15px;letter-spacing:.35em;font-size:18px" onclick="enterGate()">進 入 此 界</button>'
- +'<div style="text-align:center;margin-top:14px"><button onclick="gateChooseSelf()">自己選擇世界</button></div>'
- +(g.saveId?'<div class="mut" style="text-align:center;margin-top:10px">重置：舊進度、技能、背包清零；已開啟的進階／自訂世界、名字、性別保留。</div>':'');
+ +'<div class="mut u17">零技能、空背包入界；本事與器物都在故事裡賺取。完成這個世界十二章主線（至少 24 回合），進階世界便會開啟。</div></div>'
+ +'<button class="btn-gold u18" data-act="enterGate">進 入 此 界</button>'
+ +'<div class="u19"><button data-act="gateChooseSelf">自己選擇世界</button></div>'
+ +(g.saveId?'<div class="mut u2">重置：舊進度、技能、背包清零；已開啟的進階／自訂世界、名字、性別保留。</div>':'');
  return h}
 function gateChooseSelf(){S.resetFor=S.gate?S.gate.saveId:null;S.atlasTab='starter';S.view='atlas';render();window.scrollTo(0,0)}
 function enterGate(){var g=S.gate;if(!g)return;
@@ -622,16 +760,16 @@ function viewShelf(){var h='<h3>存檔書架</h3>';
    ?'<b class="grn">進階幻夢世界已開啟</b><div class="mut">已完成 '+done.length+' 個世界主線。完成至少一個進階世界十二章主線，自訂世界便會開啟。</div>'
    :'<b class="gold">先完成一個起始世界</b><div class="mut">第一次遊戲必須由 14 個起始世界開始，完成其中一個世界的十二章主線（至少 24 回合），81 個進階世界便會開啟；完成進階世界後，再開啟自訂世界。</div>')
   +'</div>';
- h+='<button class="btn-gold" style="width:100%;padding:14px;letter-spacing:.3em" onclick="proposeGate(null)">新 人 生 · 夢 門 隨 機 派 界</button>'
-  +'<div class="mut" style="text-align:center;margin:6px 0 12px">夢門會隨機選一個起始世界給你；想自己選，前往諸界圖鑑。</div>';
+ h+='<button class="btn-gold u20" data-act="proposeGate" data-arg="">新 人 生 · 夢 門 隨 機 派 界</button>'
+  +'<div class="mut u21">夢門會隨機選一個起始世界給你；想自己選，前往諸界圖鑑。</div>';
  if(!S.saves.length)h+='<div class="card">尚無存檔。按下上方「新人生」，夢門便會選界開局。</div>';
  S.saves.forEach(function(s){h+='<div class="card"><b class="gold">'+esc(s.char_name)+'</b> <span class="tag">'+esc(s.world_name)+'</span><span class="tag">第 '+s.turn_count+' 回合</span><span class="tag">境界 '+(s.realm||1)+'</span>'
   +'<div class="mut">'+esc(s.note||'')+' 更新：'+new Date(s.updated_at).toLocaleString('zh-HK')+'</div>'
-  +'<div class="row"><button class="btn-gold" onclick="openSave(\\''+jsq(s.id)+'\\')">續玩</button>'
-  +'<button onclick="noteSave(\\''+jsq(s.id)+'\\')">備註</button><button onclick="resetSheet(\\''+jsq(s.id)+'\\')">重置遊戲</button>'
-  +'<button class="btn-red" onclick="delSave(\\''+jsq(s.id)+'\\')">刪除</button></div></div>'});
- h+='<div class="row"><button onclick="go(\\'atlas\\')">諸界圖鑑</button><button onclick="go(\\'custom\\')">自訂世界</button></div>'
-  +'<div class="mut" style="text-align:center;margin-top:8px"></div>';
+  +'<div class="row"><button class="btn-gold" data-act="openSave" data-arg="'+esc(s.id)+'">續玩</button>'
+  +'<button data-act="noteSave" data-arg="'+esc(s.id)+'">備註</button><button data-act="resetSheet" data-arg="'+esc(s.id)+'">重置遊戲</button>'
+  +'<button class="btn-red" data-act="delSave" data-arg="'+esc(s.id)+'">刪除</button></div></div>'});
+ h+='<div class="row"><button data-act="go" data-arg="atlas">諸界圖鑑</button><button data-act="go" data-arg="custom">自訂世界</button></div>'
+  +'<div class="mut u22"></div>';
  return h}
 function noteSave(id){var n=prompt(conv('存檔備註（30字內）'));if(n==null)return;api('/api/saves/'+id+'/note','POST',{note:n}).then(refreshLists)}
 function delSave(id){if(!confirm(conv('確定刪除這個存檔？刪除後無法復原。')))return;api('/api/saves/'+id,'DELETE').then(function(){if(S.save&&S.save.id===id)S.save=null;refreshLists()})}
@@ -639,9 +777,9 @@ function resetSheet(id){S.resetFor=id;S.panel='reset';renderLayers()}
 function viewReset(){
  return '<div class="card"><h4>重置遊戲</h4>'
  +'<div class="mut">會清零：這個存檔的進度、技能、背包、同伴、恩怨、書籤。<br>會保留：已完成世界與已開啟的進階世界、你的夢中名字與性別（除非連序章一併重置）。<br>重置後夢門會隨機選一個起始世界給你，不會與上一界重複。</div>'
- +'<label style="display:block;margin:14px 0"><input type="checkbox" id="resetPro" style="width:auto"> 連序章一併重置（重新留名、選形相）</label>'
- +'<button class="btn-gold" style="width:100%;padding:13px;letter-spacing:.25em" onclick="doReset()">確認重置 · 夢門派界</button>'
- +'<div style="text-align:center;margin-top:12px"><button onclick="resetChooseSelf()">自己選擇起始世界重置</button></div></div>'}
+ +'<label class="u23"><input type="checkbox" id="resetPro" class="u24"> 連序章一併重置（重新留名、選形相）</label>'
+ +'<button class="btn-gold u25" data-act="doReset">確認重置 · 夢門派界</button>'
+ +'<div class="u26"><button data-act="resetChooseSelf">自己選擇起始世界重置</button></div></div>'}
 function doReset(){var id=S.resetFor;var withPro=el('resetPro')&&el('resetPro').checked;
  S.panel=null;
  if(withPro){S.pendingReset=id;startPrologue(false)}
@@ -653,32 +791,32 @@ function worldArt(w){var dh=DOMAIN_HUE[w.domain]||[36,30],hue=dh[0],sat=dh[1];
  var seed=0;for(var i=0;i<w.id.length;i++)seed+=w.id.charCodeAt(i)*(i+3);
  var moonX=60+(seed%260),peak=70+(seed%50);
  var c1='hsl('+hue+','+sat+'%,'+(16+seed%10)+'%)',c2='hsl('+((hue+40)%360)+','+(sat+15)+'%,'+(34+seed%14)+'%)',c3='hsl('+hue+','+sat+'%,10%)';
- return '<div class="art" style="background:linear-gradient(180deg,'+c2+','+c1+' 60%,'+c3+')">'
+ return '<div class="art" data-bg1="'+esc(c1)+'" data-bg2="'+esc(c2)+'" data-bg3="'+esc(c3)+'">'
  +'<svg viewBox="0 0 400 150" preserveAspectRatio="none">'
  +'<circle cx="'+moonX+'" cy="38" r="17" fill="rgba(245,235,210,.85)"/>'
  +'<circle cx="'+(moonX+90)+'" cy="24" r="2" fill="rgba(255,255,255,.8)"/><circle cx="'+(moonX-70)+'" cy="30" r="1.6" fill="rgba(255,255,255,.7)"/><circle cx="'+(moonX+150)+'" cy="52" r="1.8" fill="rgba(255,255,255,.6)"/>'
  +'<path d="M0,150 L70,'+peak+' L140,118 L215,'+(peak-18)+' L300,112 L400,64 L400,150 Z" fill="rgba(0,0,0,.42)"/>'
  +'<path d="M0,150 L110,'+(peak+34)+' L230,126 L400,96 L400,150 Z" fill="rgba(0,0,0,.55)"/>'
  +'<path d="M0,138 Q60,130 120,138 T240,138 T400,138 L400,150 L0,150 Z" fill="rgba(255,255,255,.10)"/>'
- +'</svg><img src="/img/world/'+w.id+'?v=3" alt="" loading="lazy" onerror="this.remove()"></div>'}
+ +'</svg><img src="/img/world/'+w.id+'?v=3" alt="" loading="lazy" data-remove-on-error="1"></div>'}
 function worldLocked(w){return !w.starter&&!unlocked()}
 function viewAtlas(){var q=(S.q||''),d=S.domain||'全部',tab=S.atlasTab;
  var domains=['全部','星塵商路','古神邊境','劍與王冠','霓虹廢土','山海異聞','深海王庭','時鐘塔群','無主之地'];
  var list=S.worlds.filter(function(w){return (tab==='starter'?w.starter:!w.starter)&&(d==='全部'||w.domain===d)&&(!q||(w.name+w.genre+w.hook).indexOf(q)>=0)});
  var here=S.save?S.save.world_name:'';
  var done=(S.profile&&S.profile.completed_worlds)||[];
- var h='<h3 style="letter-spacing:.35em">諸 界 圖 鑑</h3>'
+ var h='<h3 class="u27">諸 界 圖 鑑</h3>'
  +(here?'<div class="mut">● 所在　<b class="gold">'+esc(here)+'</b></div>':'')
- +'<div class="tabs"><button class="'+(tab==='starter'?'on':'')+'" onclick="S.atlasTab=\\'starter\\';S.domain=\\'全部\\';render()">起始世界</button>'
- +'<button class="'+(tab==='star'?'on':'')+'" onclick="S.atlasTab=\\'star\\';render()">進階幻夢世界</button>'
- +'<span style="flex:1"></span><button onclick="go(S.save?\\'game\\':\\'shelf\\')">關閉</button></div>'
- +'<input placeholder="搜尋世界名／題材…" value="'+esc(q)+'" oninput="S.q=this.value;render();var i=document.querySelector(\\'input\\');i.focus();i.setSelectionRange(i.value.length,i.value.length)">'
- +(tab==='star'?'<div class="nav">'+domains.map(function(x){return '<button class="'+(d===x?'on':'')+'" onclick="S.domain=\\''+jsq(x)+'\\';render()">'+x+'</button>'}).join('')+'</div>':'')
+ +'<div class="tabs"><button class="'+(tab==='starter'?'on':'')+'" data-act="atlasStarter">起始世界</button>'
+ +'<button class="'+(tab==='star'?'on':'')+'" data-act="atlasStar">進階幻夢世界</button>'
+ +'<span class="u28"></span><button data-act="goSaveOrShelf">關閉</button></div>'
+ +'<input placeholder="搜尋世界名／題材…" value="'+esc(q)+'" data-input="worldSearch">'
+ +(tab==='star'?'<div class="nav">'+domains.map(function(x){return '<button class="'+(d===x?'on':'')+'" data-act="domainSelect" data-arg="'+esc(x)+'">'+x+'</button>'}).join('')+'</div>':'')
  +'<div class="mut">顯示 '+list.length+' 界 · '+(tab==='starter'?'完成任何一個起始世界十二章主線，進階世界便會開啟':'')
  +(tab==='star'&&!unlocked()?' · <span class="gold">尚未開啟：先完成一個起始世界</span>':'')+'</div><div class="grid">';
  list.forEach(function(w){var locked=worldLocked(w);
-  h+='<button class="card world" onclick="worldDetail(\\''+jsq(w.id)+'\\')">'+worldArt(w)
-  +'<div class="meta"><b style="font-size:19px">'+esc(w.name)+'</b>'+(done.indexOf(w.id)>=0?' <span class="tag">已完成</span>':'')+'<br><span class="mut">'+esc(w.domain)+' · '+esc(w.genre)+' · 危險 '+w.danger+'/9'+(locked?' · 尚未開啟':'')+'</span>'
+  h+='<button class="card world" data-act="worldDetail" data-arg="'+esc(w.id)+'">'+worldArt(w)
+  +'<div class="meta"><b class="u9">'+esc(w.name)+'</b>'+(done.indexOf(w.id)>=0?' <span class="tag">已完成</span>':'')+'<br><span class="mut">'+esc(w.domain)+' · '+esc(w.genre)+' · 危險 '+w.danger+'/9'+(locked?' · 尚未開啟':'')+'</span>'
   +'<div class="mut">'+esc(w.hook)+'</div></div></button>'});
  return h+'</div>'}
 function worldDetail(id){S.view='detail';S.detail=null;S.detailTab='lore';S.charOpen=null;render();
@@ -688,19 +826,19 @@ function viewDetail(){if(!S.detail)return '<div class="card">載入中…</div>'
  var w=S.detail.world,locked=worldLocked(w);
  var canStart=!locked;
  var canTravel=S.save&&!locked&&S.save.state.worldId!==w.id;
- var h='<button class="btn-sm" onclick="go(\\'atlas\\')">← 返回圖鑑</button>'
- +'<div class="card" style="padding:0;overflow:hidden">'+worldArt(w)
- +'<div style="padding:14px 16px"><b style="font-size:22px">'+esc(w.name)+'</b>'
+ var h='<button class="btn-sm" data-act="go" data-arg="atlas">← 返回圖鑑</button>'
+ +'<div class="card u29">'+worldArt(w)
+ +'<div class="u30"><b class="u31">'+esc(w.name)+'</b>'
  +(S.detail.completed?' <span class="tag">主線已完成</span>':'')
  +'<div class="mut">'+esc(w.domain)+' · '+esc(w.genre)+' · 危險 '+w.danger+'/9 · 主線共十二章</div>'
  +'<p>'+esc(w.hook)+'</p>'
  +'<div class="mut"></div></div></div>';
  if(locked)h+='<div class="card"><b class="gold">進階世界尚未開啟</b><div class="mut">先完成一個起始世界十二章主線（至少 24 回合），才可入界或跨界前來。</div></div>';
- if(S.resetFor&&canStart)h+='<div class="card"><button class="btn-gold" style="width:100%" onclick="resetToWorld(\\''+jsq(w.id)+'\\')">重置到此界（清零重開）</button>'
+ if(S.resetFor&&canStart)h+='<div class="card"><button class="btn-gold u11" data-act="resetToWorld" data-arg="'+esc(w.id)+'">重置到此界（清零重開）</button>'
   +'<div class="mut">你已選定這個起始世界重置，舊進度清零，已開啟的世界保留。</div></div>';
  if(canTravel&&!S.resetFor)h+='<div class="card">帶現有角色跨界前來：已學技能、背包物品、同伴、恩怨全部保留。船資 '+(20+w.danger*5)+' 界幣。'
-  +'<button class="btn-gold" style="width:100%;margin-top:8px" onclick="travel(\\''+jsq(w.id)+'\\')">跨界前往（船資 '+(20+w.danger*5)+' 界幣）</button></div>';
- if(canStart&&!S.resetFor)h+='<div class="card"><button class="btn-gold" style="width:100%" onclick="startCreate(\\''+jsq(w.id)+'\\')">以新角色入此界</button>'
+  +'<button class="btn-gold u32" data-act="travel" data-arg="'+esc(w.id)+'">跨界前往（船資 '+(20+w.danger*5)+' 界幣）</button></div>';
+ if(canStart&&!S.resetFor)h+='<div class="card"><button class="btn-gold u11" data-act="startCreate" data-arg="'+esc(w.id)+'">以新角色入此界</button>'
   +'<div class="mut">新角色零技能、空背包。技能與道具只能在故事裡獲得。</div></div>';
  return h}
 function resetToWorld(worldId){var id=S.resetFor;if(!id)return;
@@ -715,12 +853,12 @@ function viewCreate(){var w=S.createWorld,c=S.createCustom;
   :worldArt(w)+'<p>'+esc(w.hook)+'</p><div class="mut">危險度 '+w.danger+'/9 · 主線共十二章</div>';
  var locked=c?!customUnlocked():worldLocked(w);
  var preName=(S.profile&&S.profile.name)||'',preGender=(S.profile&&S.profile.gender)||'不透露';
- return '<button class="btn-sm" onclick="go(\\'atlas\\')">← 返回圖鑑</button><h3>建立角色</h3><div class="card"><b class="gold">'+esc(title)+'</b>'+info+'</div>'
+ return '<button class="btn-sm" data-act="go" data-arg="atlas">← 返回圖鑑</button><h3>建立角色</h3><div class="card"><b class="gold">'+esc(title)+'</b>'+info+'</div>'
  +(locked?'<div class="card"><b class="gold">尚未開啟</b><div class="mut">'+(c?'完成至少一個進階世界十二章主線，才可進入自訂世界。':'先完成一個起始世界十二章主線，才可進入進階世界。')+'</div></div>'
  :'<div class="card"><label>角色姓名</label><input id="cname" maxlength="20" value="'+esc(preName)+'" placeholder="留白用夢中名字">'
  +'<label>性別</label><select id="cgender">'+['男','女','不透露'].map(function(g){return '<option'+(preGender===g?' selected':'')+'>'+g+'</option>'}).join('')+'</select>'
- +'<div class="card" style="margin:10px 0"><b>入界條件</b><div class="mut">不可預先設定技能、道具、身世或四維。新角色：體魄 10／心智 10／機運 0／魅力 10，正義／暴力／名聲／隱密 0，血量氣脈全滿，零技能、空背包、界幣 0。技能要在故事裡學藝、拜師、頓悟；道具要拾取、購買、打造或受贈。</div></div>'
- +'<div class="err" id="err"></div><button class="btn-gold" style="width:100%" onclick="createSave()">入 此 界</button></div>')}
+ +'<div class="card u33"><b>入界條件</b><div class="mut">不可預先設定技能、道具、身世或四維。新角色：體魄 10／心智 10／機運 0／魅力 10，正義／暴力／名聲／隱密 0，血量氣脈全滿，零技能、空背包、界幣 0。技能要在故事裡學藝、拜師、頓悟；道具要拾取、購買、打造或受贈。</div></div>'
+ +'<div class="err" id="err"></div><button class="btn-gold u11" data-act="createSave">入 此 界</button></div>')}
 function createSave(){var body={world_id:S.createWorld?S.createWorld.id:null,custom_world_id:S.createCustom?S.createCustom.id:null,
   char_name:el('cname').value,gender:el('cgender').value};
  api('/api/saves','POST',body).then(function(r){S.resetFor=null;openSave(r.id,{reveal:true})}).catch(function(e){el('err').textContent=e.message})}
@@ -730,22 +868,22 @@ function viewCustom(){var h='<h3>自訂世界</h3>';
   +(unlocked()?'進階世界已經開啟，先去完成一個。':'還要先完成起始世界，開啟進階世界。')+'</div></div>';
  S.customs.forEach(function(c){h+='<div class="card"><b class="gold">'+esc(c.name)+'</b> <span class="tag">'+esc(c.genre)+'</span>'
  +'<div class="mut">'+esc(c.brief||c.intro||'')+'</div>'
- +'<div class="row"><button class="btn-gold" '+(customUnlocked()?'':'disabled')+' onclick="startCustom(\\''+jsq(c.id)+'\\')">開局</button>'
- +'<button '+(customUnlocked()&&S.save?'':'disabled')+' onclick="travelCustom(\\''+jsq(c.id)+'\\')">帶現有角色跨界</button>'
- +'<button onclick="exportCustomById(\\''+jsq(c.id)+'\\')">匯出</button>'
- +'<button class="btn-red" onclick="delCustom(\\''+jsq(c.id)+'\\')">刪除</button></div></div>'});
+ +'<div class="row"><button class="btn-gold" '+(customUnlocked()?'':'disabled')+' data-act="startCustom" data-arg="'+esc(c.id)+'">開局</button>'
+ +'<button '+(customUnlocked()&&S.save?'':'disabled')+' data-act="travelCustom" data-arg="'+esc(c.id)+'">帶現有角色跨界</button>'
+ +'<button data-act="exportCustomById" data-arg="'+esc(c.id)+'">匯出</button>'
+ +'<button class="btn-red" data-act="delCustom" data-arg="'+esc(c.id)+'">刪除</button></div></div>'});
  h+='<div class="card"><b>創造新世界</b><div class="mut">只需寫下簡短世界觀，便會生成一個主線共十二章的新世界。</div>'
  +'<label>世界名稱</label><input id="wname" maxlength="40" '+(customUnlocked()?'':'disabled')+'>'
  +'<label>題材（可選）</label><select id="wgenre" '+(customUnlocked()?'':'disabled')+'>'
  +['其他','武俠','仙俠','奇幻','科幻','現代','校園','末日','宮廷','歷史','恐怖'].map(function(g){return '<option>'+g+'</option>'}).join('')+'</select>'
  +'<label>簡短世界觀（建議 50–500 字：背景、力量規則與代價、核心衝突）</label>'
  +'<textarea id="wbrief" maxlength="500" rows="5" '+(customUnlocked()?'':'disabled')+' placeholder="例如：一座被濃霧包圍的海邊小鎮，燈塔每晚只亮三次……"></textarea>'
- +'<div class="err" id="err"></div><button class="btn-gold" style="width:100%" '+(customUnlocked()?'':'disabled')+' onclick="saveCustom()">生成自訂世界</button></div>'
+ +'<div class="err" id="err"></div><button class="btn-gold u11" '+(customUnlocked()?'':'disabled')+' data-act="saveCustom">生成自訂世界</button></div>'
  +'<div class="card"><b>匯入其他玩家的自訂幻夢</b><div class="mut">上傳 .dreamworld 檔，或者貼上匯出碼。</div>'
  +'<label>匯入檔案</label><input type="file" id="impWorldFile" accept=".dreamworld,.json" '+(customUnlocked()?'':'disabled')+'>'
  +'<label>或者貼上匯出碼</label><textarea id="impWorldCode" rows="3" '+(customUnlocked()?'':'disabled')+' placeholder="貼上匯出碼…"></textarea>'
- +'<div class="err" id="impErr"></div><button style="width:100%" '+(customUnlocked()?'':'disabled')+' onclick="importCustomWorld()">匯入自訂幻夢</button></div>'
- +'<div class="row"><button onclick="go(\\'shelf\\')">存檔書架</button><button onclick="go(\\'atlas\\')">諸界圖鑑</button></div>';
+ +'<div class="err" id="impErr"></div><button class="u11" '+(customUnlocked()?'':'disabled')+' data-act="importCustomWorld">匯入自訂幻夢</button></div>'
+ +'<div class="row"><button data-act="go" data-arg="shelf">存檔書架</button><button data-act="go" data-arg="atlas">諸界圖鑑</button></div>';
  return h}
 function startCustom(id){S.createCustom=S.customs.filter(function(c){return c.id===id})[0];S.createWorld=null;S.view='create';render()}
 function travelCustom(id){if(!S.save){alert(conv('先開啟一個存檔，或者以新角色入界。'));return}
@@ -788,7 +926,7 @@ function viewGuide(){return '<h3>新手教學</h3><div class="card">'
  +'第七，介面按鈕。左上角按鈕可切換 🌙 夜、☀️ 醒、⭐️ 霧三種閱讀背景，Aa 用於調整字號與行距；右上角齒輪為事務選單，內含角色卡、背包卡、諸界圖鑑、紀事重讀、回溯書籤、存檔管理與重溫序章；右下角「選項」為故事選項。齒輪選單底部可以切換繁體與簡體，也可以登出。</p><p class="narr">'
  +'第八，故事長度與記憶卷。齒輪選單中的「故事生成設定」可選擇短篇（約五百字）或長篇（約一千字）。「記憶卷」記錄承諾、恩怨與伏筆，可以查看、刪除錯誤的條目，也可以自行添加備忘。</p><p class="narr">'
  +'第九，自訂世界與存檔。完成進階世界後，輸入簡短的世界觀即可生成自訂世界，也可以匯入其他玩家的 .dreamworld 檔案；在自訂世界遊玩期間，事務選單會出現「匯出自訂幻夢」，可供分享。存檔管理可以匯出與匯入存檔，每次行動後也會自動保存本地存檔。親密情節會以隱義方式淡出過場。'
- +'</p></div><div class="row"><button onclick="go(\\'shelf\\')">存檔書架</button><button onclick="go(\\'atlas\\')">諸界圖鑑</button></div>'}
+ +'</p></div><div class="row"><button data-act="go" data-arg="shelf">存檔書架</button><button data-act="go" data-arg="atlas">諸界圖鑑</button></div>'}
 /* ---------- 遊戲（捲動小說流 + 行動卡） ---------- */
 function openSave(id,opts){opts=opts||{};
  return api('/api/saves/'+id+'?limit=12').then(function(r){
@@ -829,16 +967,16 @@ function actionCard(t,isLast){var s=S.save,x=st();
  var mp=x.mp==null?50:x.mp,maxmp=x.maxmp||50;
  var ch=x.chapter||{};
  var open=S.cardOpen[t.n];if(open===undefined)open=isLast;
- var h='<div class="actionCard"><div class="cardHead" onclick="toggleCard('+t.n+','+(isLast?'true':'false')+')">'
+ var h='<div class="actionCard"><div class="cardHead" data-act="toggleCard" data-arg="'+t.n+'" data-arg2="'+(isLast?'true':'false')+'">'
  +'<span><span class="realm">狀態</span></span>'
  +'<span class="fold">'+esc(s.char_name)+' · 境界 '+(s.realm||1)+' · 第 '+t.n+' 回合 '+(open?'▴':'▾')+'</span></div>'
- +'<div class="bars"><span>血量</span><div class="bar hp"><i style="width:'+Math.max(0,x.hp/x.maxhp*100)+'%"></i></div><span>'+x.hp+'</span>'
- +'<span>氣脈</span><div class="bar mp"><i style="width:'+Math.max(0,mp/maxmp*100)+'%"></i></div><span>'+mp+'</span></div>';
+ +'<div class="bars"><span>血量</span><div class="bar hp"><i data-w="'+Math.max(0,Math.min(100,x.hp/x.maxhp*100))+'"></i></div><span>'+x.hp+'</span>'
+ +'<span>氣脈</span><div class="bar mp"><i data-w="'+Math.max(0,Math.min(100,mp/maxmp*100))+'"></i></div><span>'+mp+'</span></div>';
  if(open){
   h+='<div class="loc">• '+esc(x.location||s.world_name)+' · '+esc(x.time||'')+(x.injury?' · 傷勢：'+esc(x.injury):'')
   +(ch.worldId?' · 主線第'+ch.idx+'/12章（此界 '+ch.turnsInWorld+' 回合'+(ch.done?'，已完成':'')+'）':'')+'</div>'
   +statGrid(x)
-  +'<div class="mut" style="text-align:right;margin-top:8px">電子幻夢館 · 界幣 '+x.money+'</div>';
+  +'<div class="mut u34">電子幻夢館 · 界幣 '+x.money+'</div>';
  }
  return h+'</div>'}
 function toggleCard(n,isLast){var cur=S.cardOpen[n];if(cur===undefined)cur=isLast;
@@ -852,40 +990,40 @@ function turnHtml(t,isLast){
  var ps=paras(t.narrative);
  var revealing=S.reveal&&S.reveal.n===t.n&&S.reveal.idx<ps.length;
  var show=revealing?ps.slice(0,S.reveal.idx):ps;
- h+='<div class="narr"'+(revealing?' onclick="revealAll()" title="按下顯示全部"':'')+'>'
+ h+='<div class="narr"'+(revealing?' data-act="revealAll" title="按下顯示全部"':'')+'>'
   +show.map(function(pp,i){return '<p'+(revealing&&i===show.length-1?' class="revealP"':'')+'>'+rich(pp)+'</p>'}).join('')+'</div>';
- if(revealing){h+='<div class="mut" style="text-align:center">按下正文顯示全部</div></section>';return h}
+ if(revealing){h+='<div class="mut u15">按下正文顯示全部</div></section>';return h}
  var hasCheck=t.check&&t.check.result,hasCons=t.consequences&&t.consequences.length;
  if(hasCheck||hasCons)h+='<details class="changes"'+(isLast?' open':'')+'><summary>本回合變動</summary>'
   +(hasCheck?'<div class="check">檢定：'+esc(t.check.stat||'')+(t.check.skill?' · '+esc(t.check.skill):'')+' · 難度 '+esc(t.check.difficulty||'')+' · <b class="gold">'+esc(t.check.result)+'</b><br>'+esc(disp(t.check.reason||''))+'</div>':'')
   +(hasCons?'<div class="cons">'+t.consequences.map(function(c){return esc(disp(c))}).join('；')+'</div>':'')+'</details>';
  h+=actionCard(t,isLast);
  if(isLast&&S.save.turn_count>=1&&!S.pendingTurn)
-  h+='<div style="text-align:center"><button class="btn-sm" onclick="regen()">↻ 重新生成</button> <button class="btn-sm" onclick="undoTurn()">換個行動重寫</button></div>';
+  h+='<div class="u15"><button class="btn-sm" data-act="regen">↻ 重新生成</button> <button class="btn-sm" data-act="undoTurn">換個行動重寫</button></div>';
  return h+'</section>'}
 function viewGame(){var h='';
  if(S.localConflict)h+='<div class="doneBanner"><b class="gold">本地存檔與館中存檔不同</b><div class="mut">本地：第 '
   +(S.localConflict.payload.save.turn_count||0)+' 回合（'+new Date(S.localConflict.saved_at).toLocaleString('zh-HK')
   +'）；館中：第 '+(S.save.turn_count||0)+' 回合。請選用哪一個，不會擅自覆蓋。</div>'
-  +'<div style="margin-top:8px"><button class="btn-sm" onclick="resolveConflict(true)">用本地存檔</button> '
-  +'<button class="btn-sm" onclick="resolveConflict(false)">用館中存檔</button></div></div>';
+  +'<div class="u35"><button class="btn-sm" data-act="resolveConflict" data-arg="true">用本地存檔</button> '
+  +'<button class="btn-sm" data-act="resolveConflict" data-arg="false">用館中存檔</button></div></div>';
  if(S.completedMsg)h+='<div class="doneBanner"><b class="gold">'+esc(S.completedMsg)+'</b>'
-  +'<div style="margin-top:8px"><button class="btn-sm" onclick="S.completedMsg=\\'\\';go(\\'atlas\\')">去諸界圖鑑跨界</button> '
-  +'<button class="btn-sm" onclick="S.completedMsg=\\'\\';render()">留在這裡</button></div></div>';
+  +'<div class="u35"><button class="btn-sm" data-act="completedAtlas">去諸界圖鑑跨界</button> '
+  +'<button class="btn-sm" data-act="completedRender">留在這裡</button></div></div>';
  h+='<div class="flow" id="flow">';
- if(S.hasMore)h+='<button class="loadEarlier btn-sm" onclick="loadEarlier()">載入更早回合</button>';
+ if(S.hasMore)h+='<button class="loadEarlier btn-sm" data-act="loadEarlier">載入更早回合</button>';
  S.turns.forEach(function(t,i){h+=turnHtml(t,i===S.turns.length-1&&!t.pending)});
  h+='</div>';
- h+='<div style="text-align:center;margin:14px 0"><span class="mut">想帶這個角色去別的世界？</span> <button class="btn-sm" onclick="go(\\'atlas\\')">打開諸界圖鑑</button></div>';
+ h+='<div class="u13"><span class="mut">想帶這個角色去別的世界？</span> <button class="btn-sm" data-act="go" data-arg="atlas">打開諸界圖鑑</button></div>';
  var dis=S.pendingTurn?'disabled':'';
- h+='<div class="jumpBtns"><button onclick="jumpTurn(-1)" title="上一回合" aria-label="上一回合">⌃</button><button onclick="jumpTurn(1)" title="下一回合" aria-label="下一回合">⌄</button></div>'
- +'<button class="optFab" onclick="if(!S.pendingTurn){S.optSheet=true;renderLayers()}" '+dis+'>選項</button>'
- +'<button class="toBottom" id="toBottom" onclick="scrollBottom(true)">回到底部 ↓</button>'
+ h+='<div class="jumpBtns"><button data-act="jumpTurn" data-arg="-1" title="上一回合" aria-label="上一回合">⌃</button><button data-act="jumpTurn" data-arg="1" title="下一回合" aria-label="下一回合">⌄</button></div>'
+ +'<button class="optFab" data-act="openOpt" '+dis+'>選項</button>'
+ +'<button class="toBottom" id="toBottom" data-act="scrollBottom" data-arg="true">回到底部 ↓</button>'
  +'<div class="fixed" id="inputBar"><div class="in">'
- +'<div class="inputWrap"><textarea id="act" maxlength="500" placeholder="寫下你的行動…" '+dis+' oninput="autoGrow(this)"></textarea>'
+ +'<div class="inputWrap"><textarea id="act" maxlength="500" placeholder="寫下你的行動…" '+dis+' data-input="autoGrow"></textarea>'
  +'<div class="charCount" id="charCount">0/500</div></div>'
- +'<button class="btn-gold submit" id="goBtn" '+dis+' onclick="doAct()">'+(S.pendingTurn?'編織中':'送出')+'</button></div>'
- +'<div class="mut" style="text-align:center" id="actErr"></div></div>';
+ +'<button class="btn-gold submit" id="goBtn" '+dis+' data-act="doAct">'+(S.pendingTurn?'編織中':'送出')+'</button></div>'
+ +'<div class="mut u15" id="actErr"></div></div>';
  return h}
 function autoGrow(ta){ta.style.height='auto';
  ta.style.height=Math.min(140,Math.max(54,ta.scrollHeight))+'px';
@@ -908,11 +1046,14 @@ function revealAll(){if(S.reveal){clearInterval(S.revealTimer);S.reveal=null;ren
 function doOption(i){S.optSheet=false;submitAct(st().options[i])}
 function doAct(){var v=el('act').value.trim();if(!v){el('actErr').textContent=conv('請先寫下行動，或者按下右下「選項」。');return}submitAct(v)}
 function submitAct(action){if(S.pendingTurn)return;
+ if(!S.pendingIdem||S.pendingIdem.saveId!==S.save.id||S.pendingIdem.action!==action)
+  S.pendingIdem={saveId:S.save.id,action:action,key:newIdemKey()};
+ var idemKey=S.pendingIdem.key;
  S.pendingTurn=true;S.optSheet=false;S.clearInput=true;
  var optimistic={n:S.save.turn_count+1,action:action,narrative:'',pending:true,check:{},consequences:[]};
  S.turns.push(optimistic);S.anchorTurn=optimistic.n;S.stickBottom=false;render();
- api('/api/saves/'+S.save.id+'/turn','POST',{action:action}).then(function(r){
-  S.usage=r.usage;S.pendingTurn=false;
+ api('/api/saves/'+S.save.id+'/turn','POST',{action:action,idempotency_key:idemKey}).then(function(r){
+  S.pendingIdem=null;S.usage=r.usage;S.pendingTurn=false;
   if(r.completed){S.completedMsg='完成「'+r.completed.world_name+'」主線十二章！'+(r.completed.custom_unlocked?'自訂世界已經開啟。':r.completed.advanced_unlocked?'進階幻夢世界已經開啟；完成進階世界後再開啟自訂世界。':'');
    refreshLists().then(function(){openSave(S.save.id,{reveal:true,anchor:optimistic.n})})}
   else openSave(S.save.id,{reveal:true,anchor:optimistic.n});
@@ -923,24 +1064,29 @@ function submitAct(action){if(S.pendingTurn)return;
   var ae=el('actErr');if(ae)ae.textContent=conv(e.message+'（輸入已保留，這一回合尚未推進）')})}
 function undoTurn(){if(!confirm(conv('回滾上一回合？狀態會還原，原行動會填回輸入框供你修改。')))return;
  api('/api/saves/'+S.save.id+'/undo','POST',{}).then(function(r){S.pendingAction=r.action||'';openSave(S.save.id)}).catch(function(e){alert(conv(e.message))})}
-function regen(){if(!confirm(conv('以同一個行動重新生成上一回合？')))return;
- api('/api/saves/'+S.save.id+'/regenerate','POST',{}).then(function(r){S.usage=r.usage;openSave(S.save.id,{reveal:true})}).catch(function(e){alert(conv(e.message))})}
+function regen(){if(S.pendingTurn)return;if(!confirm(conv('以同一個行動重新生成上一回合？')))return;
+ if(!S.regenIdem||S.regenIdem.saveId!==S.save.id||S.regenIdem.turn!==S.save.turn_count)
+  S.regenIdem={saveId:S.save.id,turn:S.save.turn_count,key:newIdemKey()};
+ S.pendingTurn=true;
+ api('/api/saves/'+S.save.id+'/regenerate','POST',{idempotency_key:S.regenIdem.key})
+  .then(function(r){S.regenIdem=null;S.pendingTurn=false;S.usage=r.usage;openSave(S.save.id,{reveal:true})})
+  .catch(function(e){S.pendingTurn=false;render();alert(conv(e.message))})}
 function travel(id){api('/api/saves/'+S.save.id+'/travel','POST',{world_id:id}).then(function(){openSave(S.save.id,{reveal:true})}).catch(function(e){alert(conv(e.message))})}
 
 /* ---------- 角色卡 / 背包卡 ---------- */
 function viewCharCard(){var s=S.save,x=st();
  var mp=x.mp==null?50:x.mp,maxmp=x.maxmp||50;
  var h='<div class="actionCard"><span class="realm">狀態</span>'
- +'<span class="mut" style="float:right">'+esc(s.char_name)+'（'+esc(s.gender)+'）· 境界 '+(s.realm||1)+' · '+esc(s.world_name)+'</span>'
- +'<div class="bars"><span>血量</span><div class="bar hp"><i style="width:'+Math.max(0,x.hp/x.maxhp*100)+'%"></i></div><span>'+x.hp+'/'+x.maxhp+'</span>'
- +'<span>氣脈</span><div class="bar mp"><i style="width:'+Math.max(0,mp/maxmp*100)+'%"></i></div><span>'+mp+'/'+maxmp+'</span></div>'
+ +'<span class="mut u36">'+esc(s.char_name)+'（'+esc(s.gender)+'）· 境界 '+(s.realm||1)+' · '+esc(s.world_name)+'</span>'
+ +'<div class="bars"><span>血量</span><div class="bar hp"><i data-w="'+Math.max(0,Math.min(100,x.hp/x.maxhp*100))+'"></i></div><span>'+x.hp+'/'+x.maxhp+'</span>'
+ +'<span>氣脈</span><div class="bar mp"><i data-w="'+Math.max(0,Math.min(100,mp/maxmp*100))+'"></i></div><span>'+mp+'/'+maxmp+'</span></div>'
  +'<div class="loc">• '+esc(x.location||'')+' · '+esc(x.time||'')+' · 界幣 '+x.money+'</div>'
  +statGrid(x)+'</div>';
  h+='<div class="card"><h4>技能（'+x.skills.length+' / 50）</h4>';
  if(!x.skills.length)h+='<div class="mut">尚未學得任何技能。在故事裡學藝、拜師、頓悟，才學得到。</div>';
  x.skills.forEach(function(k,ki){h+='<div class="stat"><span><b>'+esc(k.name)+'</b> <span class="tag">'+esc(k.rarity||'普通')+'</span>'
   +'<div class="mut">Lv.'+k.level+' · 熟練度 '+(k.proficiency||0)+'/100 · 來源：'+esc(k.source||'—')+' · 氣脈消耗 '+(k.mpCost||0)+'</div></span>'
-  +'<button class="btn-sm btn-red" onclick="forgetSkill('+ki+')">忘記</button></div>'});
+  +'<button class="btn-sm btn-red" data-act="forgetSkill" data-arg="'+ki+'">忘記</button></div>'});
  h+='<div class="mut">忘記技能不可逆。</div></div>';
  h+='<div class="card"><h4>聲望</h4>'+Object.keys(x.reputation||{}).map(function(k){
   return '<div class="stat"><span>'+esc(k)+'</span><span>'+x.reputation[k]+'</span></div>'}).join('')+'</div>';
@@ -953,7 +1099,7 @@ function viewBag(){var x=st();var h='<div class="card"><h4>背包（'+x.items.le
  x.items.forEach(function(i,ii){h+='<div class="stat"><span><b>'+esc(i.name)+'</b> <span class="tag">'+esc(i.rarity||'普通')+'</span>'
   +(i.slot?' <span class="tag">'+esc(i.slot)+'</span>':'')
   +'<div class="mut">來源：'+esc(i.source||'—')+'</div></span>'
-  +'<span>×'+(i.qty||1)+' <button class="btn-sm btn-red" onclick="dropItem('+ii+')">丟掉</button></span></div>'});
+  +'<span>×'+(i.qty||1)+' <button class="btn-sm btn-red" data-act="dropItem" data-arg="'+ii+'">丟掉</button></span></div>'});
  h+='<div class="mut">寫行動時寫明如何使用哪件物品。不在背包裡的東西，無法憑空變出來。</div></div>';return h}
 function dropItem(ii){var name=st().items[ii].name,qty=st().items[ii].qty||1;var n=qty;
  if(qty>1){var v=prompt(conv('丟掉多少件「'+name+'」？（1–'+qty+'，或者輸入 all 全部丟掉）'),'all');
@@ -980,7 +1126,7 @@ function histGroups(entries){
  return groups}
 function histRowHtml(e){
  var label=e.action||e.snippet||'開局';
- var h='<button class="histRow" onclick="toggleHistTurn('+e.n+')"><span class="hn">第 '+e.n+' 回合</span>'
+ var h='<button class="histRow" data-act="toggleHistTurn" data-arg="'+e.n+'"><span class="hn">第 '+e.n+' 回合</span>'
   +'<span class="hs">'+esc(label.slice(0,30))+'</span></button>';
  if(S.hist&&S.hist.expanded===e.n){
   var t=S.hist.cache[e.n];
@@ -988,7 +1134,7 @@ function histRowHtml(e){
    ?(t.action?'<div class="playerAct">'+rich(t.action)+'</div>':'')
     +'<div class="narr">'+paras(t.narrative).map(function(pp){return '<p>'+rich(pp)+'</p>'}).join('')+'</div>'
     +(S.turns.some(function(x){return x.n===e.n})
-      ?'<button class="btn-sm" onclick="jumpToTurn('+e.n+')">跳回故事該處</button>':'')
+      ?'<button class="btn-sm" data-act="jumpToTurn" data-arg="'+e.n+'">跳回故事該處</button>':'')
    :'<div class="mut">載入中…</div>')+'</div>'}
  return h}
 function histListHtml(){
@@ -1002,7 +1148,7 @@ function histListHtml(){
   var hh='<div class="mut">找到 '+hits.length+' 回合</div>';
   shown.forEach(function(e){hh+=histRowHtml(e)});
   if(hits.length>shown.length)
-   hh+='<button class="histMore" onclick="histSearchMore()">顯示更多（尚有 '+(hits.length-shown.length)+' 回合）</button>';
+   hh+='<button class="histMore" data-act="histSearchMore">顯示更多（尚有 '+(hits.length-shown.length)+' 回合）</button>';
   return hh||'<div class="mut">沒有符合的紀事。</div>'}
  var groups=histGroups(H.entries);
  if(!groups.length)return '<div class="mut">尚無紀事。</div>';
@@ -1010,18 +1156,18 @@ function histListHtml(){
  for(var gi=groups.length-1;gi>=0;gi--){
   var g=groups[gi],a=g.items[0].n,b=g.items[g.items.length-1].n;
   var open=!!H.open[gi];
-  h+='<div class="histGroup"><button class="histHead" onclick="toggleHistGroup('+gi+')">'
+  h+='<div class="histGroup"><button class="histHead" data-act="toggleHistGroup" data-arg="'+gi+'">'
    +'<span>'+esc(g.world_name)+' · 第'+g.chapter+'章</span>'
    +'<span class="mut">第 '+a+(a===b?'':'–'+b)+' 回合 '+(open?'▴':'▾')+'</span></button>';
   if(open){
    var cap=H.shown[gi]||50;
    g.items.slice(0,cap).forEach(function(e){h+=histRowHtml(e)});
    if(g.items.length>cap)
-    h+='<button class="histMore" onclick="histMore('+gi+')">顯示更多（尚有 '+(g.items.length-cap)+' 回合）</button>'}
+    h+='<button class="histMore" data-act="histMore" data-arg="'+gi+'">顯示更多（尚有 '+(g.items.length-cap)+' 回合）</button>'}
   h+='</div>'}
  return h}
 function viewHistory(){
- return '<input id="histQ" placeholder="搜尋紀事（行動、世界或關鍵詞）" oninput="histSearch(this.value)">'
+ return '<input id="histQ" placeholder="搜尋紀事（行動、世界或關鍵詞）" data-input="histSearch">'
   +'<div id="histList">'+histListHtml()+'</div>'}
 function refreshHistList(){var elx=el('histList');if(elx){elx.innerHTML=histListHtml();applyScript(document.body)}}
 function toggleHistGroup(gi){if(!S.hist)return;S.hist.open[gi]=!S.hist.open[gi];refreshHistList()}
@@ -1039,7 +1185,7 @@ function jumpToTurn(n){S.panel=null;S.view='game';S.scrollTurn=n;render()}
 function viewQuest(){var x=st();var h='<div class="card">';
  if(!x.quests.length)h+='<div class="mut">尚無任務，在故事裡接委託賺取界幣。</div>';
  x.quests.forEach(function(q){h+='<div class="stat"><span>'+esc(q.title)+'</span><span class="tag">'+esc(q.status)+'</span></div>'});
- h+='</div><div class="card"><h4>匯出紀錄</h4><label>最近幾回合（1–50）</label><input id="expn" type="number" value="20" min="1" max="50"><button onclick="exportTxt()">下載 txt</button></div>';return h}
+ h+='</div><div class="card"><h4>匯出紀錄</h4><label>最近幾回合（1–50）</label><input id="expn" type="number" value="20" min="1" max="50"><button data-act="exportTxt">下載 txt</button></div>';return h}
 function exportTxt(){var n=parseInt(el('expn').value)||20;
  if(S.mode==='byok'){byokDb().then(function(db){var s=byokFind(db,S.save.id);if(!s)return;
   var turns=s.turns.slice(-n);
@@ -1047,8 +1193,8 @@ function exportTxt(){var n=parseInt(el('expn').value)||20;
    return '【第'+t.n+'回合】'+(t.action?'\\n你：'+t.action:'')+'\\n'+t.narrative}).join('\\n\\n');
   downloadFile('dianzi-huanmeng-export.txt',text,'text/plain;charset=utf-8')});return}
  window.location='/api/saves/'+S.save.id+'/export?n='+n}
-function viewMark(){var h='<div class="card"><button class="btn-gold" onclick="addMark()">存書籤（此刻）</button>';
- (S.bookmarks||[]).forEach(function(b){h+='<div class="stat"><span>'+esc(b.label)+'（第 '+b.turn_n+' 回合）</span><span><button class="btn-sm" onclick="rewind(\\''+jsq(b.id)+'\\')">回溯</button> <button class="btn-sm btn-red" onclick="delMark(\\''+jsq(b.id)+'\\')">刪</button></span></div>'});
+function viewMark(){var h='<div class="card"><button class="btn-gold" data-act="addMark">存書籤（此刻）</button>';
+ (S.bookmarks||[]).forEach(function(b){h+='<div class="stat"><span>'+esc(b.label)+'（第 '+b.turn_n+' 回合）</span><span><button class="btn-sm" data-act="rewind" data-arg="'+esc(b.id)+'">回溯</button> <button class="btn-sm btn-red" data-act="delMark" data-arg="'+esc(b.id)+'">刪</button></span></div>'});
  return h+'</div>'}
 function addMark(){var l=prompt(conv('書籤名'),conv('岔路口'));if(l==null)return;api('/api/saves/'+S.save.id+'/bookmarks','POST',{label:l}).then(function(){openSave(S.save.id).then(function(){S.panel='mark';renderLayers()})})}
 function rewind(id){if(!confirm(conv('回溯到書籤？之後的回合會消失，狀態還原。')))return;api('/api/saves/'+S.save.id+'/bookmarks/'+id+'/rewind','POST',{}).then(function(){S.panel=null;openSave(S.save.id)})}
@@ -1108,9 +1254,9 @@ function byokApplyServerSave(db,local,serverSave,turn){
  return merged}
 function byokRecent(s){return s.turns.slice(-3).map(function(t){
  return {action:t.action||'',narrative:t.narrative||''}})}
-function byokTurn(db,s,action){
+function byokTurn(db,s,action,idemKey){
  if(S.mode==='oauth')
-  return rawApi('/api/oauth/turn',{save:byokSavePayload(s),action:action,recent:byokRecent(s),
+  return rawApi('/api/oauth/turn',{save:byokSavePayload(s),action:action,recent:byokRecent(s),idempotency_key:idemKey||'',
    story_length:storyLen,profile:db.profile}).then(function(r){
    if(r.profile)db.profile=Object.assign(db.profile,r.profile);
    byokUnlocks(db);byokApplyServerSave(db,s,r.save,r.turn);
@@ -1120,7 +1266,7 @@ function byokTurn(db,s,action){
  var creds=byokCredsStored();
  if(!creds)return byokErr('未儲存 API Token，請登出後重新貼上。');
  return rawApi('/api/byok/turn',{account_id:creds.account_id,token:creds.token,
-  save:byokSavePayload(s),action:action,recent:byokRecent(s),
+  save:byokSavePayload(s),action:action,recent:byokRecent(s),idempotency_key:idemKey||'',
   story_length:storyLen,profile:db.profile}).then(function(r){
   if(r.profile)db.profile=Object.assign(db.profile,r.profile);
   byokUnlocks(db);
@@ -1293,7 +1439,7 @@ function byokApi(p,m,b){m=m||'GET';b=b||{};
    if(sub==='/turn'){
     var action=String(b.action||'').trim().slice(0,500);
     if(!action)return byokErr('行動不可空白。');
-    return byokTurn(db,s,action)}
+    return byokTurn(db,s,action,b.idempotency_key)}
    if(sub==='/undo'){
     if(s.turn_count<1||s.turns.length<2)return byokErr('未有回合可以回滾。');
     var last=s.turns.pop();
@@ -1307,7 +1453,7 @@ function byokApi(p,m,b){m=m||'GET';b=b||{};
     var keepTurns=s.turns.slice(0,-1);
     var restore={state:s.state,turn_count:s.turn_count,turns:s.turns};
     s.state=prevT.state;s.turn_count=Math.max(0,s.turn_count-1);s.turns=keepTurns;
-    return byokTurn(db,s,lastT.action).catch(function(e){
+    return byokTurn(db,s,lastT.action,b.idempotency_key).catch(function(e){
      s.state=restore.state;s.turn_count=restore.turn_count;s.turns=restore.turns;throw e})}
    if(sub==='/travel')
     return rawApi('/api/byok/travel',{save:byokSavePayload(s),world_id:b.world_id,profile:prof})
@@ -1461,12 +1607,12 @@ function viewSaveMgr(){
  +(S.localMeta?'<br>上次本地存檔：'+new Date(S.localMeta.saved_at).toLocaleString('zh-HK')+'（第 '+S.localMeta.turn_count+' 回合）':'<br>尚無本地存檔紀錄，進入存檔玩一回合便會自動留下。')
  +'</div></div>';
  if(S.save)h+='<div class="card"><b>匯出當前存檔</b><div class="mut">匯出檔案包含角色紀錄、技能背包、同伴恩怨、當前進度、最近 30 回合與書籤。</div>'
-  +'<button class="btn-gold" style="width:100%;margin-top:8px" onclick="exportSaveFile()">匯出存檔（.ddt-save）</button></div>';
+  +'<button class="btn-gold u32" data-act="exportSaveFile">匯出存檔（.ddt-save）</button></div>';
  h+='<div class="card"><b>匯入存檔</b><div class="mut">上傳 .ddt-save 檔，或者貼上存檔碼。預設匯入為新存檔，不覆蓋現有存檔。</div>'
  +'<label>存檔檔案</label><input type="file" id="impSaveFile" accept=".ddt-save,.json,.gz">'
  +'<label>或者貼上存檔碼</label><textarea id="impSaveCode" rows="3" placeholder="貼上存檔碼…"></textarea>'
- +(S.save?'<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="impSaveOverwrite" style="width:auto">覆蓋當前存檔（不勾選則另開新存檔）</label>':'')
- +'<button style="width:100%;margin-top:8px" onclick="importSaveFile()">匯入存檔</button></div>';
+ +(S.save?'<label class="u37"><input type="checkbox" id="impSaveOverwrite" class="u24">覆蓋當前存檔（不勾選則另開新存檔）</label>':'')
+ +'<button class="u32" data-act="importSaveFile">匯入存檔</button></div>';
  return h;
 }
 applyPrefs();render();
@@ -1511,11 +1657,16 @@ applyPrefs();render();
   else boot();
  });
 })();
-</script></body></html>`;
-
-export const TUTORIAL_HTML = `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8">
+`;
+export const HTML = `<!DOCTYPE html><html lang="zh-Hant" data-theme="night"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>如何取得 Cloudflare API Key · 電子幻夢館</title><style>
+<title>電子幻夢館</title><link rel="stylesheet" href="/assets/app.css"></head><body>
+<div class="topbar" id="topbar"></div>
+<div class="wrap" id="app"><h1>電子幻夢館</h1><div class="sub">九十五界 · 自由落筆</div><div class="card">載入中…</div></div>
+<div id="layers"></div>
+<script src="/assets/app.js" defer></script></body></html>`;
+
+export const TUTORIAL_CSS = `
 *{box-sizing:border-box}body{margin:0;background:#12100e;color:#e9e2d4;
 font-family:"Noto Serif TC","Songti TC","PMingLiU",serif;line-height:1.85;font-size:17px}
 .wrap{max-width:760px;margin:0 auto;padding:28px 18px 70px}
@@ -1533,7 +1684,10 @@ a{color:#7fd4c9}code{background:#171410;border:1px solid #3a332a;border-radius:6
 border-radius:10px;padding:14px;letter-spacing:.2em;text-decoration:none;margin:18px 0}
 .warn{border-color:#c9a45c}
 ul{margin:6px 0;padding-left:22px}
-</style></head><body><div class="wrap">
+`;
+export const TUTORIAL_HTML = `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>如何取得 Cloudflare API Key · 電子幻夢館</title><link rel="stylesheet" href="/assets/tutorial.css"></head><body><div class="wrap">
 <h1>如何取得 API Key</h1><div class="sub">用你自己的 CLOUDFLARE 額度入館</div>
 <div class="card"><p>《電子幻夢館》可以改用你自己 Cloudflare 帳戶的免費額度生成故事：每日 10,000 Neurons，免費計劃不會自動收費，額度用完當日暫停、翌日早上八時（香港時間）重置。存檔只存你這部裝置，不會上傳。</p>
 <p>你需要兩樣東西：<b>Account ID</b> 與 <b>API Token</b>。以下步驟約需三分鐘，Cloudflare 介面偶有更新，如與圖示不同，以官方介面文字為準。</p></div>

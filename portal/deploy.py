@@ -6,11 +6,21 @@ Portal artwork is served from the game Worker's D1 at /img/portal/:name
 portraits), so this deploy is a single Cloudflare execute call.
 Never touches the game worker, its D1, PIN or secrets.
 """
-import base64, gzip, json, subprocess
+import base64, gzip, json, re, subprocess, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 html = (ROOT / "index.html").read_text()
+# CSP: extract inline CSS/JS to same-origin assets (no unsafe-inline)
+_m = re.search(r"<style>(.*?)</style>", html, re.S)
+assert _m, "portal style not found"
+PORTAL_CSS = _m.group(1)
+html = html[:_m.start()] + '<link rel="stylesheet" href="/assets/portal.css">' + html[_m.end():]
+_m = re.search(r"<script>(.*?)</script>", html, re.S)
+assert _m, "portal script not found"
+PORTAL_JS = _m.group(1)
+html = html[:_m.start()] + '<script src="/assets/portal.js" defer></script>' + html[_m.end():]
+assert 'style="' not in html and 'onclick=' not in html, "inline style/handler remains in portal"
 
 PRIVACY = """<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>私隱政策｜電子幻夢館</title>
@@ -18,7 +28,7 @@ PRIVACY = """<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
 <h1>私隱政策</h1>
 <p>《電子幻夢館》是一款文字角色扮演遊戲。本頁說明遊戲收集與使用資料的方式。</p>
 <h2>收集的資料</h2>
-<p>使用 Cloudflare 登入時，遊戲只會在你授權的範圍內取得存取權，用於在你自己的 Cloudflare 帳戶運行故事生成，以及把存檔存入你自己的帳戶。登入狀態只存放在你自己的瀏覽器：授權權杖以加密形式保存在瀏覽器 localStorage，館主伺服器不儲存登入狀態、不記錄權杖；登出即清除。換裝置或清除瀏覽器資料後需重新登入。</p>
+<p>使用 Cloudflare 登入時，遊戲只會在你授權的範圍內取得存取權，用於在你自己的 Cloudflare 帳戶運行故事生成，以及把存檔存入你自己的帳戶。登入狀態只存放在你自己的瀏覽器：授權權杖以加密形式保存在瀏覽器 localStorage，館主伺服器不儲存登入狀態、不記錄權杖；登入在 30 日後絕對到期，登出時會向 Cloudflare 撤銷授權權杖並清除本地狀態。換裝置或清除瀏覽器資料後需重新登入。為防雙擊或網絡重試重複消耗額度，每回合附帶冪等鍵：Cloudflare 登入模式的冪等記錄存放在你自己的帳戶；自定 API 模式的回合回應會加密暫存於館主伺服器，24 小時後過期。</p>
 <p>使用自定 API 時，你貼上的 API Token 只存放在這部裝置的瀏覽器，經加密連線即時使用，不會儲存在伺服器；存檔只存放在這部裝置。</p>
 <p>館主入口的存檔存放在館主的伺服器，只供館主本人遊玩。</p>
 <h2>存檔位置</h2>
@@ -44,24 +54,36 @@ TERMS = """<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
 <h2>聯絡</h2>
 <p>如有疑問，請經遊戲入口網站公布的聯絡方式聯絡館主。</p>
 <p><a href="/">返回電子幻夢館</a></p></body></html>"""
+_lm = re.search(r"<style>(.*?)</style>", PRIVACY, re.S)
+assert _lm, "legal style not found"
+LEGAL_CSS = _lm.group(1)
+PRIVACY = PRIVACY[:_lm.start()] + '<link rel="stylesheet" href="/assets/legal.css">' + PRIVACY[_lm.end():]
+_lm = re.search(r"<style>(.*?)</style>", TERMS, re.S)
+assert _lm, "terms style not found"
+TERMS = TERMS[:_lm.start()] + '<link rel="stylesheet" href="/assets/legal.css">' + TERMS[_lm.end():]
 worker = """
 const HTML = %s;
 const PRIVACY = %s;
 const TERMS = %s;
+const ASSETS = %s;
 export default {
   async fetch(req) {
     const url = new URL(req.url);
-    const page = url.pathname === '/' || url.pathname === '/index.html' ? HTML
-      : url.pathname === '/privacy' ? PRIVACY
-      : url.pathname === '/terms' ? TERMS : null;
     const sec = {
-      'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://play.dreamtavern.party; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+      'content-security-policy': "default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'; img-src 'self' data: https://play.dreamtavern.party; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; worker-src 'none'; manifest-src 'none'",
       'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY',
       'strict-transport-security': 'max-age=31536000; includeSubDomains',
       'referrer-policy': 'same-origin',
       'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
       'cross-origin-opener-policy': 'same-origin',
       'cross-origin-resource-policy': 'same-origin' };
+    const asset = ASSETS[url.pathname];
+    if (asset && req.method === 'GET')
+      return new Response(asset[0], { headers: { ...sec, 'content-type': asset[1],
+        'cache-control': 'public, max-age=0, must-revalidate' } });
+    const page = url.pathname === '/' || url.pathname === '/index.html' ? HTML
+      : url.pathname === '/privacy' ? PRIVACY
+      : url.pathname === '/terms' ? TERMS : null;
     if (page)
       return new Response(page, { headers: { ...sec,
         'content-type': 'text/html; charset=utf-8',
@@ -71,12 +93,17 @@ export default {
 };
 """ % (json.dumps(html, ensure_ascii=False),
        json.dumps(PRIVACY, ensure_ascii=False),
-       json.dumps(TERMS, ensure_ascii=False))
+       json.dumps(TERMS, ensure_ascii=False),
+       json.dumps({'/assets/portal.css': [PORTAL_CSS, 'text/css; charset=utf-8'],
+                   '/assets/portal.js': [PORTAL_JS, 'text/javascript; charset=utf-8'],
+                   '/assets/legal.css': [LEGAL_CSS, 'text/css; charset=utf-8']},
+                  ensure_ascii=False))
 
 payload = base64.b64encode(gzip.compress(worker.encode(), 9)).decode()
 print(f"worker {len(worker)} chars, gzip payload {len(payload)}")
 assert len(payload) < 100000, "payload too large for single execute"
 
+ENABLE_WORKERS_DEV = "--enable-workers-dev" in sys.argv
 code = """
 async () => {
   const gz = Uint8Array.from(atob(%s), c => c.charCodeAt(0));
@@ -89,11 +116,11 @@ async () => {
   form.append('metadata', new Blob([JSON.stringify(metadata)], {type:'application/json'}));
   form.append('worker.js', new Blob([src], {type:'application/javascript+module'}), 'worker.js');
   await cloudflare.request({method:'PUT', path:`/accounts/${aid}/workers/scripts/dreamtavern-portal`, body:form});
-  await cloudflare.request({method:'POST', path:`/accounts/${aid}/workers/scripts/dreamtavern-portal/subdomain`, body:{enabled:true, previews_enabled:false}});
-  const sub = await cloudflare.request({method:'GET', path:`/accounts/${aid}/workers/subdomain`});
-  return { deployed:true, url:'https://dreamtavern-portal.' + sub.result.subdomain + '.workers.dev' };
+  await cloudflare.request({method:'POST', path:`/accounts/${aid}/workers/scripts/dreamtavern-portal/subdomain`, body:{enabled:%s, previews_enabled:false}});
+  return { deployed:true, url:'https://dreamtavern.party', workers_dev_enabled:%s };
 }
-""" % json.dumps(payload)
+""" % (json.dumps(payload), "true" if ENABLE_WORKERS_DEV else "false",
+       "true" if ENABLE_WORKERS_DEV else "false")
 
 r = subprocess.run(["/opt/hatch/bin/cloudflare", "execute", "--arguments-json",
                     json.dumps({"code": code}, ensure_ascii=False)],

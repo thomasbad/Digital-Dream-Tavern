@@ -40,6 +40,13 @@ CREATE TABLE IF NOT EXISTS profile (
   story_length TEXT DEFAULT 'short'
 );
 
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+  scope TEXT NOT NULL, k TEXT NOT NULL, request_hash TEXT NOT NULL,
+  status TEXT NOT NULL, response_json TEXT DEFAULT '',
+  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
+  PRIMARY KEY(scope, k)
+);
+
 DROP TABLE IF EXISTS oauth_states;
 DROP TABLE IF EXISTS oauth_sessions;
 DROP TABLE IF EXISTS oauth_handoffs;

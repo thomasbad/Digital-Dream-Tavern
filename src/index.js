@@ -1798,7 +1798,7 @@ async function handleByok(path, body, env, req) {
       state: save.state };
     const byokOut = { ok: true, save: byokPublicSave(save), turn, completed, story_length, narrative_chars,
       profile: completed ? byokProfileAfterCompletion(prof, completed.world_id, completed.custom, completed.ending) : prof,
-      usage: { byok: true, neurons: Math.round(neurons || 0), cap: 10000, estimated: true } };
+      usage: await usageWithOfficial({ byok: true, neurons: Math.round(neurons || 0), cap: 10000, estimated: true }, creds.accountId, creds.token) };
     if (idemKey) { try { await idemComplete(env, idemScope, idemKey, await sealCookie(env, byokOut)); } catch {} }
     return json(byokOut);
   }
@@ -1811,7 +1811,7 @@ async function handleByok(path, body, env, req) {
 // 伺服器 stateless 解密驗證，不寫館主 D1、不記錄明文。
 const OAUTH_CLIENT_ID = '101e3744601da6e33333c899aa218d87';
 const OAUTH_REDIRECT = 'https://play.dreamtavern.party/oauth/callback';
-const OAUTH_SCOPES = 'ai.read ai.write d1.read d1.write user-details.read memberships.read';
+const OAUTH_SCOPES = 'ai.read ai.write d1.read d1.write user-details.read memberships.read account-analytics.read';
 const b64url = buf => { const b = new Uint8Array(buf); let t = ''; for (let i = 0; i < b.length; i += 8192) t += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(t).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); };
 const unb64url = t => Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/') + '='.repeat((4 - t.length % 4) % 4)), c => c.charCodeAt(0));
 const randToken = () => b64url(crypto.getRandomValues(new Uint8Array(32)));
@@ -1973,6 +1973,29 @@ async function oauthRevoke(env, token, hint) {
     return res.ok;
   } catch { return false; }
 }
+// 官方用量：GraphQL Analytics aiInferenceAdaptiveGroups 今日（UTC日界=香港08:00重置）totalNeurons。
+// 需 account-analytics.read；無權限/失敗回 null，前端 fallback 本裝置估算並標明。
+async function officialNeuronsToday(acct, token) {
+  if (!/^[a-f0-9]{32}$/.test(acct || '') || !token) return null;
+  try {
+    const day = new Date().toISOString().slice(0, 10);
+    const res = await fetch('https://api.cloudflare.com/client/v4/graphql', {
+      method: 'POST', signal: fetchTimeout(10000),
+      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      body: JSON.stringify({ query: 'query($a:String!,$d:Date!){viewer{accounts(filter:{accountTag:$a}){aiInferenceAdaptiveGroups(limit:1,filter:{date:$d}){sum{totalNeurons}}}}}',
+        variables: { a: acct, d: day } }) });
+    if (!res.ok) return null;
+    const j = await res.json().catch(() => null);
+    if (j?.errors?.length) return null;
+    const groups = j?.data?.viewer?.accounts?.[0]?.aiInferenceAdaptiveGroups;
+    if (!Array.isArray(groups)) return null;
+    return Math.round(groups.reduce((n, g) => n + (Number(g?.sum?.totalNeurons) || 0), 0));
+  } catch { return null; }
+}
+async function usageWithOfficial(base, acct, token) {
+  const official = await officialNeuronsToday(acct, token);
+  return official == null ? base : { ...base, official_neurons: official, official: true };
+}
 async function handleOauthApi(path, req, body, env) {
   // 限流先行（包括 GET save）：唔好俾未限流請求觸發 token refresh/玩家 D1 上游呼叫
   const oauthRl = path === '/api/oauth/turn' ? ['oauth-turn:' + clientIp(req), 30, 60000]
@@ -1983,7 +2006,8 @@ async function handleOauthApi(path, req, body, env) {
   if (path === '/api/oauth/me') {
     const got = await oauthSession(req, env);
     if (!got.sess) return json({ error: '未登入。', code: got.code || 'OAUTH-SESSION' }, 401);
-    return json(await oauthBlobOut(env, got, { ok: true, mode: 'oauth' }));
+    return json(await oauthBlobOut(env, got, { ok: true, mode: 'oauth',
+      usage: await usageWithOfficial({ oauth: true, neurons: 0, cap: 10000, estimated: true }, got.sess.acct, got.sess.a) }));
   }
   if (path === '/api/oauth/logout' && req.method === 'POST') {
     // 登出即向 Cloudflare 撤銷 refresh + access token（官方 revoke endpoint），
@@ -2068,7 +2092,7 @@ async function handleOauthApi(path, req, body, env) {
       state: save.state };
     const oauthOut = { ok: true, save: byokPublicSave(save), turn, completed, story_length, narrative_chars,
       profile: completed ? byokProfileAfterCompletion(prof, completed.world_id, completed.custom, completed.ending) : prof,
-      usage: { oauth: true, neurons: Math.round(neurons || 0), cap: 10000, estimated: true } };
+      usage: await usageWithOfficial({ oauth: true, neurons: Math.round(neurons || 0), cap: 10000, estimated: true }, sess.acct, sess.a) };
     if (idemKvKey) {
       const now2 = Date.now();
       try { await playerD1(sess, 'UPDATE kv SET v=? WHERE k=?',

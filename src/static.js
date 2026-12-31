@@ -525,10 +525,11 @@ function ownUsageToday(add){var day=new Date().toISOString().slice(0,10),o=null;
 function renderTop(){var cur=THEMES[0];THEMES.forEach(function(t){if(t[0]===theme)cur=t});var label=cur[1];
  var money=S.save?S.save.state.money:'—';
  var byokMode=S.mode==='byok'||S.mode==='oauth';
- var u=byokMode?('約 '+ownUsageToday(0)+' / 10000'):(S.usage?Math.round(S.usage.neurons)+' / '+S.usage.cap:'—');
+ var ownEst=ownUsageToday(0),off=S.usage&&S.usage.official_neurons!=null?S.usage.official_neurons:null;
+ var u=byokMode?(off!=null?Math.max(off,ownEst)+' / 10000':('約 '+ownEst+' / 10000')):(S.usage?Math.round(S.usage.neurons)+' / '+S.usage.cap:'—');
  el('topbar').innerHTML='<button class="themeBtn" title="閱讀背景：'+cur[2]+'（'+cur[3]+'），按下切換 🌙／☀️／⭐️" aria-label="閱讀背景：'+cur[2]+'（'+cur[3]+'），按下切換" data-act="cycleTheme">'+label+'</button>'
  +'<button class="aaBtn" data-act="toggleAa" aria-label="字號與行距" aria-expanded="'+(S.aaOpen?'true':'false')+'">Aa</button><div class="sp"></div>'
- +'<span class="pill">界幣 <b>'+money+'</b></span><span class="pill" title="'+(byokMode?'你自己 Cloudflare 今日用量估算（本裝置累計，每日早上八時重置）':'今日額度用量，每日早上八時重置')+'">額度 <b>'+u+'</b></span>'
+ +'<span class="pill">界幣 <b>'+money+'</b></span><span class="pill" title="'+(byokMode?(off!=null?'你自己 Cloudflare 帳戶今日官方用量（每日早上八時重置，官方數據或有數分鐘延遲）':'你自己 Cloudflare 今日用量估算（本裝置累計，每日早上八時重置）'):'今日額度用量，每日早上八時重置')+'">額度 <b>'+u+'</b></span>'
  +'<button class="gearBtn" title="事務選單" aria-label="事務選單" aria-expanded="'+(S.drawer?'true':'false')+'" data-act="openDrawer">'
  +'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55h.01a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg></button>'}
 function head(){return '<h1>電子幻夢館</h1><div class="sub">九十五夢 · 自由潛入</div>'}
@@ -642,7 +643,7 @@ function viewDrawer(){function item(panel,label){return '<button class="item" da
  +'<button class="seg'+(scriptMode==='hans'?' on':'')+'" aria-pressed="'+(scriptMode==='hans')+'" data-act="setScript" data-arg="hans">簡體</button></div>'
  +'<button class="item logoutItem" data-act="logout"><span>'+(S.mode==='byok'?'登出並清除 API Token':S.mode==='oauth'?'登出 Cloudflare':'登出')+'</span><span class="mut">◇</span></button>'
  +'<a class="kofiItem" href="https://ko-fi.com/mkaaa" target="_blank" rel="noopener"><span>☕ 請館主喝杯咖啡</span><span class="mut">◇</span></a>'
- +'<div class="verTag">v1.3.8</div>'
+ +'<div class="verTag">v1.3.9</div>'
  +'</div>'}
 function openPanel(p){S.panel=p;S.drawer=false;
  if(p==='history'&&S.save){S.hist={entries:null,open:{},shown:{},q:'',expanded:null,cache:{},searchShown:50};
@@ -2141,7 +2142,7 @@ applyPrefs();render();
    return j})}).then(function(j){
   oauthStore(j);
   if(!j||j.mode!=='oauth')throw new Error('OAUTH-ME-MODE');
-  S.mode='oauth';S.loginErr='';S.showDiag=false;
+  S.mode='oauth';S.loginErr='';S.showDiag=false;var oauthUsage=j.usage||null;
   showEntering('正在讀取你的存檔…');
   return fetchTimeout('/api/oauth/save',{cache:'no-store',headers:oauthHeaders()},60000)
    .then(function(r){oauthDiagSet({saveStatus:r.status});return r.json()}).then(function(j){
@@ -2152,7 +2153,7 @@ applyPrefs();render();
       S.oauthMergeDirty=merged.dirty;
       return localSet('byok:db',merged.db)});
    }).catch(function(e){oauthDiagSet({saveStatus:'err'})})
-   .then(function(){showEntering('正在推開夢門…');return bootByok()})
+   .then(function(){showEntering('正在推開夢門…');return bootByok()}).then(function(){if(oauthUsage){S.usage=oauthUsage;render()}})
    .then(function(){if(S.oauthMergeDirty){S.oauthMergeDirty=false;byokPersist()}})
    .then(function(){oauthDiagSet({boot:'ok'});hideEntering()})
    .catch(function(e){

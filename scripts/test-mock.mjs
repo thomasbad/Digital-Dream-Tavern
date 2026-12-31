@@ -865,7 +865,7 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
      && loc.searchParams.get('response_type') === 'code'
      && loc.searchParams.get('client_id') === '101e3744601da6e33333c899aa218d87'
      && loc.searchParams.get('redirect_uri') === 'https://play.dreamtavern.party/oauth/callback'
-     && loc.searchParams.get('scope') === 'ai.read ai.write d1.read d1.write user-details.read memberships.read'
+     && loc.searchParams.get('scope') === 'ai.read ai.write d1.read d1.write user-details.read memberships.read account-analytics.read'
      && loc.searchParams.get('code_challenge_method') === 'S256'
      && !!loc.searchParams.get('code_challenge') && !!loc.searchParams.get('state'),
      'OAuth authorize URL參數+PKCE+state');
@@ -922,6 +922,11 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
       }
       return reply(200, { success: true, result: [{ results: [] }] });
     }
+    if (u.includes('/graphql')) {
+      const payload = JSON.parse(opts.body || '{}');
+      if (payload.variables?.a !== 'b'.repeat(32)) return reply(403, { errors: [{ message: 'not authorized' }] });
+      return reply(200, { data: { viewer: { accounts: [{ aiInferenceAdaptiveGroups: [{ sum: { totalNeurons: 1234.6 } }] }] } } });
+    }
     if (u.includes('/ai/run/')) { globalThis.__oauthAiCalls++;
       return reply(200, { success: true, result: { response: JSON.stringify(aiResult('觀察')),
         usage: { neurons: 35, prompt_tokens: 2000, completion_tokens: 600 } } }); }
@@ -948,7 +953,11 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
      'OAuth授權端error唔誤報STATE');
   const me = await worker.fetch(new Request('https://play.dreamtavern.party/api/oauth/me',
     { headers: authH }), envOauth);
-  ok(me.status === 200 && (me.headers.get('cache-control') || '').includes('no-store'), 'OAuth session me+no-store');
+  const meJ = await me.json();
+  ok(me.status === 200 && (me.headers.get('cache-control') || '').includes('no-store')
+     && meJ.usage?.official_neurons === 1235, 'OAuth me回傳官方用量');
+  ok(new URL(loginErr.headers.get('location')).searchParams.get('scope').includes('account-analytics.read'),
+     'OAuth授權要求account-analytics.read');
   const meNone = await worker.fetch(new Request('https://play.dreamtavern.party/api/oauth/me'), envOauth);
   ok(meNone.status === 401 && (await meNone.json()).code === 'OAUTH-NOCOOKIE', 'OAuth me無blob錯誤碼');
   const put = await worker.fetch(new Request('https://play.dreamtavern.party/api/oauth/save',

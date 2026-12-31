@@ -309,7 +309,7 @@ ok(HTML.includes('--dlg:') && HTML.includes('--skill:') && HTML.includes('--item
 
 // 登入頁移除自定API/教學掣 + BYOK表單(後端保留) + 頂欄額度 + 登出清除token
 ctx.S.mode = 'pin'; ctx.S.view = 'login'; ctx.render();
-ok(els.app.innerHTML.includes('使用 Cloudflare 登入') && els.app.innerHTML.includes('/oauth/login')
+ok(els.app.innerHTML.includes('使用 Cloudflare 登入') && els.app.innerHTML.includes('startOAuth(this)')
    && els.app.innerHTML.includes('館主入口') && els.app.innerHTML.includes('id="pin"')
    && els.app.innerHTML.includes('請念開門咒語') && !els.app.innerHTML.includes('輸入 6 位 PIN')
    && !els.app.innerHTML.includes('inputmode="numeric"'),
@@ -336,5 +336,14 @@ ok(HTML.includes('hm_oauth_diag') && HTML.includes('oauthDiagText') && HTML.incl
    'OAuth診斷碼顯示+記憶體blob後備+登入錯誤唔靜默');
 ok(HTML.includes('Cloudflare 登入已完成，但遊戲載入失敗') && HTML.includes('idb timeout'),
    'OAuth boot失敗唔靜默回PIN登入+本地儲存逾時fallback');
+ok(HTML.includes('正在入館…') && HTML.includes('enterOverlay') && HTML.includes('showEntering')
+   && HTML.includes('hideEntering') && HTML.includes('正在確認授權…')
+   && HTML.includes('正在讀取你的存檔…') && HTML.includes('正在推開夢門…')
+   && HTML.includes('勿重複按下登入'),
+   'OAuth授權後全屏載入畫面+階段提示');
+ok(HTML.includes('function startOAuth') && HTML.includes('oauthBusy')
+   && HTML.includes("btn.disabled=true") && HTML.includes('正在前往授權…')
+   && HTML.includes('ev.persisted'),
+   '登入掣按下disabled防重複+bfcache返回回復');
 console.log(fail ? `frontend FAIL (${fail})` : 'frontend ALL PASS');
 process.exit(fail ? 1 : 0);

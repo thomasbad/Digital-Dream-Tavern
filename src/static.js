@@ -145,6 +145,17 @@ details.changes summary{cursor:pointer;color:var(--mut);letter-spacing:.1em}
 .skillName{color:var(--skill);font-weight:700}
 .itemName{color:var(--item);font-weight:700}
 .heroName{color:var(--hero);font-weight:700}
+/* 入館載入畫面 */
+.enterOverlay{position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;animation:fadeUp .35s ease both}
+.enterOverlay .ring{width:64px;height:64px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--gold);border-right-color:var(--goldink);animation:enterSpin 1s linear infinite;position:relative}
+.enterOverlay .ring:after{content:'';position:absolute;inset:10px;border-radius:50%;border:1px dashed var(--gold);opacity:.55;animation:enterSpin 2.6s linear infinite reverse}
+@keyframes enterSpin{to{transform:rotate(360deg)}}
+.enterOverlay .enterTitle{font-size:26px;letter-spacing:.4em;text-indent:.4em;color:var(--goldink)}
+.enterOverlay .enterStep{color:var(--mut);font-size:15px;letter-spacing:.18em;min-height:1.6em}
+.enterOverlay .enterBar{width:min(260px,70vw);height:3px;background:var(--barbg);border-radius:99px;overflow:hidden}
+.enterOverlay .enterBar>i{display:block;height:100%;width:38%;background:var(--gold);border-radius:99px;animation:enterSlide 1.4s ease-in-out infinite}
+@keyframes enterSlide{0%{transform:translateX(-110%)}100%{transform:translateX(280%)}}
+.enterOverlay .enterHint{color:var(--mut);font-size:13px;letter-spacing:.1em}
 </style></head><body>
 <div class="topbar" id="topbar"></div>
 <div class="wrap" id="app"><h1>電子幻夢館</h1><div class="sub">九十五界 · 自由落筆</div><div class="card">載入中…</div></div>
@@ -166,6 +177,29 @@ function oauthDiagText(){try{var d=JSON.parse(localStorage.getItem('hm_oauth_dia
  +' · 已存 '+(d.storedLen||0)+' · me '+(d.meStatus||'-')+(d.meCode?' '+d.meCode:'')
  +' · save '+(d.saveStatus||'-')+' · boot '+(d.boot||'-')}catch(e){return ''}}
 function oauthHeaders(h){h=h||{};var b=oauthBlob();if(b)h.authorization='Bearer '+b;return h}
+var oauthBusy=false;
+function showEntering(step){
+ var o=document.getElementById('enterOverlay');
+ if(!o){o=document.createElement('div');o.id='enterOverlay';o.className='enterOverlay';
+  o.setAttribute('role','status');o.setAttribute('aria-live','polite');
+  o.innerHTML='<div class="ring"></div><div class="enterTitle">正在入館…</div>'
+   +'<div class="enterStep" id="enterStep"></div><div class="enterBar"><i></i></div>'
+   +'<div class="enterHint">夢門正在開啟，請稍候，勿重複按下登入。</div>';
+  document.body.appendChild(o)}
+ var s=document.getElementById('enterStep');if(s)s.textContent=step||'正在確認授權…';
+ o.style.display='flex'}
+function hideEntering(){var o=document.getElementById('enterOverlay');if(o)o.style.display='none'}
+function startOAuth(btn){
+ if(oauthBusy)return;oauthBusy=true;
+ if(btn){btn.disabled=true;btn.textContent='正在前往授權…'}
+ showEntering('正在前往 Cloudflare 授權…');
+ location.href='/oauth/login?t='+Date.now()}
+window.addEventListener('pageshow',function(ev){
+ if(!ev.persisted)return;
+ /* 由授權頁返回（bfcache）時回復登入掣，避免永久停在處理中 */
+ oauthBusy=false;hideEntering();
+ var b=document.getElementById('oauthBtn');
+ if(b&&S.view==='login'){b.disabled=false;b.textContent='使用 Cloudflare 登入'}});
 var THEMES=[['night','🌙','夜','黑'],['day','☀️','醒','白'],['fog','⭐️','霧','灰']];
 var theme=localStorage.getItem('hm_theme')||'night';
 if(!THEMES.some(function(t){return t[0]===theme}))theme='night';
@@ -310,7 +344,7 @@ if(window.visualViewport){window.visualViewport.addEventListener('resize',fitVie
 function render(){renderTop();var a=el('app');
  if(S.view==='login'){var saved=byokCredsStored();
   a.innerHTML=head()+'<div class="card">'
-  +'<button class="btn-gold" style="width:100%;padding:15px;letter-spacing:.12em" onclick="location.href=\\'/oauth/login?t=\\'+Date.now()">使用 Cloudflare 登入</button>'
+  +'<button class="btn-gold" id="oauthBtn" style="width:100%;padding:15px;letter-spacing:.12em" onclick="startOAuth(this)">使用 Cloudflare 登入</button>'
   +(S.loginErr?'<div class="err" style="text-align:center;margin-top:10px">'+esc(S.loginErr)+'</div>':'')
   +(oauthDiagText()?'<div class="mut" style="text-align:center;font-size:12px;margin-top:6px">'+esc(oauthDiagText())+'</div>':'')
   +'<div class="byokNote" style="text-align:center;margin-top:10px">使用你自己 Cloudflare 帳戶的免費額度遊玩，存檔存入你自己的帳戶。</div>'
@@ -1433,6 +1467,7 @@ applyPrefs();render();
  }
  var storedLen=0;try{storedLen=(localStorage.getItem('hm_oauth')||'').length}catch(e){}
  oauthDiagSet({frag:m?1:0,blobLen:blob.length,storedLen:storedLen,meStatus:'',meCode:'',saveStatus:'',boot:''});
+ if(m||oauthBlob())showEntering('正在確認授權…');
  fetch('/api/oauth/me',{cache:'no-store',headers:oauthHeaders()}).then(function(r){
   return r.json().catch(function(){return {}}).then(function(j){
    oauthDiagSet({meStatus:r.status,meCode:j.code||''});
@@ -1441,20 +1476,22 @@ applyPrefs();render();
   oauthStore(j);
   if(!j||j.mode!=='oauth')throw new Error('OAUTH-ME-MODE');
   S.mode='oauth';S.loginErr='';
+  showEntering('正在讀取你的存檔…');
   return fetch('/api/oauth/save',{cache:'no-store',headers:oauthHeaders()})
    .then(function(r){oauthDiagSet({saveStatus:r.status});return r.json()}).then(function(j){
     oauthStore(j);
     if(j&&j.db&&typeof j.db==='object')return localSet('byok:db',j.db);
-   }).catch(function(e){oauthDiagSet({saveStatus:'err'})}).then(function(){return bootByok()})
-   .then(function(){oauthDiagSet({boot:'ok'})})
+   }).catch(function(e){oauthDiagSet({saveStatus:'err'})})
+   .then(function(){showEntering('正在推開夢門…');return bootByok()})
+   .then(function(){oauthDiagSet({boot:'ok'});hideEntering()})
    .catch(function(e){
-    oauthDiagSet({boot:'err'});
+    oauthDiagSet({boot:'err'});hideEntering();
     S.view='login';
     S.loginErr='Cloudflare 登入已完成，但遊戲載入失敗，請重新載入。';
     render();
    });
  }).catch(function(e){
-  oauthDiagSet({boot:'me-fail'});
+  oauthDiagSet({boot:'me-fail'});hideEntering();
   if(m||oauthBlob()){S.view='login';
    S.loginErr='Cloudflare 登入交接失敗（'+(e.message||'未知')+'），請重新登入。';render()}
   else boot();

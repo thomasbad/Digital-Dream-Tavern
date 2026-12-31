@@ -29,7 +29,7 @@
 - Cloudflare Worker（`src/index.js` 後端、`src/static.js` 前端、`src/worlds.js` 95 界資料、`src/bible.js` 世界觀與角色生成器）
 - Cloudflare D1 存檔（`schema.sql`）
 - Workers AI 敘事（預設 `@cf/zai-org/glm-4.7-flash`，短篇估計約 55–70 Neurons／回合、長篇約 85–110；每日免費額度 10,000 Neurons，遊戲內設每日上限，預設 8,000）
-- PIN 登入保護（失敗鎖定＋全域限流，後端支援最長 256 字元的長咒語，不限數字），避免公開網址被他人消耗額度；全站 security headers（CSP 無 `unsafe-inline`：JS/CSS 抽成同源外部資產 `/assets/`、無 inline handler/style；HSTS／nosniff／防 iframe 嵌入）、跨站請求拒絕、請求大小上限與未登入端點限流；AI 回合帶冪等鍵（idempotency key），雙擊或網絡重試同鍵同請求只回放已完成結果，不重複消耗額度（館主模式記錄存館主 D1、OAuth 模式存玩家自己 D1、BYOK 模式回應加密暫存館主 D1，記錄 24 小時後過期）
+- PIN 登入保護（失敗鎖定＋全域限流，後端支援最長 256 字元的長咒語，不限數字），避免公開網址被他人消耗額度；全站 security headers（CSP 無 `unsafe-inline`：JS/CSS 抽成同源外部資產 `/assets/`、無 inline handler/style；HSTS／nosniff／防 iframe 嵌入）、跨站請求拒絕、請求大小上限與 JSON 深度上限、未登入端點限流（原子計數、fail-closed）、`__Host-` session cookie、館主回合限流與每日額度原子預留（防平行回合繞過 cap）；AI 回合帶冪等鍵（idempotency key），雙擊或網絡重試同鍵同請求只回放已完成結果，不重複消耗額度（館主模式記錄存館主 D1、OAuth 模式存玩家自己 D1、BYOK 模式回應加密暫存館主 D1，記錄 24 小時後過期）
 
 ## 部署到自己的 Cloudflare
 

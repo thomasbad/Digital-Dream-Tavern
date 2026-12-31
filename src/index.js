@@ -41,7 +41,7 @@ function timingSafeEq(a, b) {
 async function authed(req, env) {
   if (!env.SESSION_SECRET) return false; // fail-closed：secret 缺失唔當 "undefined"
   const cookie = req.headers.get('cookie') || '';
-  const m = cookie.match(/qj_session=([0-9]+)\.([a-f0-9]{64})/);
+  const m = cookie.match(/__Host-qj_session=([0-9]+)\.([a-f0-9]{64})/);
   if (!m || +m[1] < Date.now() || +m[1] > Date.now() + 31 * 86400000) return false;
   return timingSafeEq(await hmac(env.SESSION_SECRET, m[1]), m[2]);
 }
@@ -49,11 +49,10 @@ async function authed(req, env) {
 async function checkRate(env, key, limit, windowMs) {
   const now = Date.now(), win = Math.floor(now / windowMs) * windowMs;
   try {
-    await env.DB.prepare('INSERT INTO rate_limits(k,window_start,count) VALUES(?,?,1) ON CONFLICT(k) DO UPDATE SET count=CASE WHEN window_start=? THEN count+1 ELSE 1 END, window_start=?')
-      .bind(key, win, win, win).run();
-    const row = await env.DB.prepare('SELECT count FROM rate_limits WHERE k=?').bind(key).first();
+    const row = await env.DB.prepare('INSERT INTO rate_limits(k,window_start,count) VALUES(?,?,1) ON CONFLICT(k) DO UPDATE SET count=CASE WHEN window_start=? THEN count+1 ELSE 1 END, window_start=? RETURNING count')
+      .bind(key, win, win, win).first();
     return (row?.count || 0) <= limit;
-  } catch { return true; } // 限流表故障唔好拖冧成個遊戲（PIN 鎖另有 login_attempts）
+  } catch { return false; } // fail-closed：限流表故障時拒絕，唔好俾爆破/oracle 繞過（ensureSchema 已先行）
 }
 const clientIp = req => req.headers.get('cf-connecting-ip') || 'unknown';
 
@@ -123,7 +122,16 @@ async function readJsonBody(req, cap) {
     chunks.push(value); }
   const buf = new Uint8Array(total); let off = 0;
   for (const c of chunks) { buf.set(c, off); off += c.length; }
-  try { return JSON.parse(new TextDecoder().decode(buf) || '{}'); } catch { return {}; }
+  const text = new TextDecoder().decode(buf) || '{}';
+  // JSON 深度封頂：防深層嵌套令 parse/stringify 爆 stack（匯入炸彈）
+  let depth = 0, inStr = false, escCh = false;
+  for (const ch of text) {
+    if (inStr) { if (escCh) escCh = false; else if (ch === '\\') escCh = true; else if (ch === '"') inStr = false; continue; }
+    if (ch === '"') inStr = true;
+    else if (ch === '{' || ch === '[') { if (++depth > 64) throw Object.assign(new Error('請求資料結構太深。'), { status: 400 }); }
+    else if (ch === '}' || ch === ']') depth--;
+  }
+  try { return JSON.parse(text); } catch { return {}; }
 }
 let schemaReady = false;
 async function ensureSchema(env) {
@@ -155,8 +163,9 @@ async function getUsage(env) {
   return { neurons: row?.neurons || 0, calls: row?.calls || 0, cap };
 }
 async function addUsage(env, neurons) {
-  await env.DB.prepare('INSERT INTO usage(day,neurons,calls) VALUES(?,?,1) ON CONFLICT(day) DO UPDATE SET neurons=neurons+excluded.neurons, calls=calls+1')
-    .bind(dayKey(), neurons).run();
+  const row = await env.DB.prepare('INSERT INTO usage(day,neurons,calls) VALUES(?,?,1) ON CONFLICT(day) DO UPDATE SET neurons=neurons+excluded.neurons, calls=calls+1 RETURNING neurons')
+    .bind(dayKey(), neurons).first();
+  return row?.neurons || 0;
 }
 function neuronsFor(promptChars, outChars, usage) {
   const inTok = usage?.prompt_tokens ?? Math.ceil(promptChars * 0.7);
@@ -406,7 +415,13 @@ function migrateState(state, worldId) {
     rarity: RARITIES.includes(s.rarity) ? s.rarity : '普通', mpCost: clamp(Math.round(num(s.mpCost, 5)), 0, 30) })).filter(s => s.name);
   st.items = (st.items || []).map(i => ({ name: str(i.name, 40), qty: Math.max(1, Math.round(num(i.qty, 1))),
     slot: str(i.slot, 10), rarity: RARITIES.includes(i.rarity) ? i.rarity : '普通', source: str(i.source || '舊存檔', 20) })).filter(i => i.name);
-  st.companions = st.companions || []; st.relations = st.relations || []; st.quests = st.quests || [];
+  st.skills = st.skills.slice(0, SKILL_CAP); st.items = st.items.slice(0, BAG_CAP);
+  st.companions = (Array.isArray(st.companions) ? st.companions : []).slice(0, 20)
+    .map(c => ({ name: str(c?.name, 30), note: str(c?.note, 80) })).filter(c => c.name);
+  st.relations = (Array.isArray(st.relations) ? st.relations : []).slice(0, 60)
+    .map(r => ({ name: str(r?.name, 30), stance: str(r?.stance, 10), score: clamp(Math.round(num(r?.score)), -100, 100) })).filter(r => r.name);
+  st.quests = (Array.isArray(st.quests) ? st.quests : []).slice(0, 40)
+    .map(q => ({ title: str(q?.title, 60), status: str(q?.status, 10) })).filter(q => q.title);
   st.reputation = Object.fromEntries(Object.entries(st.reputation && typeof st.reputation === 'object' ? st.reputation : {})
     .filter(([k]) => k !== '__proto__' && k !== 'constructor' && k !== 'prototype').slice(0, 12)
     .map(([k, v]) => [str(k, 20), clamp(Math.round(num(v)), -100, 100)]));
@@ -414,8 +429,8 @@ function migrateState(state, worldId) {
   st.train = Object.fromEntries(Object.entries(st.train && typeof st.train === 'object' ? st.train : {})
     .filter(([k]) => k !== '__proto__' && k !== 'constructor' && k !== 'prototype').slice(0, 60)
     .map(([k, v]) => [str(k, 30), clamp(Math.round(num(v)), 0, 100000)]));
-  st.knownChars = st.knownChars || [];
-  st.completedWorlds = st.completedWorlds || [];
+  st.knownChars = (Array.isArray(st.knownChars) ? st.knownChars : []).slice(0, 80).map(n => str(n, 30)).filter(Boolean);
+  st.completedWorlds = (Array.isArray(st.completedWorlds) ? st.completedWorlds : []).slice(0, 120).map(n => str(n, 40));
   if (!st.chapter || st.chapter.worldId !== (st.worldId || worldId)) {
     const wid = st.worldId || worldId || null;
     st.chapter = { worldId: wid, idx: 1, turnsInWorld: 0, turnsInChapter: 0, done: st.completedWorlds.includes(wid), version: 12 };
@@ -433,7 +448,7 @@ function migrateState(state, worldId) {
   st.chapterSummaries = (st.chapterSummaries || []).slice(-12).map(x => str(x, 200));
   st.arena = null; // 舊存檔欄位保留相容，功能已移除
   if (st.location === '私人界域') st.location = '就近的安全處';
-  st.options = (st.options || []).map(o => String(o).replace(/在私人界域休息療傷/g, '原地休息療傷'));
+  st.options = (Array.isArray(st.options) ? st.options : []).slice(0, 5).map(o => str(o, 120).replace(/在私人界域休息療傷/g, '原地休息療傷')).filter(Boolean);
   st.memory = sanitizeMemory(st.memory);
   return st;
 }
@@ -629,8 +644,10 @@ function applyResult(state, r, ctx, realm) {
     const dv = clamp(Math.round(num(d.virtues?.[k])), -5, 5);
     if (dv) { state.virtues[k] = clamp(state.virtues[k] + dv, -100, 100); r.consequences.push(virtueNames[k] + ' ' + (dv > 0 ? '+' : '') + dv); }
   }
-  for (const [k, v] of Object.entries(d.reputation || {}).slice(0, 4))
-    state.reputation[str(k, 20)] = clamp((state.reputation[k] || 0) + clamp(Math.round(num(v)), -10, 10), -100, 100);
+  for (const [k, v] of Object.entries(d.reputation || {}).slice(0, 4)) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+    state.reputation[str(k, 20)] = clamp((state.reputation[str(k, 20)] || 0) + clamp(Math.round(num(v)), -10, 10), -100, 100);
+  }
   const cap = rarityCap(realm || 1, ctx?.danger || 5);
   // 技能：每回合最多新學1個，必須有合法來源，稀有度封頂，總數上限
   for (const sk of (r.skills_add || []).slice(0, 1)) {
@@ -761,9 +778,14 @@ async function cfRestRun(accountId, token, messages, maxTokens) {
 }
 async function aiTurn(env, save, action, excludeN, opts = {}) {
   const byok = opts.byok || null;
+  const RESERVE = 150; // 預留額度防平行回合繞過每日 cap，完結後按實際差額結算
   if (!byok) {
-    const usage = await getUsage(env);
-    if (usage.neurons >= usage.cap) throw Object.assign(new Error('今日額度已用完，夢境暫時沉睡，明早八時再來。其餘功能照常可用。'), { status: 429 });
+    const cap = num(env.DAILY_NEURON_CAP, 8000);
+    const afterReserve = await addUsage(env, RESERVE); // 原子預留：平行回合逐個排隊計
+    if (afterReserve - RESERVE >= cap) {
+      await addUsage(env, -RESERVE).catch(() => {});
+      throw Object.assign(new Error('今日額度已用完，夢境暫時沉睡，明早八時再來。其餘功能照常可用。'), { status: 429 });
+    }
   }
   const ctx = await worldContext(env, save, action);
   const recent = opts.recent || (await env.DB.prepare('SELECT action, narrative FROM turns WHERE save_id=? AND n<>? ORDER BY n DESC LIMIT 3').bind(save.id, excludeN ?? -1).all()).results.reverse();
@@ -771,6 +793,7 @@ async function aiTurn(env, save, action, excludeN, opts = {}) {
   const messages = buildPrompt(ctx, save, recent, action, storyLen);
   const promptChars = messages.reduce((a, m) => a + m.content.length, 0);
   let result = null, totalNeurons = 0, lastText = '';
+  try {
   for (let attempt = 0; attempt < 2 && !result; attempt++) {
     const msgs = attempt === 0 ? messages : [...messages, { role: 'assistant', content: lastText.slice(0, 500) },
       { role: 'user', content: '上一個輸出不是合法JSON。只輸出符合格式的JSON物件，不要其他文字。/no_think' }];
@@ -789,7 +812,8 @@ async function aiTurn(env, save, action, excludeN, opts = {}) {
     }
     if (result && (!result.narrative || String(result.narrative).length < 20)) result = null;
   }
-  if (!byok) await addUsage(env, totalNeurons);
+  } catch (e) { if (!byok) await addUsage(env, totalNeurons - RESERVE).catch(() => {}); throw e; }
+  if (!byok) await addUsage(env, totalNeurons - RESERVE);
   if (!result) throw Object.assign(new Error('夢境一時散亂，請再試一次。'), { status: 502 });
   return { result, neurons: totalNeurons, ctx, storyLen };
 }
@@ -1137,7 +1161,7 @@ async function handleByok(path, body, env, req) {
     const recent = (Array.isArray(body.recent) ? body.recent : []).slice(-3)
       .map(t => ({ action: str(t.action, 500), narrative: str(t.narrative, 4000) }));
     const idemKey = idemKeyOf(body);
-    const idemScope = 'byok:' + (await sha256Hex(creds.accountId)).slice(0, 32);
+    const idemScope = 'byok:' + (await sha256Hex(creds.accountId + ':' + creds.token)).slice(0, 32); // 綁 token，唔可以淨知 account_id 就回放他人回應
     const idemReqHash = await idemHash(['byok-turn', save.id, action, body.story_length || 'short']);
     const idem = await idemBegin(env, idemScope, idemKey, idemReqHash);
     if (idem.mode === 'conflict') return idemConflictErr();
@@ -1458,6 +1482,9 @@ export default {
       } catch { return new Response('not found', { status: 404, headers: SEC_HEADERS }); }
     }
     if (path === '/oauth/login') {
+      await ensureSchema(env);
+      if (!(await checkRate(env, 'oauth-login:' + clientIp(req), 30, 60000)))
+        return oauthErrorPage('嘗試太頻密，請稍後再試。', 'OAUTH-RATE');
       if (!env.OAUTH_CLIENT_SECRET)
         return oauthErrorPage('Cloudflare 登入尚未完成設定（伺服器未加入 OAuth secret）。請先使用自定 API 或館主入口，稍後再試。');
       const state = randToken(), verifier = randToken();
@@ -1469,7 +1496,7 @@ export default {
         code_challenge: challenge, code_challenge_method: 'S256' }).toString();
       return new Response(null, { status: 302, headers: { ...SEC_HEADERS, location: auth.toString(),
         'cache-control': 'no-store',
-        'set-cookie': oauthCookie('qj_oauth_state', sealed, 900) } });
+        'set-cookie': oauthCookie('__Host-qj_oauth_state', sealed, 900) } });
     }
     if (path === '/oauth/callback') {
       if (!env.OAUTH_CLIENT_SECRET)
@@ -1479,7 +1506,7 @@ export default {
       const authError = (url.searchParams.get('error') || '').replace(/[^a-z_]/g, '').slice(0, 40);
       if (authError)
         return oauthErrorPage('Cloudflare 未能完成授權，請返回登入頁重新登入。', 'OAUTH-AUTH-' + authError);
-      const st = await unsealCookie(env, cookieVal(req, 'qj_oauth_state'));
+      const st = await unsealCookie(env, cookieVal(req, '__Host-qj_oauth_state'));
       if (!st || st.e < Date.now() || !timingSafeEq(stateParam, st.s))
         return oauthErrorPage('授權已過期或驗證不符，請返回登入頁重新登入。', 'OAUTH-STATE');
       if (!code)
@@ -1498,7 +1525,7 @@ export default {
       const blob = await sealCookie(env, sess);
       const headers = new Headers({ ...SEC_HEADERS, location: '/?oauthv=3#oauth=' + encodeURIComponent(blob),
         'cache-control': 'no-store' });
-      headers.append('set-cookie', oauthCookie('qj_oauth_state', '', 0));
+      headers.append('set-cookie', oauthCookie('__Host-qj_oauth_state', '', 0));
       return new Response(null, { status: 302, headers });
     }
     if (path === '/tutorial-api') return new Response(TUTORIAL_HTML, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...SEC_HEADERS } });
@@ -1542,24 +1569,28 @@ export default {
         if ((att && att.locked_until > Date.now()) || (glob && glob.locked_until > Date.now()))
           return err('嘗試太多次，請稍後再試。', 429);
         if (!timingSafeEq(String(body.pin || '').slice(0, 256), String(env.GAME_PIN))) {
-          const fails = (att?.fails || 0) + 1;
+          // 鎖定期滿後計數衰減重置：唔好一次攻擊令館主永久一錯即鎖
+          const attFails = att && att.locked_until && att.locked_until <= Date.now() ? 0 : (att?.fails || 0);
+          const globFails = glob && glob.locked_until && glob.locked_until <= Date.now() ? 0 : (glob?.fails || 0);
+          const fails = attFails + 1;
           const locked = fails >= 5 ? Date.now() + Math.min(15 * 2 ** (fails - 5), 240) * 60000 : 0;
           await env.DB.prepare('INSERT INTO login_attempts(ip,fails,locked_until) VALUES(?,?,?) ON CONFLICT(ip) DO UPDATE SET fails=?, locked_until=?')
             .bind(ip, fails, locked, fails, locked).run();
-          const gfails = (glob?.fails || 0) + 1; // 全域桶：擋分散 IP 爆破（代價係攻擊期間館主入口暫鎖，OAuth/BYOK 不受影響）
+          const gfails = globFails + 1; // 全域桶：擋分散 IP 爆破（代價係攻擊期間館主入口暫鎖，OAuth/BYOK 不受影響）
           const glocked = gfails >= 60 ? Date.now() + 15 * 60000 : 0;
           await env.DB.prepare('INSERT INTO login_attempts(ip,fails,locked_until) VALUES(?,?,?) ON CONFLICT(ip) DO UPDATE SET fails=?, locked_until=?')
             .bind('__global__', gfails, glocked, gfails, glocked).run();
           return err('PIN 錯誤。', 401);
         }
         await env.DB.prepare('DELETE FROM login_attempts WHERE ip=?').bind(ip).run();
+        await env.DB.prepare('DELETE FROM login_attempts WHERE ip=?').bind('__global__').run(); // 成功登入清全域桶
         const exp = String(Date.now() + 30 * 86400000);
         const sig = await hmac(env.SESSION_SECRET, exp);
-        return json({ ok: true }, 200, { 'set-cookie': `qj_session=${exp}.${sig}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=2592000` });
+        return json({ ok: true }, 200, { 'set-cookie': `__Host-qj_session=${exp}.${sig}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=2592000` });
       }
       if (path === '/api/logout') {
         if (req.method !== 'POST') return err('方法不正確。', 405);
-        return json({ ok: true }, 200, { 'set-cookie': 'qj_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0' });
+        return json({ ok: true }, 200, { 'set-cookie': '__Host-qj_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0' });
       }
       if (path === '/api/public/worlds' && req.method === 'GET')
         return json({ worlds: WORLDS.map(publicWorld), count: WORLDS.length });
@@ -1685,7 +1716,8 @@ export default {
           const tState = t.state ? sanitizeImportedState(t.state, customId || worldId) : state;
           stmts.push(env.DB.prepare('INSERT INTO turns(save_id,n,action,narrative,options_json,check_json,consequences_json,state_json,created_at) VALUES(?,?,?,?,?,?,?,?,?)')
             .bind(targetId, n, str(t.action, 500), str(t.narrative, 4000), JSON.stringify(state.options || []),
-              JSON.stringify(t.check && typeof t.check === 'object' ? t.check : {}),
+              JSON.stringify(Object.fromEntries(Object.entries(t.check && typeof t.check === 'object' && !Array.isArray(t.check) ? t.check : {})
+                .slice(0, 8).map(([k, v]) => [str(k, 30), str(v, 200)]))),
               JSON.stringify((Array.isArray(t.consequences) ? t.consequences : []).slice(0, 10).map(c => str(c, 160))),
               JSON.stringify(tState), Date.now()));
         });
@@ -1828,6 +1860,7 @@ export default {
           return json({ ok: true, memory: save.state.memory });
         }
         if (sub === '/turn' && req.method === 'POST') {
+          if (!(await checkRate(env, 'pin-turn', 60, 60000))) return err('嘗試太頻密，請稍後再試。', 429);
           const action = str(body.action, 500).trim();
           if (!action) return err('行動不可空白。');
           const idemKey = idemKeyOf(body), idemScope = 'pin:' + save.id;
@@ -1844,7 +1877,7 @@ export default {
             const { result, neurons, completed, story_length, narrative_chars } = await doAiTurn(env, save, action);
             await recordTurn(env, save, action, str(result.narrative, 4000), result.check || {},
               (result.consequences || []).map(c => str(c, 160)).slice(0, 10));
-            turnOut = { ok: true, neurons, usage: await getUsage(env), completed, story_length, narrative_chars };
+            turnOut = { ok: true, neurons, usage: await getUsage(env), completed, story_length, narrative_chars, turn_count: save.turn_count };
           } catch (e) { await idemFail(env, idemScope, idemKey); throw e; }
           if (idemKey) await idemComplete(env, idemScope, idemKey, JSON.stringify(turnOut));
           return json(turnOut);
@@ -1862,6 +1895,7 @@ export default {
           return json({ ok: true, action: last.action });
         }
         if (sub === '/regenerate' && req.method === 'POST') {
+          if (!(await checkRate(env, 'pin-turn', 60, 60000))) return err('嘗試太頻密，請稍後再試。', 429);
           if (save.turn_count < 1) return err('未有回合可以重新生成。');
           const last = await env.DB.prepare('SELECT * FROM turns WHERE save_id=? AND n=?').bind(save.id, save.turn_count).first();
           const prev = await env.DB.prepare('SELECT * FROM turns WHERE save_id=? AND n=?').bind(save.id, save.turn_count - 1).first();
@@ -1883,7 +1917,7 @@ export default {
             await env.DB.prepare('DELETE FROM turns WHERE save_id=? AND n=?').bind(save.id, last.n).run();
             await recordTurn(env, save, last.action, str(result.narrative, 4000), result.check || {},
               (result.consequences || []).map(c => str(c, 160)).slice(0, 10));
-            regenOut = { ok: true, neurons, usage: await getUsage(env), completed, story_length, narrative_chars };
+            regenOut = { ok: true, neurons, usage: await getUsage(env), completed, story_length, narrative_chars, turn_count: save.turn_count };
           } catch (e) { await idemFail(env, idemScope, idemKey); throw e; }
           if (idemKey) await idemComplete(env, idemScope, idemKey, JSON.stringify(regenOut));
           return json(regenOut);

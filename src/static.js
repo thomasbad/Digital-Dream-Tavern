@@ -948,7 +948,7 @@ function openSave(id,opts){opts=opts||{};
   }).catch(function(){saveLocalSnapshot()});
   var last=S.turns[S.turns.length-1];
   if(opts.reveal&&last)startReveal(last.n);else S.reveal=null;
-  if(opts.anchor!=null){S.anchorTurn=opts.anchor;S.stickBottom=false}
+  if(opts.anchor!=null){S.anchorTurn=(opts.reveal&&last&&opts.anchor!==last.n)?last.n:opts.anchor;S.stickBottom=false}
   else if(opts.reveal&&last){S.anchorTurn=last.n;S.stickBottom=false}
   else S.stickBottom=true;
   render();
@@ -1056,9 +1056,11 @@ function submitAct(action){if(S.pendingTurn)return;
  S.turns.push(optimistic);S.anchorTurn=optimistic.n;S.stickBottom=false;render();
  api('/api/saves/'+S.save.id+'/turn','POST',{action:action,idempotency_key:idemKey}).then(function(r){
   S.pendingIdem=null;S.usage=r.usage;S.pendingTurn=false;
+  var realN=(r.turn_count!=null?r.turn_count:(r.turn&&r.turn.n!=null?r.turn.n:optimistic.n));
+  if(S.save&&realN>S.save.turn_count)S.save.turn_count=realN;
   if(r.completed){S.completedMsg='完成「'+r.completed.world_name+'」主線十二章！'+(r.completed.custom_unlocked?'自訂世界已經開啟。':r.completed.advanced_unlocked?'進階幻夢世界已經開啟；完成進階世界後再開啟自訂世界。':'');
-   refreshLists().then(function(){openSave(S.save.id,{reveal:true,anchor:optimistic.n})})}
-  else openSave(S.save.id,{reveal:true,anchor:optimistic.n});
+   refreshLists().then(function(){openSave(S.save.id,{reveal:true,anchor:realN})})}
+  else openSave(S.save.id,{reveal:true,anchor:realN});
  }).catch(function(e){
   S.pendingTurn=false;S.clearInput=false;
   S.turns=S.turns.filter(function(t){return t!==optimistic});
@@ -1263,7 +1265,7 @@ function byokTurn(db,s,action,idemKey){
    if(r.profile)db.profile=Object.assign(db.profile,r.profile);
    byokUnlocks(db);byokApplyServerSave(db,s,r.save,r.turn);
    return byokPersist().then(function(){
-    return {ok:true,usage:{oauth:true},completed:r.completed||null,
+    return {ok:true,usage:{oauth:true},turn_count:r.turn?r.turn.n:null,completed:r.completed||null,
      story_length:r.story_length,narrative_chars:r.narrative_chars}})});
  var creds=byokCredsStored();
  if(!creds)return byokErr('未儲存 API Token，請登出後重新貼上。');
@@ -1274,7 +1276,7 @@ function byokTurn(db,s,action,idemKey){
   byokUnlocks(db);
   byokApplyServerSave(db,s,r.save,r.turn);
   return byokPersist().then(function(){
-   return {ok:true,usage:{byok:true},completed:r.completed||null,
+   return {ok:true,usage:{byok:true},turn_count:r.turn?r.turn.n:null,completed:r.completed||null,
     story_length:r.story_length,narrative_chars:r.narrative_chars}})})}
 function byokApi(p,m,b){m=m||'GET';b=b||{};
  return byokDb().then(function(db){

@@ -8,6 +8,7 @@ const ok = (c, l) => { console.log((c ? 'PASS ' : 'FAIL ') + l); if (!c) fail++;
 
 // --- mock D1：只支援本測試用到嘅表 ---
 const loginAttempts = new Map(), rateLimits = new Map();
+const usageRow = { neurons: 0, calls: 0 };
 function stmt(sql, args = []) {
   const s = sql.replace(/\s+/g, ' ').trim();
   return {
@@ -26,8 +27,11 @@ function stmt(sql, args = []) {
       return { success: true };
     },
     async first() {
+      if (s.startsWith('INSERT INTO rate_limits')) { await this.run(); return rateLimits.get(args[0]) || null; }
+      if (s.startsWith('INSERT INTO usage')) { usageRow.neurons += args[1]; usageRow.calls += 1; return { ...usageRow }; }
       if (s.includes('FROM login_attempts')) return loginAttempts.get(args[0]) || null;
       if (s.includes('FROM rate_limits')) return rateLimits.get(args[0]) || null;
+      if (s.includes('FROM usage')) return { ...usageRow };
       return null;
     },
     async all() { return { results: [] }; },
@@ -142,6 +146,28 @@ ok(!deploySrc.includes('"pin": pin') && !deploySrc.includes('"secret": session_s
   ok(gameDeploy.includes('ENABLE_WORKERS_DEV = "--enable-workers-dev" in sys.argv')
      && portalSrc.includes('ENABLE_WORKERS_DEV = "--enable-workers-dev" in sys.argv'),
      '兩個部署腳本預設停用 workers.dev');
+}
+
+
+// 12. 覆查：JSON 深度炸彈、__Host- cookie、PIN 全域鎖衰減/成功清除、wrangler workers.dev
+{
+  const deep = '['.repeat(200) + ']'.repeat(200);
+  const rDeep = await req('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: '{"pin":' + deep + '}' });
+  ok(rDeep.status === 400, 'JSON 深層嵌套 400（匯入炸彈防護）');
+  const rLogin2 = await post('/api/login', { pin: '123456' }, { 'cf-connecting-ip': '5.6.7.9' });
+  ok((rLogin2.headers.get('set-cookie') || '').startsWith('__Host-qj_session='), 'session cookie __Host- 前綴（防子域 cookie tossing）');
+  ok(!loginAttempts.has('__global__'), '成功登入清全域 PIN 桶');
+  // 全域鎖過期後衰減：預置過期全域鎖，一次錯唔應即刻再鎖
+  loginAttempts.set('__global__', { ip: '__global__', fails: 60, locked_until: Date.now() - 1000 });
+  const rAfter = await post('/api/login', { pin: '000000' }, { 'cf-connecting-ip': '5.6.7.10' });
+  ok(rAfter.status === 401 && (loginAttempts.get('__global__')?.locked_until || 0) <= Date.now(), '全域鎖過期衰減，唔永久鎖館主');
+  loginAttempts.clear();
+  const wr = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
+  ok(wr.includes('workers_dev = false'), 'wrangler.toml workers_dev=false（唔會誤開後備域）');
+  ok(idxSrc.includes("sha256Hex(creds.accountId + ':' + creds.token)"), 'BYOK 冪等 scope 綁 token');
+  ok(idxSrc.includes("'pin-turn', 60, 60000"), '館主回合限流');
+  ok(idxSrc.includes('RETURNING count') && idxSrc.includes('fail-closed：限流表故障時拒絕'), '限流原子計數+fail-closed');
 }
 
 console.log(fail ? `\n${fail} FAIL` : '\nALL PASS');

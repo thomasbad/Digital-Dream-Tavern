@@ -1,7 +1,7 @@
 name = "qianjie-mengxing"
 main = "src/index.js"
 compatibility_date = "2025-12-01"
-workers_dev = true
+workers_dev = false
 
 [[d1_databases]]
 binding = "DB"

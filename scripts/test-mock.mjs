@@ -9,7 +9,9 @@ function stmt(sql, args = []) {
   return {
     bind(...a) { return stmt(sql, a); },
     async run() { const changes = exec(sql, args); return { success: true, meta: { changes: changes ?? 1 } }; },
-    async first() { return query(sql, args)[0] || null; },
+    async first() { if (/^INSERT INTO (rate_limits|usage)/.test(sql.replace(/\s+/g,' ').trim())) { exec(sql, args);
+        const t = sql.includes('rate_limits') ? tables.rate_limits.find(x => x.k === args[0]) : tables.usage.find(x => x.day === args[0]);
+        return t || null; } return query(sql, args)[0] || null; },
     async all() { return { results: query(sql, args) }; },
   };
 }
@@ -228,6 +230,7 @@ const env = { DB, GAME_PIN: '000000', SESSION_SECRET: 'mock-secret', MODEL: 'moc
 
 let cookie = '';
 async function call(path, method = 'GET', body) {
+  tables.rate_limits = tables.rate_limits.filter(x => x.k !== 'pin-turn'); // mock 人工速度 >60回合/分鐘，生產限流由 test-security 覆蓋
   const res = await worker.fetch(new Request('https://x' + path, { method,
     headers: { 'content-type': 'application/json', cookie },
     body: body ? JSON.stringify(body) : undefined }), env);
@@ -881,6 +884,21 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
   const g2 = await call(`/api/saves/${saveId}/regenerate`, 'POST', { idempotency_key: 'pin-regen-key-0001' });
   ok(g1.status === 200 && g2.j.idempotent_replay === true && globalThis.__aiCalls === aiBeforeRegen + 1,
      'PIN重新生成冪等重送回放AI只call一次');
+  // 連續兩回合（包括重複同一句對白）新 key 必須真生成、回合號遞增，唔可回放舊文
+  const aiBeforeSeq = globalThis.__aiCalls;
+  const s1 = await call(`/api/saves/${saveId}/turn`, 'POST',
+    { action: '你到底是誰', idempotency_key: 'pin-seq-key-000001' });
+  const s2 = await call(`/api/saves/${saveId}/turn`, 'POST',
+    { action: '你到底是誰', idempotency_key: 'pin-seq-key-000002' });
+  ok(s1.status === 200 && s2.status === 200 && !s2.j.idempotent_replay
+     && globalThis.__aiCalls === aiBeforeSeq + 2
+     && s2.j.turn_count === s1.j.turn_count + 1,
+     '連續兩回合新key真生成、額度只扣真生成、回合號遞增');
+  const seqGet = await call(`/api/saves/${saveId}?limit=12`);
+  const seqTurns = seqGet.j.turns.filter(t => t.action === '你到底是誰');
+  ok(seqTurns.length === 2 && seqTurns[0].n !== seqTurns[1].n
+     && seqGet.j.turns[seqGet.j.turns.length - 1].n === s2.j.turn_count,
+     '兩回合各有獨立回合號，最後回合為新回合');
 }
 const worlds = await call('/api/worlds');
 ok(worlds.j.count === 95 && worlds.j.advanced_unlocked, '95界+解鎖狀態');

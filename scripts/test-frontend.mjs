@@ -307,14 +307,16 @@ ok(HTML.includes('var(--dockH,98px)') && script.includes("setProperty('--dockH'"
 ok(HTML.includes('--dlg:') && HTML.includes('--skill:') && HTML.includes('--item:'), '三主題分色變數');
 
 
-// PIN頁自定API入口 + 教學掣 + BYOK表單 + 頂欄額度 + 登出清除token
+// 登入頁移除自定API/教學掣 + BYOK表單(後端保留) + 頂欄額度 + 登出清除token
 ctx.S.mode = 'pin'; ctx.S.view = 'login'; ctx.render();
 ok(els.app.innerHTML.includes('使用 Cloudflare 登入') && els.app.innerHTML.includes('/oauth/login')
-   && els.app.innerHTML.includes('館主入口') && els.app.innerHTML.includes('id="pin"'),
-  '登入頁主打OAuth+PIN收埋館主入口');
-ok(els.app.innerHTML.includes('使用自己的 Cloudflare API'), 'PIN頁下方自定API入口掣');
-ok(els.app.innerHTML.includes('如何取得 API Key') && els.app.innerHTML.includes('/tutorial-api'),
-  'PIN頁下方教學頁掣');
+   && els.app.innerHTML.includes('館主入口') && els.app.innerHTML.includes('id="pin"')
+   && els.app.innerHTML.includes('請念開門咒語') && !els.app.innerHTML.includes('輸入 6 位 PIN')
+   && !els.app.innerHTML.includes('inputmode="numeric"'),
+  '登入頁主打OAuth+PIN收埋館主入口+開門咒語一般鍵盤');
+ok(!els.app.innerHTML.includes('使用自己的 Cloudflare API') && !els.app.innerHTML.includes('如何取得 API Key')
+   && !els.app.innerHTML.includes('/tutorial-api') && els.app.innerHTML.includes('ko-fi.com/mkaaa'),
+  '登入頁已移除自定API及教學掣，Ko-fi保留');
 ctx.openByok();
 ok(els.app.innerHTML.includes('Account ID') && els.app.innerHTML.includes('byokToken')
    && els.app.innerHTML.includes('驗證並入館') && els.app.innerHTML.includes('存檔只存這部裝置'),

@@ -21,7 +21,7 @@
 - 閱讀渲染：`**粗體**` 宣告正確顯示為粗體；對白、技能名、道具名與主角名各以易讀顏色區分（三個主題各有專屬色值）。成功送出行動即清空輸入欄並把字數歸零，生成失敗才保留輸入供重試；輸入欄撐高時右下浮動鍵（選項、上下跳、回到底部）自動上移，不會遮住送出鍵。
 - 閱讀主題一鍵循環：🌙 夜（黑）／☀️ 醒（白）／⭐️ 霧（灰），字號與行距可調。
 - 文筆與介面文字：敘事 prompt 明令去除 AI 味（具體感官細節、展示而非告知、對白潛台詞與人物腔調、長短句節奏、禁用套話清單、選項具體有代價），server 後處理再清理殘留套話短語並記錄次數，不令整回合失敗。遊戲介面一律書面語，不出現粵語口語，也不加入運行原理、成本或記憶設計等說明文字（頂欄額度顯示除外）。
-- 自定 Cloudflare API（BYOK）：PIN 登入頁下方有「使用自己的 Cloudflare API」與「如何取得 API Key」兩個入口。玩家填入自己 Cloudflare 帳戶的 Account ID 與 API Token（權限只需 Account → Workers AI → Read + Edit），驗證後故事生成經 Worker 無狀態 proxy 使用玩家自己帳戶的 Workers AI 免費額度（每日 10,000 Neurons），不消耗館主額度、不計館主每日上限，頂欄額度顯示為「自定 API」。Token 只存玩家瀏覽器 localStorage，經 HTTPS 傳入即時使用，伺服器不儲存、不記錄；登出時清除 Token。此模式所有存檔只存裝置本地（IndexedDB，備援 localStorage），不寫館主 D1；新人生、繼續、重置、跨界、書籤、記憶卷、自訂世界與存檔匯出匯入均在本地運作，換裝置前須先匯出存檔。`/tutorial-api` 為圖文教學頁（註冊、複製 Account ID、建立最小權限 Token、貼回遊戲，附 SVG 示意圖並標明以官方介面為準）。
+- 自定 Cloudflare API（BYOK）：登入頁已移除「使用自己的 Cloudflare API」與「如何取得 API Key」兩個入口，後端 BYOK 路由保留。玩家填入自己 Cloudflare 帳戶的 Account ID 與 API Token（權限只需 Account → Workers AI → Read + Edit），驗證後故事生成經 Worker 無狀態 proxy 使用玩家自己帳戶的 Workers AI 免費額度（每日 10,000 Neurons），不消耗館主額度、不計館主每日上限，頂欄額度顯示為「自定 API」。Token 只存玩家瀏覽器 localStorage，經 HTTPS 傳入即時使用，伺服器不儲存、不記錄；登出時清除 Token。此模式所有存檔只存裝置本地（IndexedDB，備援 localStorage），不寫館主 D1；新人生、繼續、重置、跨界、書籤、記憶卷、自訂世界與存檔匯出匯入均在本地運作，換裝置前須先匯出存檔。`/tutorial-api` 為圖文教學頁（註冊、複製 Account ID、建立最小權限 Token、貼回遊戲，附 SVG 示意圖並標明以官方介面為準）。
 - 繁體／簡體與登出：齒輪選單底部有繁體／簡體選擇與登出鍵。簡體為前端即時文字轉換（內嵌 2,920 對繁簡對照表，TreeWalker 轉換文字節點與 placeholder／title／aria-label，MutationObserver 處理新生成內容，用戶輸入框內容不轉換），不另行生成簡體版本；選擇存 localStorage，切回繁體即重新渲染原文。登出需確認，清 session cookie 回登入畫面，本地存檔保留。
 
 ## 架構
@@ -68,4 +68,4 @@
 
 ## Cloudflare OAuth 登入
 
-登入頁主按鈕為「使用 Cloudflare 登入」（Authorization Code + PKCE S256，callback 為 `https://play.dreamtavern.party/oauth/callback`，權限 Workers AI Read/Edit、D1 Read/Edit、User Details Read）；自定 API 入口保留，PIN 收在「館主入口」摺疊內作後備。玩家授權權杖以加密 httpOnly cookie 保存，不寫館主資料庫、不記錄；故事生成消耗玩家自己帳戶額度，存檔存入玩家自己帳戶內的專用 D1 資料庫（`dreamtavern-saves`，首次同步時自動建立），本地亦保留副本。部署者須在 Worker 設定 secret `OAUTH_CLIENT_SECRET`（Cloudflare 後台 Workers & Pages → qianjie-mengxing → Settings → Variables and Secrets → Add → Secret），未設定時 OAuth 登入會顯示友善錯誤頁，其餘登入方式照常。OAuth client 在公開給其他帳戶使用前，須在 Manage Account → OAuth clients 完成域名驗證並改為 public。入口網站另設 `/privacy` 私隱政策與 `/terms` 使用條款頁，footer 有連結。
+登入頁主按鈕為「使用 Cloudflare 登入」（Authorization Code + PKCE S256，callback 為 `https://play.dreamtavern.party/oauth/callback`，權限 Workers AI Read/Edit、D1 Read/Edit、User Details Read）；登入頁不再顯示自定 API 與教學入口（後端 BYOK 路由保留），PIN 收在「館主入口」摺疊內作後備。玩家授權權杖以加密 httpOnly cookie 保存，不寫館主資料庫、不記錄；故事生成消耗玩家自己帳戶額度，存檔存入玩家自己帳戶內的專用 D1 資料庫（`dreamtavern-saves`，首次同步時自動建立），本地亦保留副本。部署者須在 Worker 設定 secret `OAUTH_CLIENT_SECRET`（Cloudflare 後台 Workers & Pages → qianjie-mengxing → Settings → Variables and Secrets → Add → Secret），未設定時 OAuth 登入會顯示友善錯誤頁，其餘登入方式照常。OAuth client 在公開給其他帳戶使用前，須在 Manage Account → OAuth clients 完成域名驗證並改為 public。入口網站另設 `/privacy` 私隱政策與 `/terms` 使用條款頁，footer 有連結。

@@ -303,12 +303,10 @@ function render(){renderTop();var a=el('app');
   +'<button class="btn-gold" style="width:100%;padding:15px;letter-spacing:.12em" onclick="location.href=\\'/oauth/login\\'">使用 Cloudflare 登入</button>'
   +'<div class="byokNote" style="text-align:center;margin-top:10px">使用你自己 Cloudflare 帳戶的免費額度遊玩，存檔存入你自己的帳戶。</div>'
   +'<div class="loginAlt">'
-  +'<button onclick="openByok()">'+(saved?'使用自己的 Cloudflare API（已儲存）':'使用自己的 Cloudflare API')+'</button>'
-  +'<button onclick="location.href=\\'/tutorial-api\\'">如何取得 API Key</button>'
   +(saved?'<button class="btn-sm" onclick="clearByokCreds()">清除已儲存的 API Token</button>':'')
   +'<a class="kofiBtn" href="https://ko-fi.com/mkaaa" target="_blank" rel="noopener">☕ 請館主喝杯咖啡</a>'
   +'<details style="margin-top:14px;text-align:center"><summary class="mut" style="cursor:pointer;font-size:13px">館主入口</summary>'
-  +'<label>輸入 6 位 PIN 入館</label><input id="pin" class="pin" inputmode="numeric" maxlength="6" type="password" autocomplete="off"><div class="err" id="err"></div>'
+  +'<label>請念開門咒語</label><input id="pin" class="pin" type="password" autocomplete="off"><div class="err" id="err"></div>'
   +'<button class="btn-sm" onclick="login()">入館</button></details>'
   +'</div></div>';renderLayers();applyScript(document.body);return}
  if(S.view==='byok'){var sv=byokCredsStored();

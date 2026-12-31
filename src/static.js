@@ -257,14 +257,14 @@ function rich(text){
   }).join('');
  }).join('');
 }
-function api(p,m,b){if(S.mode==='byok')return byokApi(p,m,b);return fetch(p,{method:m||'GET',headers:{'content-type':'application/json'},body:b?JSON.stringify(b):undefined}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j})})}
+function api(p,m,b){if(S.mode==='byok'||S.mode==='oauth')return byokApi(p,m,b);return fetch(p,{method:m||'GET',headers:{'content-type':'application/json'},body:b?JSON.stringify(b):undefined}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j})})}
 function el(id){return document.getElementById(id)}
 function unlocked(){return !!(S.profile&&S.profile.advanced_unlocked)}
 function customUnlocked(){return !!(S.profile&&S.profile.custom_unlocked)}
 function renderTop(){var cur=THEMES[0];THEMES.forEach(function(t){if(t[0]===theme)cur=t});var label=cur[1];
  var money=S.save?S.save.state.money:'—';
- var byokMode=S.mode==='byok';
- var u=byokMode?'自定 API':(S.usage?Math.round(S.usage.neurons)+' / '+S.usage.cap:'—');
+ var byokMode=S.mode==='byok'||S.mode==='oauth';
+ var u=S.mode==='oauth'?'Cloudflare':byokMode?'自定 API':(S.usage?Math.round(S.usage.neurons)+' / '+S.usage.cap:'—');
  el('topbar').innerHTML='<button class="themeBtn" title="閱讀背景：'+cur[2]+'（'+cur[3]+'），按下切換 🌙／☀️／⭐️" aria-label="閱讀背景：'+cur[2]+'（'+cur[3]+'），按下切換" onclick="cycleTheme()">'+label+'</button>'
  +'<button class="aaBtn" onclick="S.aaOpen=!S.aaOpen;renderLayers()">Aa</button><div class="sp"></div>'
  +'<span class="pill">界幣 <b>'+money+'</b></span><span class="pill" title="'+(byokMode?'使用你自己的 Cloudflare 額度':'今日額度用量，每日早上八時重置')+'">額度 <b>'+u+'</b></span>'
@@ -299,12 +299,17 @@ if(window.visualViewport){window.visualViewport.addEventListener('resize',fitVie
  window.visualViewport.addEventListener('scroll',fitViewport)}
 function render(){renderTop();var a=el('app');
  if(S.view==='login'){var saved=byokCredsStored();
-  a.innerHTML=head()+'<div class="card"><label>輸入 6 位 PIN 入館</label><input id="pin" class="pin" inputmode="numeric" maxlength="6" type="password" autocomplete="off"><div class="err" id="err"></div><button class="btn-gold" style="width:100%" onclick="login()">入 館</button>'
-  +'<div class="loginAlt"><div class="mut">或者使用你自己的 Cloudflare 額度遊玩，存檔只存這部裝置</div>'
+  a.innerHTML=head()+'<div class="card">'
+  +'<button class="btn-gold" style="width:100%;padding:15px;letter-spacing:.12em" onclick="location.href=\\'/oauth/login\\'">使用 Cloudflare 登入</button>'
+  +'<div class="byokNote" style="text-align:center;margin-top:10px">使用你自己 Cloudflare 帳戶的免費額度遊玩，存檔存入你自己的帳戶。</div>'
+  +'<div class="loginAlt">'
   +'<button onclick="openByok()">'+(saved?'使用自己的 Cloudflare API（已儲存）':'使用自己的 Cloudflare API')+'</button>'
   +'<button onclick="location.href=\\'/tutorial-api\\'">如何取得 API Key</button>'
   +(saved?'<button class="btn-sm" onclick="clearByokCreds()">清除已儲存的 API Token</button>':'')
   +'<a class="kofiBtn" href="https://ko-fi.com/mkaaa" target="_blank" rel="noopener">☕ 請館主喝杯咖啡</a>'
+  +'<details style="margin-top:14px;text-align:center"><summary class="mut" style="cursor:pointer;font-size:13px">館主入口</summary>'
+  +'<label>輸入 6 位 PIN 入館</label><input id="pin" class="pin" inputmode="numeric" maxlength="6" type="password" autocomplete="off"><div class="err" id="err"></div>'
+  +'<button class="btn-sm" onclick="login()">入館</button></details>'
   +'</div></div>';renderLayers();applyScript(document.body);return}
  if(S.view==='byok'){var sv=byokCredsStored();
   a.innerHTML=head()+'<div class="card"><h3 style="margin-top:0">使用自己的 Cloudflare API</h3>'
@@ -369,7 +374,7 @@ function viewDrawer(){function item(panel,label){return '<button class="item" on
  +'<div class="grp">文 字</div>'
  +'<div class="segRow"><button class="seg'+(scriptMode==='hant'?' on':'')+'" onclick="setScript(\\'hant\\')">繁體</button>'
  +'<button class="seg'+(scriptMode==='hans'?' on':'')+'" onclick="setScript(\\'hans\\')">簡體</button></div>'
- +'<button class="item logoutItem" onclick="logout()"><span>'+(S.mode==='byok'?'登出並清除 API Token':'登出')+'</span><span class="mut">◇</span></button>'
+ +'<button class="item logoutItem" onclick="logout()"><span>'+(S.mode==='byok'?'登出並清除 API Token':S.mode==='oauth'?'登出 Cloudflare':'登出')+'</span><span class="mut">◇</span></button>'
  +'<a class="kofiItem" href="https://ko-fi.com/mkaaa" target="_blank" rel="noopener"><span>☕ 請館主喝杯咖啡</span><span class="mut">◇</span></a>'
  +'</div>'}
 function openPanel(p){S.panel=p;S.drawer=false;
@@ -454,6 +459,9 @@ function bootByok(){return byokDb().then(function(db){
   if(!S.profile.prologue_done_at)startPrologue(false);else{S.view='shelf';render()}
  })})}
 function logout(){
+ if(S.mode==='oauth'){
+  if(!confirm(conv('確定登出？存檔已存入你的 Cloudflare 帳戶，本地副本會保留。')))return;
+  return fetch('/api/oauth/logout',{method:'POST'}).then(function(){S.mode='pin';S.view='login';S.save=null;S.drawer=false;S.panel=null;S.usage=null;BYOKDB=null;render()})}
  if(S.mode==='byok'){
   if(!confirm(conv('確定登出並清除已儲存的 API Token？本地存檔會保留。')))return;
   localStorage.removeItem('hm_byok');S.mode='pin';S.view='login';S.save=null;S.drawer=false;S.panel=null;S.usage=null;render();return}
@@ -1008,7 +1016,11 @@ function byokDb(){if(BYOKDB)return Promise.resolve(BYOKDB);
   db.saves=Array.isArray(db.saves)?db.saves:[];
   db.customs=Array.isArray(db.customs)?db.customs:[];
   BYOKDB=db;return db})}
-function byokPersist(){return BYOKDB?localSet('byok:db',BYOKDB):Promise.resolve(false)}
+function byokPersist(){if(!BYOKDB)return Promise.resolve(false);
+ var local=localSet('byok:db',BYOKDB);
+ if(S.mode==='oauth'){var snap=JSON.stringify(BYOKDB);
+  fetch('/api/oauth/save',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({db:JSON.parse(snap)})}).catch(function(){})}
+ return local}
 function byokUnlocks(db){var done=db.profile.completed_worlds||[];
  db.profile.advanced_unlocked=done.some(function(id){var w=S.worlds.filter(function(x){return x.id===id})[0];return w&&w.starter});
  if(done.some(function(id){var w=S.worlds.filter(function(x){return x.id===id})[0];return w&&!w.starter}))
@@ -1036,6 +1048,14 @@ function byokApplyServerSave(db,local,serverSave,turn){
 function byokRecent(s){return s.turns.slice(-3).map(function(t){
  return {action:t.action||'',narrative:t.narrative||''}})}
 function byokTurn(db,s,action){
+ if(S.mode==='oauth')
+  return rawApi('/api/oauth/turn',{save:byokSavePayload(s),action:action,recent:byokRecent(s),
+   story_length:storyLen,profile:db.profile}).then(function(r){
+   if(r.profile)db.profile=Object.assign(db.profile,r.profile);
+   byokUnlocks(db);byokApplyServerSave(db,s,r.save,r.turn);
+   return byokPersist().then(function(){
+    return {ok:true,usage:{oauth:true},completed:r.completed||null,
+     story_length:r.story_length,narrative_chars:r.narrative_chars}})});
  var creds=byokCredsStored();
  if(!creds)return byokErr('未儲存 API Token，請登出後重新貼上。');
  return rawApi('/api/byok/turn',{account_id:creds.account_id,token:creds.token,
@@ -1388,7 +1408,13 @@ function viewSaveMgr(){
  +'<button style="width:100%;margin-top:8px" onclick="importSaveFile()">匯入存檔</button></div>';
  return h;
 }
-applyPrefs();render();boot();
+applyPrefs();render();
+fetch('/api/oauth/me').then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){if(!j||j.mode!=='oauth')throw 0;
+ S.mode='oauth';
+ return fetch('/api/oauth/save').then(function(r){return r.json()}).then(function(j){
+  if(j&&j.db&&typeof j.db==='object')return localSet('byok:db',j.db);
+ }).catch(function(){}).then(function(){return bootByok()});
+}).catch(function(){boot()});
 </script></body></html>`;
 
 export const TUTORIAL_HTML = `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8">

@@ -1034,6 +1034,150 @@ async function handleByok(path, body, env) {
   return err('找不到這個入口。', 404);
 }
 
+// ---------- Cloudflare OAuth 登入 ----------
+// Client ID 為公開識別碼；client secret 只由 Worker secret OAUTH_CLIENT_SECRET 讀取。
+// 玩家 token 加密後存 httpOnly cookie，不寫館主 D1、不記錄；AI 與存檔用玩家自己帳戶。
+const OAUTH_CLIENT_ID = '101e3744601da6e33333c899aa218d87';
+const OAUTH_REDIRECT = 'https://play.dreamtavern.party/oauth/callback';
+const OAUTH_SCOPES = 'ai.read ai.write d1.read d1.write user-details.read';
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const unb64url = t => Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/') + '='.repeat((4 - t.length % 4) % 4)), c => c.charCodeAt(0));
+const randToken = () => b64url(crypto.getRandomValues(new Uint8Array(32)));
+async function oauthKey(env) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(env.SESSION_SECRET || '') + ':oauth-cookie'));
+  return crypto.subtle.importKey('raw', digest, 'AES-GCM', false, ['encrypt','decrypt']);
+}
+async function sealCookie(env, obj) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name:'AES-GCM', iv }, await oauthKey(env),
+    new TextEncoder().encode(JSON.stringify(obj)));
+  return b64url(iv) + '.' + b64url(ct);
+}
+async function unsealCookie(env, value) {
+  try {
+    const [iv, ct] = String(value || '').split('.');
+    if (!iv || !ct) return null;
+    const pt = await crypto.subtle.decrypt({ name:'AES-GCM', iv: unb64url(iv) }, await oauthKey(env), unb64url(ct));
+    return JSON.parse(new TextDecoder().decode(pt));
+  } catch { return null; }
+}
+function cookieVal(req, name) {
+  const m = (req.headers.get('cookie') || '').match(new RegExp('(?:^|; )' + name + '=([^;]+)'));
+  return m ? decodeURIComponent(m[1]) : '';
+}
+const oauthCookie = (name, value, maxAge) =>
+  `${name}=${encodeURIComponent(value)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
+function oauthErrorPage(msg) {
+  return new Response('<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+    + '<title>電子幻夢館</title><body style="background:#0b0e14;color:#e8e2d4;font-family:sans-serif;padding:40px 22px;line-height:1.8">'
+    + '<h1 style="font-size:22px">登入未完成</h1><p>' + msg + '</p>'
+    + '<p><a style="color:#f5c542" href="/">返回登入頁</a></p></body></html>',
+    { status: 400, headers: { 'content-type': 'text/html; charset=utf-8' } });
+}
+async function oauthTokenRequest(env, params) {
+  let res;
+  try {
+    res = await fetch('https://dash.cloudflare.com/oauth2/token', {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ client_id: OAUTH_CLIENT_ID,
+        client_secret: String(env.OAUTH_CLIENT_SECRET || ''), ...params }).toString() });
+  } catch { return null; }
+  const j = await res.json().catch(() => null);
+  return res.ok && j?.access_token ? j : null;
+}
+async function oauthSession(req, env) {
+  const sess = await unsealCookie(env, cookieVal(req, 'qj_oauth'));
+  if (!sess?.a || !sess?.acct) return null;
+  if (sess.e && sess.e > Date.now() + 30000) return { sess, setCookie: null };
+  if (sess.r && env.OAUTH_CLIENT_SECRET) {
+    const j = await oauthTokenRequest(env, { grant_type: 'refresh_token', refresh_token: sess.r });
+    if (j) {
+      const next = { a: j.access_token, r: j.refresh_token || sess.r,
+        e: Date.now() + (Number(j.expires_in) || 900) * 1000, acct: sess.acct, db: sess.db || '' };
+      return { sess: next, setCookie: oauthCookie('qj_oauth', await sealCookie(env, next), 2592000) };
+    }
+  }
+  return null;
+}
+async function playerD1(sess, sql, params = []) {
+  const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${sess.acct}/d1/database/${sess.db}/query`, {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + sess.a },
+    body: JSON.stringify({ sql, params }) });
+  const j = await res.json().catch(() => null);
+  if (!res.ok || !j?.success) throw Object.assign(new Error('存檔雲端暫時無法讀寫，本地存檔仍然保留。'), { status: 502 });
+  return j.result?.[0]?.results || [];
+}
+async function ensurePlayerDb(sess) {
+  if (sess.db) return sess.db;
+  const headers = { 'content-type': 'application/json', authorization: 'Bearer ' + sess.a };
+  let dbId = '';
+  const list = await fetch(`https://api.cloudflare.com/client/v4/accounts/${sess.acct}/d1/database?per_page=100`, { headers })
+    .then(r => r.json()).catch(() => null);
+  dbId = (list?.result || []).find(d => d.name === 'dreamtavern-saves')?.uuid || '';
+  if (!dbId) {
+    const created = await fetch(`https://api.cloudflare.com/client/v4/accounts/${sess.acct}/d1/database`, {
+      method: 'POST', headers, body: JSON.stringify({ name: 'dreamtavern-saves' }) })
+      .then(r => r.json()).catch(() => null);
+    dbId = created?.result?.uuid || '';
+  }
+  if (!dbId) throw Object.assign(new Error('無法在你的 Cloudflare 帳戶建立存檔資料庫，本地存檔仍然保留。'), { status: 502 });
+  sess.db = dbId;
+  await playerD1(sess, 'CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
+  return dbId;
+}
+async function handleOauthApi(path, req, body, env) {
+  if (path === '/api/oauth/me') {
+    const got = await oauthSession(req, env);
+    if (!got) return err('未登入。', 401);
+    return json({ ok: true, mode: 'oauth' }, 200, got.setCookie ? { 'set-cookie': got.setCookie } : {});
+  }
+  if (path === '/api/oauth/logout')
+    return json({ ok: true }, 200, { 'set-cookie': oauthCookie('qj_oauth', '', 0) });
+  const got = await oauthSession(req, env);
+  if (!got) return err('登入已過期，請重新使用 Cloudflare 登入。', 401);
+  const sess = got.sess;
+  const extra = got.setCookie ? { 'set-cookie': got.setCookie } : {};
+  if (path === '/api/oauth/turn' && req.method === 'POST') {
+    const prof = sanitizeByokProfile(body.profile);
+    const save = byokSaveFromBody(body);
+    const action = str(body.action, 500).trim();
+    if (!action) return err('行動不可空白。');
+    const recent = (Array.isArray(body.recent) ? body.recent : []).slice(-3)
+      .map(t => ({ action: str(t.action, 500), narrative: str(t.narrative, 4000) }));
+    const { result, completed, story_length, narrative_chars } = await doAiTurn(env, save, action, undefined,
+      { byok: { accountId: sess.acct, token: sess.a }, recent, profile: prof,
+        storyLength: body.story_length === 'long' ? 'long' : 'short' });
+    save.turn_count += 1; save.updated_at = Date.now();
+    save.realm = clamp(1 + Math.floor(save.turn_count / 15), 1, 9);
+    save.realm_name = REALMS[save.realm - 1];
+    const turn = { n: save.turn_count, action, narrative: str(result.narrative, 4000),
+      check: result.check || {}, consequences: (result.consequences || []).map(c => str(c, 160)).slice(0, 10),
+      state: save.state };
+    return json({ ok: true, save: byokPublicSave(save), turn, completed, story_length, narrative_chars,
+      profile: completed ? byokProfileAfterCompletion(prof, completed.world_id, completed.custom) : prof,
+      usage: { oauth: true } }, 200, extra);
+  }
+  if (path === '/api/oauth/save' && req.method === 'GET') {
+    await ensurePlayerDb(sess);
+    const rows = await playerD1(sess, "SELECT v FROM kv WHERE k='db'");
+    let db = null;
+    try { db = rows[0]?.v ? JSON.parse(rows[0].v) : null; } catch {}
+    const headers = { ...extra };
+    if (!got.setCookie) headers['set-cookie'] = oauthCookie('qj_oauth', await sealCookie(env, sess), 2592000);
+    return json({ ok: true, db }, 200, headers);
+  }
+  if (path === '/api/oauth/save' && req.method === 'POST') {
+    const raw = JSON.stringify(body.db || {});
+    if (raw.length > 1800000) return err('存檔資料太大，無法同步到你的 Cloudflare，本地存檔仍然保留。', 413);
+    await ensurePlayerDb(sess);
+    await playerD1(sess, "INSERT INTO kv(k,v) VALUES('db',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", [raw]);
+    const headers = { ...extra };
+    if (!got.setCookie) headers['set-cookie'] = oauthCookie('qj_oauth', await sealCookie(env, sess), 2592000);
+    return json({ ok: true }, 200, headers);
+  }
+  return err('找不到這個入口。', 404);
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -1056,6 +1200,42 @@ export default {
           'content-type': row.mime || 'image/webp', etag,
           'cache-control': 'public, max-age=604800, immutable' } });
       } catch { return new Response('not found', { status: 404 }); }
+    }
+    if (path === '/oauth/login') {
+      if (!env.OAUTH_CLIENT_SECRET)
+        return oauthErrorPage('Cloudflare 登入尚未完成設定（伺服器未加入 OAuth secret）。請先使用自定 API 或館主入口，稍後再試。');
+      const state = randToken(), verifier = randToken();
+      const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+      const sealed = await sealCookie(env, { s: state, v: verifier, e: Date.now() + 600000 });
+      const auth = new URL('https://dash.cloudflare.com/oauth2/auth');
+      auth.search = new URLSearchParams({ response_type: 'code', client_id: OAUTH_CLIENT_ID,
+        redirect_uri: OAUTH_REDIRECT, scope: OAUTH_SCOPES, state,
+        code_challenge: challenge, code_challenge_method: 'S256' }).toString();
+      return new Response(null, { status: 302, headers: { location: auth.toString(),
+        'set-cookie': oauthCookie('qj_oauth_state', sealed, 600) } });
+    }
+    if (path === '/oauth/callback') {
+      if (!env.OAUTH_CLIENT_SECRET)
+        return oauthErrorPage('Cloudflare 登入尚未完成設定（伺服器未加入 OAuth secret）。請先使用自定 API 或館主入口，稍後再試。');
+      const st = await unsealCookie(env, cookieVal(req, 'qj_oauth_state'));
+      const code = url.searchParams.get('code') || '';
+      if (!code || !st || st.e < Date.now() || url.searchParams.get('state') !== st.s)
+        return oauthErrorPage('授權已過期或驗證不符，請返回登入頁重新登入。');
+      const tok = await oauthTokenRequest(env, { grant_type: 'authorization_code', code,
+        redirect_uri: OAUTH_REDIRECT, code_verifier: st.v });
+      if (!tok) return oauthErrorPage('未能完成 Cloudflare 授權，請返回登入頁重新登入。');
+      const accounts = await fetch('https://api.cloudflare.com/client/v4/accounts',
+        { headers: { authorization: 'Bearer ' + tok.access_token } })
+        .then(r => r.json()).catch(() => null);
+      const acct = accounts?.result?.[0]?.id || '';
+      if (!/^[a-f0-9]{32}$/.test(acct))
+        return oauthErrorPage('未能確認你的 Cloudflare 帳戶，請返回登入頁重新登入。');
+      const sess = { a: tok.access_token, r: tok.refresh_token || '',
+        e: Date.now() + (Number(tok.expires_in) || 900) * 1000, acct, db: '' };
+      const headers = new Headers({ location: '/' });
+      headers.append('set-cookie', oauthCookie('qj_oauth', await sealCookie(env, sess), 2592000));
+      headers.append('set-cookie', oauthCookie('qj_oauth_state', '', 0));
+      return new Response(null, { status: 302, headers });
     }
     if (path === '/tutorial-api') return new Response(TUTORIAL_HTML, { headers: { 'content-type': 'text/html; charset=utf-8' } });
     if (!path.startsWith('/api/')) return new Response(HTML, { headers: { 'content-type': 'text/html; charset=utf-8' } });
@@ -1101,6 +1281,7 @@ export default {
       if (path === '/api/public/worlds' && req.method === 'GET')
         return json({ worlds: WORLDS.map(publicWorld), count: WORLDS.length });
       if (path.startsWith('/api/byok/') && req.method === 'POST') return await handleByok(path, body, env);
+      if (path.startsWith('/api/oauth/')) return await handleOauthApi(path, req, body, env);
       if (!(await authed(req, env))) return err('未登入。', 401);
 
       if (path === '/api/worlds') {

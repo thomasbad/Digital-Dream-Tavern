@@ -65,3 +65,7 @@
 本遊戲為原創作品：世界、角色與文本均為原創或程式生成。遊玩消耗的是部署者自己 Cloudflare 帳戶的 Workers AI 免費額度，額度用完當日停 AI 回合，翌日 00:00 UTC 重置，不會自動收費（Workers 免費計劃為硬上限）。
 
 入口網站設有返回頂部浮動按鈕（捲動後於右下出現）；入口底部、遊戲登入頁下方與事務選單登出按鈕下方設有 Ko-fi 打賞連結「請館主喝杯咖啡」，新頁開啟。
+
+## Cloudflare OAuth 登入
+
+登入頁主按鈕為「使用 Cloudflare 登入」（Authorization Code + PKCE S256，callback 為 `https://play.dreamtavern.party/oauth/callback`，權限 Workers AI Read/Edit、D1 Read/Edit、User Details Read）；自定 API 入口保留，PIN 收在「館主入口」摺疊內作後備。玩家授權權杖以加密 httpOnly cookie 保存，不寫館主資料庫、不記錄；故事生成消耗玩家自己帳戶額度，存檔存入玩家自己帳戶內的專用 D1 資料庫（`dreamtavern-saves`，首次同步時自動建立），本地亦保留副本。部署者須在 Worker 設定 secret `OAUTH_CLIENT_SECRET`（Cloudflare 後台 Workers & Pages → qianjie-mengxing → Settings → Variables and Secrets → Add → Secret），未設定時 OAuth 登入會顯示友善錯誤頁，其餘登入方式照常。OAuth client 在公開給其他帳戶使用前，須在 Manage Account → OAuth clients 完成域名驗證並改為 public。入口網站另設 `/privacy` 私隱政策與 `/terms` 使用條款頁，footer 有連結。

@@ -12,19 +12,58 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 html = (ROOT / "index.html").read_text()
 
+PRIVACY = """<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>私隱政策｜電子幻夢館</title>
+<style>body{background:#0b0e14;color:#e8e2d4;font-family:sans-serif;line-height:1.9;padding:36px 22px;max-width:720px;margin:auto}a{color:#f5c542}h1{font-size:26px}h2{font-size:18px;margin-top:28px}</style></head><body>
+<h1>私隱政策</h1>
+<p>《電子幻夢館》是一款文字角色扮演遊戲。本頁說明遊戲收集與使用資料的方式。</p>
+<h2>收集的資料</h2>
+<p>使用 Cloudflare 登入時，遊戲只會在你授權的範圍內取得存取權，用於在你自己的 Cloudflare 帳戶運行故事生成，以及把存檔存入你自己的帳戶。授權權杖以加密方式存放在你瀏覽器的登入憑證中，不會寫入館主的資料庫，也不會記錄在日誌。</p>
+<p>使用自定 API 時，你貼上的 API Token 只存放在這部裝置的瀏覽器，經加密連線即時使用，不會儲存在伺服器；存檔只存放在這部裝置。</p>
+<p>館主入口的存檔存放在館主的伺服器，只供館主本人遊玩。</p>
+<h2>存檔位置</h2>
+<p>Cloudflare 登入玩家的存檔存放在玩家自己帳戶內的專用資料庫；自定 API 玩家的存檔只存放在其裝置瀏覽器，清除瀏覽器資料前請先匯出備份。</p>
+<h2>第三方連結</h2>
+<p>遊戲內的 Ko-fi 打賞按鈕會連往 ko-fi.com，該網站的資料處理受其私隱政策約束，遊戲不會向 Ko-fi 傳送你的存檔或授權權杖。</p>
+<h2>聯絡</h2>
+<p>如對私隱有疑問，請經遊戲入口網站公布的聯絡方式聯絡館主。</p>
+<p><a href="/">返回電子幻夢館</a></p></body></html>"""
+TERMS = """<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>使用條款｜電子幻夢館</title>
+<style>body{background:#0b0e14;color:#e8e2d4;font-family:sans-serif;line-height:1.9;padding:36px 22px;max-width:720px;margin:auto}a{color:#f5c542}h1{font-size:26px}h2{font-size:18px;margin-top:28px}</style></head><body>
+<h1>使用條款</h1>
+<p>使用《電子幻夢館》即表示你同意以下條款。</p>
+<h2>服務內容</h2>
+<p>本遊戲為免費文字角色扮演遊戲，故事由人工智能即時生成，內容可能不準確或出乎意料，不構成任何專業意見。服務可能隨時調整、暫停或終止，恕不另行通知。</p>
+<h2>你的帳戶與額度</h2>
+<p>使用 Cloudflare 登入或自定 API 遊玩時，故事生成會消耗你自己 Cloudflare 帳戶的額度；免費額度用完後，生成會暫停至額度重置。你須自行保管帳戶與 API Token，切勿與他人分享。</p>
+<h2>存檔</h2>
+<p>Cloudflare 登入玩家的存檔存放在其自己帳戶；自定 API 玩家的存檔只存放在其裝置。請自行匯出備份重要存檔，館主不保證存檔永不遺失。</p>
+<h2>打賞</h2>
+<p>Ko-fi 打賞屬自願支持，不購買任何遊戲內物品、額度或特權。</p>
+<h2>聯絡</h2>
+<p>如有疑問，請經遊戲入口網站公布的聯絡方式聯絡館主。</p>
+<p><a href="/">返回電子幻夢館</a></p></body></html>"""
 worker = """
 const HTML = %s;
+const PRIVACY = %s;
+const TERMS = %s;
 export default {
   async fetch(req) {
     const url = new URL(req.url);
-    if (url.pathname === '/' || url.pathname === '/index.html')
-      return new Response(HTML, { headers: {
+    const page = url.pathname === '/' || url.pathname === '/index.html' ? HTML
+      : url.pathname === '/privacy' ? PRIVACY
+      : url.pathname === '/terms' ? TERMS : null;
+    if (page)
+      return new Response(page, { headers: {
         'content-type': 'text/html; charset=utf-8',
         'cache-control': 'public, max-age=300' } });
     return new Response('Not found', { status: 404 });
   }
 };
-""" % json.dumps(html, ensure_ascii=False)
+""" % (json.dumps(html, ensure_ascii=False),
+       json.dumps(PRIVACY, ensure_ascii=False),
+       json.dumps(TERMS, ensure_ascii=False))
 
 payload = base64.b64encode(gzip.compress(worker.encode(), 9)).decode()
 print(f"worker {len(worker)} chars, gzip payload {len(payload)}")

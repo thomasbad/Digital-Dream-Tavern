@@ -624,6 +624,74 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
   ok(byokBadTurn.status === 401, 'BYOK假token回合401唔洩漏');
   delete globalThis.fetch;
 }
+
+// OAuth 登入：authorize URL 參數、假 code、secret 未設定友善錯誤、玩家 D1 存檔
+{
+  const envNoSecret = { ...env }; delete envNoSecret.OAUTH_CLIENT_SECRET;
+  const noSecret = await worker.fetch(new Request('https://play.dreamtavern.party/oauth/login'), envNoSecret);
+  ok(noSecret.status === 400 && (await noSecret.text()).includes('尚未完成設定'), 'OAuth secret未設定友善錯誤頁');
+  const envOauth = { ...env, OAUTH_CLIENT_SECRET: 'test-secret' };
+  const loginRes = await worker.fetch(new Request('https://play.dreamtavern.party/oauth/login'), envOauth);
+  const loc = new URL(loginRes.headers.get('location'));
+  ok(loginRes.status === 302 && loc.origin + loc.pathname === 'https://dash.cloudflare.com/oauth2/auth'
+     && loc.searchParams.get('response_type') === 'code'
+     && loc.searchParams.get('client_id') === '101e3744601da6e33333c899aa218d87'
+     && loc.searchParams.get('redirect_uri') === 'https://play.dreamtavern.party/oauth/callback'
+     && loc.searchParams.get('scope') === 'ai.read ai.write d1.read d1.write user-details.read'
+     && loc.searchParams.get('code_challenge_method') === 'S256'
+     && !!loc.searchParams.get('code_challenge') && !!loc.searchParams.get('state'),
+     'OAuth authorize URL參數+PKCE+state');
+  const stateCookie = (loginRes.headers.get('set-cookie') || '').split(';')[0];
+  const badCb = await worker.fetch(new Request(
+    'https://play.dreamtavern.party/oauth/callback?code=fake&state=wrong',
+    { headers: { cookie: stateCookie } }), envOauth);
+  ok(badCb.status === 400 && (await badCb.text()).includes('重新登入'), 'OAuth callback state不符拒絕');
+  let kv = '';
+  globalThis.fetch = async (url, opts = {}) => {
+    const reply = (status, obj) => ({ ok: status < 300, status, json: async () => obj });
+    const u = String(url);
+    if (u.includes('dash.cloudflare.com/oauth2/token')) {
+      const form = new URLSearchParams(opts.body);
+      if (form.get('code') !== 'good-code' || !form.get('code_verifier') || form.get('client_secret') !== 'test-secret')
+        return reply(400, { error: 'invalid_grant' });
+      return reply(200, { access_token: 'oauth-access', refresh_token: 'oauth-refresh', expires_in: 900 });
+    }
+    if (u.endsWith('/client/v4/accounts'))
+      return reply(200, { success: true, result: [{ id: 'b'.repeat(32) }] });
+    if (u.includes('/d1/database?')) return reply(200, { success: true, result: [] });
+    if (u.endsWith('/d1/database')) return reply(200, { success: true, result: { uuid: 'db-uuid-1' } });
+    if (u.includes('/d1/database/db-uuid-1/query')) {
+      const payload = JSON.parse(opts.body);
+      if (payload.sql.startsWith('INSERT INTO kv')) kv = payload.params[0];
+      if (payload.sql.startsWith('SELECT v FROM kv'))
+        return reply(200, { success: true, result: [{ results: kv ? [{ v: kv }] : [] }] });
+      return reply(200, { success: true, result: [{ results: [] }] });
+    }
+    if (u.includes('/ai/run/'))
+      return reply(200, { success: true, result: { response: JSON.stringify(aiResult('觀察')),
+        usage: { neurons: 35, prompt_tokens: 2000, completion_tokens: 600 } } });
+    throw new Error('unexpected fetch ' + u);
+  };
+  const state = loc.searchParams.get('state');
+  const cb = await worker.fetch(new Request(
+    'https://play.dreamtavern.party/oauth/callback?code=good-code&state=' + encodeURIComponent(state),
+    { headers: { cookie: stateCookie } }), envOauth);
+  const sessCookie = (cb.headers.get('set-cookie') || '').split(';')[0];
+  ok(cb.status === 302 && sessCookie.startsWith('qj_oauth=') && !sessCookie.includes('oauth-access'),
+     'OAuth callback換token+加密cookie唔露明文');
+  const me = await worker.fetch(new Request('https://play.dreamtavern.party/api/oauth/me',
+    { headers: { cookie: sessCookie } }), envOauth);
+  ok(me.status === 200, 'OAuth session me');
+  const put = await worker.fetch(new Request('https://play.dreamtavern.party/api/oauth/save',
+    { method: 'POST', headers: { cookie: sessCookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ db: { profile: { name: '雲端旅人' }, saves: [], customs: [] } }) }), envOauth);
+  ok(put.status === 200 && kv.includes('雲端旅人'), 'OAuth存檔寫入玩家D1');
+  const gotSave = await worker.fetch(new Request('https://play.dreamtavern.party/api/oauth/save',
+    { headers: { cookie: sessCookie } }), envOauth);
+  ok((await gotSave.json()).db.profile.name === '雲端旅人', 'OAuth存檔由玩家D1讀回');
+  delete globalThis.fetch;
+}
+
 const worlds = await call('/api/worlds');
 ok(worlds.j.count === 95 && worlds.j.advanced_unlocked, '95界+解鎖狀態');
 console.log(fail ? `mock FAIL (${fail})` : 'mock ALL PASS');

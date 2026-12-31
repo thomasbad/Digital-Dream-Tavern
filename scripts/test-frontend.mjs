@@ -309,6 +309,9 @@ ok(HTML.includes('--dlg:') && HTML.includes('--skill:') && HTML.includes('--item
 
 // PIN頁自定API入口 + 教學掣 + BYOK表單 + 頂欄額度 + 登出清除token
 ctx.S.mode = 'pin'; ctx.S.view = 'login'; ctx.render();
+ok(els.app.innerHTML.includes('使用 Cloudflare 登入') && els.app.innerHTML.includes('/oauth/login')
+   && els.app.innerHTML.includes('館主入口') && els.app.innerHTML.includes('id="pin"'),
+  '登入頁主打OAuth+PIN收埋館主入口');
 ok(els.app.innerHTML.includes('使用自己的 Cloudflare API'), 'PIN頁下方自定API入口掣');
 ok(els.app.innerHTML.includes('如何取得 API Key') && els.app.innerHTML.includes('/tutorial-api'),
   'PIN頁下方教學頁掣');

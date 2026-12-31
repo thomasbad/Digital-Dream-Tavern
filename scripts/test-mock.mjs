@@ -149,6 +149,7 @@ function aiResult(action) {
     base.memory_delta = { ledger_add: [{ text: '答應阿婆不再進入霧港', tags: ['阿婆', '霧港'], kind: '承諾', imp: 4 }],
       ledger_resolve: [], persona: '重情守諾', chapter_note: '' };
   }
+  if (action.includes('FATAL')) base.deltas.hp = -40;
   if (action.includes('MEMRESOLVE')) {
     base.memory_delta = { ledger_add: [], ledger_resolve: ['霧港'], persona: '', chapter_note: '' };
   }
@@ -497,6 +498,62 @@ ok((await call('/api/profile')).j.profile.custom_unlocked === true, '舊規則�
   ok(reMem.memory.ledger.length === oldMem.memory.ledger.length, '記憶匯出匯入round-trip保留');
 }
 
+// 私人界域/擂台 endpoint 已移除
+ok((await call(`/api/saves/${saveId}/domain`, 'POST', { kind: 'rest' })).status === 404, '私人界域endpoint 404');
+ok((await call(`/api/saves/${saveId}/arena/start`, 'POST', {})).status === 404, '擂台endpoint 404');
+// 紀事索引 + 單回合全文
+const hist = await call(`/api/saves/${saveId}/history`);
+ok(hist.status === 200 && hist.j.entries.length >= 3 &&
+   hist.j.entries.every(e => e.world_name && e.chapter >= 1 && e.snippet.length <= 40),
+   '紀事索引含世界/章節/摘要');
+const histOne = await call(`/api/saves/${saveId}/history/1`);
+ok(histOne.status === 200 && typeof histOne.j.turn.narrative === 'string', '紀事單回合全文');
+ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不存在回合404');
+// 血量歸零：原地昏迷、就近安全處醒來，不提私人界域
+{
+  const row = tables.saves.find(x => x.id === saveId);
+  const st0 = JSON.parse(row.state_json); st0.hp = 30; st0.location = '退潮碼頭';
+  st0.arena = { name: '舊對手', active: true };
+  row.state_json = JSON.stringify(st0);
+  await call(`/api/saves/${saveId}/turn`, 'POST', { action: 'FATAL 硬拚強敵' });
+  const after = (await call(`/api/saves/${saveId}`)).j;
+  const lastTurn = after.turns[after.turns.length - 1];
+  ok(after.save.state.hp === Math.ceil(after.save.state.maxhp * 0.25) &&
+     after.save.state.location === '退潮碼頭' && after.save.state.arena === null,
+     '血量歸零原地恢復、舊arena欄位停用');
+  ok(JSON.stringify(lastTurn.consequences).includes('就近的安全處') &&
+     !JSON.stringify(lastTurn).includes('私人界域'), '血量歸零後果無私人界域');
+}
+// 章節獎勵界幣：30+危險度x10（s01危險3=60），完成全界額外100，防重複派
+{
+  const row = tables.saves.find(x => x.id === 'old1');
+  const setup = () => { const stj = JSON.parse(row.state_json);
+    stj.money = 0; stj.hp = 50; stj.chapter = { worldId: 's01', idx: 2, turnsInWorld: 5, turnsInChapter: 2, done: false, version: 12 };
+    stj.worldId = 's01'; row.world_id = 's01'; row.state_json = JSON.stringify(stj); };
+  setup();
+  const bm = await call('/api/saves/old1/bookmarks', 'POST', { label: '獎勵測試' });
+  await call('/api/saves/old1/turn', 'POST', { action: 'MILESTONE 完成章節目標' });
+  let after = (await call('/api/saves/old1')).j;
+  ok(after.save.state.money === 360 &&
+     JSON.stringify(after.turns.at(-1).consequences).includes('章節完成，獲得 60 界幣'),
+     '完成章節獎勵60界幣（30+危險3x10，另加劇情300）');
+  await call('/api/saves/old1/regenerate', 'POST', {});
+  after = (await call('/api/saves/old1')).j;
+  ok(after.save.state.money === 360, '重新生成唔重複派章節獎勵');
+  await call(`/api/saves/old1/bookmarks/${bm.j.id}/rewind`, 'POST', {});
+  await call('/api/saves/old1/turn', 'POST', { action: 'MILESTONE 完成章節目標' });
+  after = (await call('/api/saves/old1')).j;
+  ok(after.save.state.money === 360, '回溯後再完成同一章只派一次');
+  // 完成第12章：章節獎勵+額外100
+  const stj = JSON.parse(row.state_json);
+  stj.money = 0; stj.chapter = { worldId: 's01', idx: 12, turnsInWorld: 30, turnsInChapter: 2, done: false, version: 12 };
+  row.state_json = JSON.stringify(stj);
+  await call('/api/saves/old1/turn', 'POST', { action: 'MILESTONE 完成章節目標' });
+  after = (await call('/api/saves/old1')).j;
+  ok(after.save.state.money === 460 &&
+     JSON.stringify(after.turns.at(-1).consequences).includes('額外獲得 100 界幣'),
+     '完成全界獎勵60+額外100界幣');
+}
 const worlds = await call('/api/worlds');
 ok(worlds.j.count === 95 && worlds.j.advanced_unlocked, '95界+解鎖狀態');
 console.log(fail ? `mock FAIL (${fail})` : 'mock ALL PASS');

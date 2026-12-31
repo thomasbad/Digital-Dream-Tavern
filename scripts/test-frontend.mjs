@@ -102,7 +102,7 @@ ok(els.app.innerHTML.includes('statGrid'), '行動卡展開八格');
 // 逐段 reveal
 ctx.startReveal(3); ctx.render();
 ok(els.app.innerHTML.includes('潮水退去') && !els.app.innerHTML.includes('握緊拳頭'), '新正文逐段reveal');
-ok(els.app.innerHTML.includes('點按正文顯示全部'), 'reveal撳一下顯示全部提示');
+ok(els.app.innerHTML.includes('按下正文顯示全部'), 'reveal按一下顯示全部提示');
 ctx.revealAll();
 ok(els.app.innerHTML.includes('握緊拳頭') && els.app.innerHTML.includes('actionCard'), 'reveal完成出行動卡');
 
@@ -144,6 +144,7 @@ ctx.S.save.custom_world_id = 'c1';
 ctx.S.customs = [{ id: 'c1', name: '霧海燈塔鎮', genre: '恐怖', brief: '濃霧小鎮。', seed: 'abc' }];
 ctx.renderLayers();
 ok(els.layers.innerHTML.includes('匯出自訂幻夢'), '遊玩自訂世界顯示匯出自訂幻夢');
+ok(!els.layers.innerHTML.includes('私人界域') && !els.layers.innerHTML.includes('擂台'), '事務抽屜無私人界域/擂台入口');
 ctx.S.save.custom_world_id = null; ctx.S.drawer = false;
 // 存檔管理面板
 ctx.S.panel = 'savemgr'; ctx.renderLayers();
@@ -246,6 +247,39 @@ ok(!els.app.innerHTML.includes('Neurons') && !els.app.innerHTML.includes('額度
 const uiText = HTML.split('\n').filter(l => !l.includes('T2S_PAIRS=')).join('\n');
 ok(!/[唔冇咗嘅啲俾揀撳喺佢哋嚟咁乜仲晒啦喇囉喎啩嘢嗰啱]/.test(uiText), '介面無粵語口語字');
 ok(!uiText.includes('Neurons') && !uiText.includes('成本估計'), '介面無Neurons/成本字眼（頂欄額度除外）');
+// 教學字串抽出粵語檢查（唔俾對照表掩蓋）
+const guideHtml = ctx.viewGuide();
+ok(!/[唔冇咗嘅啲俾揀撳喺佢哋嚟咁乜晒啦喇囉喎啩嘢嗰啱掣]/.test(guideHtml) &&
+   !guideHtml.includes('點按') && !guideHtml.includes('私人界域') && !guideHtml.includes('擂台'),
+   '新手教學全書面語、無私人界域擂台');
+ok((guideHtml.match(/<p class="narr">/g) || []).length === 9, '新手教學九段');
+// 紀事重讀緊湊化：500回合分組摺疊、初始渲染封頂50行、顯示更多、搜尋、展開全文
+ctx.S.view = 'game';
+ctx.S.hist = { entries: Array.from({ length: 500 }, (_, i) => ({
+    n: i + 1, action: '行動' + (i + 1) + (i === 499 ? ' 銀面具人' : ''), snippet: '敘事首句' + (i + 1),
+    world_id: 's01', world_name: '潮汐港的無名船', chapter: i < 400 ? Math.floor(i / 50) + 1 : 9 })),
+  open: {}, shown: {}, q: '', expanded: null, cache: {}, searchShown: 50 };
+const histGroups = ctx.histGroups(ctx.S.hist.entries);
+ctx.S.hist.open[histGroups.length - 1] = true;
+let histHtml = ctx.viewHistory();
+ok(histGroups.length === 9, '紀事按世界+章節分組 (' + histGroups.length + '組)');
+ok((histHtml.match(/class="histRow"/g) || []).length === 50,
+   '紀事500回合初始渲染封頂50行 (' + (histHtml.match(/class="histRow"/g) || []).length + ')');
+ok(histHtml.includes('histHead') && histHtml.includes('顯示更多'), '紀事分組標題+顯示更多');
+ctx.histMore(histGroups.length - 1);
+ok((els.histList.innerHTML.match(/class="histRow"/g) || []).length === 100, '紀事顯示更多加50行');
+ctx.toggleHistGroup(histGroups.length - 1);
+ok((els.histList.innerHTML.match(/class="histRow"/g) || []).length === 0, '紀事摺疊後零行');
+ctx.histSearch('銀面具人');
+ok((els.histList.innerHTML.match(/class="histRow"/g) || []).length === 1 &&
+   els.histList.innerHTML.includes('找到 1 回合'), '紀事搜尋過濾');
+ctx.histSearch('');
+ctx.fetch = async () => ({ ok: true, json: async () => ({ turn: { n: 500, action: '行動500', narrative: '全文第一段。\n\n全文第二段。' } }) });
+ctx.S.hist.open[histGroups.length - 1] = true;
+await ctx.toggleHistTurn(500);
+await new Promise(r => setTimeout(r, 20));
+ok(els.histList.innerHTML.includes('全文第一段') && els.histList.innerHTML.includes('histFull'), '紀事撳一行展開全文');
+ctx.S.hist = null;
 // 登出流程：確認後清cookie回登入畫面，本地存檔保留
 ctx.fetch = async () => ({ ok: true, json: async () => ({ ok: true }) });
 ctx.S.view = 'game';

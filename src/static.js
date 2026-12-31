@@ -95,6 +95,14 @@ details.changes summary{cursor:pointer;color:var(--mut);letter-spacing:.1em}
 .statCell .v{font-size:24px;line-height:1.35}
 .doneBanner{border:1px solid var(--gold);background:var(--card2);border-radius:12px;padding:14px;margin:12px 0;text-align:center}
 .charRow{width:100%;text-align:left;margin:6px 0}
+.histGroup{border:1px solid var(--line);border-radius:10px;margin:8px 0;overflow:hidden;background:var(--card)}
+.histHead{display:flex;justify-content:space-between;align-items:center;width:100%;background:var(--card2);border:none;border-radius:0;padding:10px 14px;font-size:15px;text-align:left}
+.histRow{display:flex;gap:10px;align-items:baseline;width:100%;background:none;border:none;border-top:1px dashed var(--line);border-radius:0;padding:7px 14px;font-size:14.5px;text-align:left;line-height:1.5}
+.histRow .hn{color:var(--goldink);flex:0 0 auto;font-size:13px}
+.histRow .hs{color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.histFull{border-top:1px dashed var(--line);padding:10px 14px;font-size:15.5px}
+.histFull .narr{font-size:1em}
+.histMore{display:block;width:100%;background:none;border:none;border-top:1px dashed var(--line);border-radius:0;padding:9px;color:var(--goldink);font-size:14px}
 
 /* 捲動小說流 */
 .flow{padding-bottom:10px}
@@ -133,7 +141,7 @@ details.changes summary{cursor:pointer;color:var(--mut);letter-spacing:.1em}
 var S={view:'login',saves:[],worlds:[],customs:[],save:null,turns:[],bookmarks:[],usage:null,profile:null,
  drawer:false,panel:null,optSheet:false,aaOpen:false,atlasTab:'starter',pendingAction:'',pro:null,
  detail:null,detailTab:'lore',charOpen:null,completedMsg:'',gate:null,resetFor:null,pendingReset:null,
- hasMore:false,oldestN:null,pendingTurn:false,atBottom:true,cardOpen:{},reveal:null,scrollTurn:null,stickBottom:false,localMeta:null,localConflict:null,importMsg:'',anchorTurn:null,memoryData:null};
+ hasMore:false,oldestN:null,pendingTurn:false,atBottom:true,cardOpen:{},reveal:null,scrollTurn:null,stickBottom:false,localMeta:null,localConflict:null,importMsg:'',anchorTurn:null,memoryData:null,hist:null};
 var THEMES=[['night','🌙','夜','黑'],['day','☀️','醒','白'],['fog','⭐️','霧','灰']];
 var theme=localStorage.getItem('hm_theme')||'night';
 if(!THEMES.some(function(t){return t[0]===theme}))theme='night';
@@ -215,7 +223,7 @@ function customUnlocked(){return !!(S.profile&&S.profile.custom_unlocked)}
 function renderTop(){var cur=THEMES[0];THEMES.forEach(function(t){if(t[0]===theme)cur=t});var label=cur[1];
  var money=S.save?S.save.state.money:'—';
  var u=S.usage?Math.round(S.usage.neurons)+' / '+S.usage.cap:'—';
- el('topbar').innerHTML='<button class="themeBtn" title="閱讀背景：'+cur[2]+'（'+cur[3]+'），點按切換 🌙／☀️／⭐️" aria-label="閱讀背景：'+cur[2]+'（'+cur[3]+'），點按切換" onclick="cycleTheme()">'+label+'</button>'
+ el('topbar').innerHTML='<button class="themeBtn" title="閱讀背景：'+cur[2]+'（'+cur[3]+'），按下切換 🌙／☀️／⭐️" aria-label="閱讀背景：'+cur[2]+'（'+cur[3]+'），按下切換" onclick="cycleTheme()">'+label+'</button>'
  +'<button class="aaBtn" onclick="S.aaOpen=!S.aaOpen;renderLayers()">Aa</button><div class="sp"></div>'
  +'<span class="pill">界幣 <b>'+money+'</b></span><span class="pill" title="今日額度用量，每日早上八時重置">額度 <b>'+u+'</b></span>'
  +'<button class="gearBtn" title="事務選單" aria-label="事務選單" onclick="S.drawer=true;renderLayers()">'
@@ -293,7 +301,7 @@ function viewDrawer(){function item(panel,label){return '<button class="item" on
  +'<div class="grp">設 定</div>'+item('storyset','故事生成設定')
  +(inGame?'<div class="grp">角 色</div>'+item('char','角色卡')+item('bag','背包卡')+item('quest','任務簿')+item('memory','記憶卷')
   +'<div class="grp">諸 界</div>'+navItem('atlas','諸界圖鑑')+item('people','紀事恩怨 · 同伴')+item('history','紀事重讀')
-  +'<div class="grp">歲 月</div>'+item('mark','回溯書籤')+item('domain','私人界域')+item('arena','擂台'):'')
+  +'<div class="grp">歲 月</div>'+item('mark','回溯書籤'):'')
  +(inGame&&S.save.custom_world_id?'<div class="grp">自 訂 幻 夢</div><button class="item" onclick="exportCustomWorld()"><span>匯出自訂幻夢</span><span class="mut">◇</span></button>':'')
  +'<div class="grp">館 外</div>'+navItem('shelf','存檔書架')+navItem('custom','自訂世界')+item('savemgr','存檔管理')+navItem('guide','新手教學')
  +'<button class="item" onclick="rewatchPrologue()"><span>重溫序章</span><span class="mut">◇</span></button>'
@@ -302,16 +310,20 @@ function viewDrawer(){function item(panel,label){return '<button class="item" on
  +'<button class="seg'+(scriptMode==='hans'?' on':'')+'" onclick="setScript(\\'hans\\')">簡體</button></div>'
  +'<button class="item logoutItem" onclick="logout()"><span>登出</span><span class="mut">◇</span></button>'
  +'</div>'}
-function openPanel(p){S.panel=p;S.drawer=false;if(p==='history')S.histTurn=null;
+function openPanel(p){S.panel=p;S.drawer=false;
+ if(p==='history'&&S.save){S.hist={entries:null,open:{},shown:{},q:'',expanded:null,cache:{},searchShown:50};
+  api('/api/saves/'+S.save.id+'/history').then(function(r){
+   if(S.hist){S.hist.entries=r.entries||[];var g=histGroups(S.hist.entries);
+    if(g.length)S.hist.open[g.length-1]=true;renderLayers()}})
+  .catch(function(e){alert(conv(e.message))})}
  if(p==='memory'&&S.save){S.memoryData=null;
   api('/api/saves/'+S.save.id+'/memory').then(function(r){S.memoryData=r;renderLayers()})
   .catch(function(e){alert(conv(e.message))})}
  renderLayers()}
-function viewPanel(){var titles={char:'角色卡',bag:'背包卡',people:'紀事恩怨 · 同伴',quest:'任務簿',domain:'私人界域',arena:'擂台',mark:'回溯書籤',history:'紀事重讀',reset:'重置遊戲',savemgr:'存檔管理',storyset:'故事生成設定',memory:'記憶卷'};
+function viewPanel(){var titles={char:'角色卡',bag:'背包卡',people:'紀事恩怨 · 同伴',quest:'任務簿',mark:'回溯書籤',history:'紀事重讀',reset:'重置遊戲',savemgr:'存檔管理',storyset:'故事生成設定',memory:'記憶卷'};
  var body='';
  if(S.panel==='char')body=viewCharCard();else if(S.panel==='bag')body=viewBag();
  else if(S.panel==='people')body=viewPeople();else if(S.panel==='quest')body=viewQuest();
- else if(S.panel==='domain')body=viewDomain();else if(S.panel==='arena')body=viewArena();
  else if(S.panel==='mark')body=viewMark();else if(S.panel==='history')body=viewHistory();else if(S.panel==='reset')body=viewReset();else if(S.panel==='savemgr')body=viewSaveMgr();
  else if(S.panel==='storyset')body=viewStorySettings();else if(S.panel==='memory')body=viewMemory();
  return '<div class="panel"><div class="in"><div style="display:flex;justify-content:space-between;align-items:center"><h3>'+titles[S.panel]+'</h3><button onclick="S.panel=null;render()">關閉</button></div>'+body+'</div></div>'}
@@ -329,7 +341,7 @@ function viewMemory(){
  var mem=d.memory||{},ledger=mem.ledger||[];
  var h='';
  h+='<div class="card"><b>跨世界紀錄</b><div class="mut" style="white-space:pre-wrap">'+esc(d.capsule||'')+'</div></div>';
- h+='<div class="card"><b>加一條備忘</b><div class="mut">親手寫下的備忘會被記住，故事不會與它矛盾（60 字內）。</div>'
+ h+='<div class="card"><b>加一條備忘</b><div class="mut">自行寫下的備忘會被記住，故事不會與它矛盾（60 字內）。</div>'
  +'<input id="memoText" maxlength="60" placeholder="例如：答應過阿婆不再進入霧港">'
  +'<button class="btn-gold" style="width:100%" onclick="addMemo()">記 下</button></div>';
  h+='<div class="card"><b>記憶帳本（'+ledger.length+'）</b>';
@@ -380,7 +392,7 @@ var PROLOGUE=[
 '你準備關掉頁面時，右下角彈出私訊，發件人是版主，頭像一片空白。他說：你看了整晚還沒有走，說明門已經認得你了。這個論壇不是給人看的，是給人選的。進去之前，先把名字留下。現實的名字不要用，夢裡的人只認你在夢裡的名字，叫錯一次，路就會歪一次；名字一旦留下，恩怨簿上就會有你一頁。',
 '名字留下的那一刻，私訊又跳出一行字：好，{name}。還差最後一步，夢要先知道你以什麼形相站在門前。不要想太久，第一個浮上來的答案，通常就是潛意識替你選好的。選定之後，睡前默念錨點句，呼吸放慢，記得在夢裡先看雙手。如果聽見有人叫你的名字，不要回頭，先數手指；手指對了，才可以應。',
 '當晚你躺下，房間安靜得只剩下心跳。你默念錨點句，一遍，兩遍，第三遍只念一半，呼吸像退潮一樣慢下去。意識沉到底之前，你彷彿又看見那個論壇，在線人數從一個變成了兩個，版主的頭像閃了一下，像在目送。然後霧漫上來，腳下是冰涼的石面，面前立著一排望不到盡頭的門，每扇門後都有不同的風聲：潮聲、劍鳴、雨聲、鐘聲，還有不知哪裡傳來的市集人聲。',
-'{name}，九十五個世界在等你。夢門不會問你想去哪裡，它會先替你推開一扇起始世界的門——除非你自己伸手去選。記住版主最後的叮囑：先走完一個起始世界，先推得開進階世界的門；本事和器物不能預先設定，只能在故事裡一樣一樣賺回來。你看了一眼自己的雙手，十根手指，一根不多。門，開了。'];
+'{name}，九十五個世界在等你。夢門不會問你想去哪裡，它會先替你推開一扇起始世界的門——除非你自己伸手去選。記住版主最後的叮囑：先完成一個起始世界，才推得開進階世界的門；本事和器物不能預先設定，只能在故事裡一樣一樣賺回來。你看了一眼自己的雙手，十根手指，一根不多。門，開了。'];
 /* 段落索引：0-6 故事 → 名字卡 → 7 → 性別卡 → 8-9 → 夢門 */
 function startPrologue(replay){S.pro={shown:1,name:(S.profile&&S.profile.name)||'',gender:(S.profile&&S.profile.gender)||'',replay:replay,named:false,gendered:false};
  S.view='prologue';S.drawer=false;render();window.scrollTo(0,0)}
@@ -465,11 +477,11 @@ function viewShelf(){var h='<h3>存檔書架</h3>';
    ?'<b class="grn">進階世界與自訂世界已開啟</b><div class="mut">已完成 '+done.length+' 個世界主線。可以跨界前往 81 個進階世界，輸入簡短世界觀生成自訂世界，或匯入其他玩家的自訂幻夢。</div>'
    :unlocked()
    ?'<b class="grn">進階幻夢世界已開啟</b><div class="mut">已完成 '+done.length+' 個世界主線。完成至少一個進階世界十二章主線，自訂世界便會開啟。</div>'
-   :'<b class="gold">先完成一個起始世界</b><div class="mut">第一次遊戲必須由 14 個起始世界開始，走完其中一個世界十二章主線（至少 24 回合），81 個進階世界便會開啟；完成進階世界後，再開啟自訂世界。</div>')
+   :'<b class="gold">先完成一個起始世界</b><div class="mut">第一次遊戲必須由 14 個起始世界開始，完成其中一個世界的十二章主線（至少 24 回合），81 個進階世界便會開啟；完成進階世界後，再開啟自訂世界。</div>')
   +'</div>';
  h+='<button class="btn-gold" style="width:100%;padding:14px;letter-spacing:.3em" onclick="proposeGate(null)">新 人 生 · 夢 門 隨 機 派 界</button>'
   +'<div class="mut" style="text-align:center;margin:6px 0 12px">夢門會隨機選一個起始世界給你；想自己選，前往諸界圖鑑。</div>';
- if(!S.saves.length)h+='<div class="card">尚無存檔。點按上方「新人生」，夢門便會選界開局。</div>';
+ if(!S.saves.length)h+='<div class="card">尚無存檔。按下上方「新人生」，夢門便會選界開局。</div>';
  S.saves.forEach(function(s){h+='<div class="card"><b class="gold">'+esc(s.char_name)+'</b> <span class="tag">'+esc(s.world_name)+'</span><span class="tag">第 '+s.turn_count+' 回合</span><span class="tag">境界 '+(s.realm||1)+'</span>'
   +'<div class="mut">'+esc(s.note||'')+' 更新：'+new Date(s.updated_at).toLocaleString('zh-HK')+'</div>'
   +'<div class="row"><button class="btn-gold" onclick="openSave(\\''+s.id+'\\')">續玩</button>'
@@ -624,15 +636,15 @@ function importCustomWorld(){var fileEl=el('impWorldFile'),code=el('impWorldCode
  }).then(function(r){alert(conv('已匯入自訂幻夢「'+r.name+'」'+(r.existed?'（你已經有這個世界）':'')+'，可以開局或者帶現有角色跨界。'));refreshLists()})
  .catch(function(e){var x=el('impErr');if(x)x.textContent=e.message;else alert(conv(e.message))})}
 function viewGuide(){return '<h3>新手教學</h3><div class="card">'
- +'<p class="narr">第一，夢門選界。過完序章，或者重置遊戲時，夢門會隨機選一個起始世界給你，點按「進入此界」即可開局；想自己選，先點按「自己選擇世界」前往圖鑑。</p><p class="narr">'
- +'第二，起始世界。第一次進入《電子幻夢館》，要先走完一個起始世界十二章主線（至少 24 回合），81 個進階幻夢世界才會開啟；完成進階世界後，再開啟自訂世界。</p><p class="narr">'
- +'第三，捲動閱讀。序章與故事都是連續捲動的小說，舊回合在上、新回合在下；送出行動之後，畫面會停在你剛選的選擇與新故事開頭，新內容在下方逐段出現，點按「新故事 ↓」才落到底。右邊上下按鈕可以跳回合。</p><p class="narr">'
- +'第四，每回合兩種玩法。點按右下「選項」開啟編號面板，點選一項即送出；或者在底部自行寫下行動。寫得越具體越有利：指出敵人破綻、運用現場物件、言語欺騙同時暗中佈置，都有機會越階翻盤；空泛地硬拚則要付出代價。用 ** 包住想達成的結果是粗體宣告，會按實力與處境裁決，不可跳章，也不可憑空學得神功、拾得神器。送出後正文會逐段浮現，點按一下顯示全部。</p><p class="narr">'
- +'第五，技能與道具只能在故事裡獲得。入界不可預先設定本事與裝備，新角色零技能、空背包。技能要學藝、拜師、頓悟；道具要拾取、購買、打造、受贈。技能上限 12 個、背包 40 格，滿了要到角色卡忘記技能、到背包卡丟掉物品。</p><p class="narr">'
- +'第六，行動卡。每回合正文之後會出現行動卡：狀態、血量、氣脈、地點時間，以及體魄／心智／機運／魅力、正義／暴力／名聲／隱密八格，點按卡頭可以摺疊。施展技能消耗氣脈，休息與私人界域可以回復；血量歸零會昏迷，在私人界域醒來。</p><p class="narr">'
- +'第七，左上角按鈕切換 🌙 夜、☀️ 醒、⭐️ 霧三種閱讀背景，Aa 調整字號行距，右上角齒輪是事務選單，內有角色卡、背包卡、諸界圖鑑、紀事重讀、書籤回溯、擂台、存檔管理與重溫序章；右下「選項」是故事選項。齒輪選單底部可以切換繁體／簡體與登出。</p><p class="narr">'
- +'第八，故事長度與記憶卷。齒輪選單「故事生成設定」可以選短篇約 500 字或長篇約 1000 字。「記憶卷」記著承諾、恩怨與伏筆，可以查看、刪去記錯的條目，也可以親手加備忘。</p><p class="narr">'
- +'第九，自訂世界與存檔。完成進階世界後，輸入簡短世界觀便可生成自訂世界，亦可匯入其他玩家的 .dreamworld；遊玩自訂世界時，事務選單有「匯出自訂幻夢」分享給人。存檔管理可以匯出／匯入存檔，每次行動也會自動留下本地存檔。親密情節會以隱義方式淡出過場。'
+ +'<p class="narr">第一，夢門選界。序章結束後，或重置遊戲時，夢門會隨機選定一個起始世界；按下「進入此界」即可開始。若希望自行選擇，可按下「自己選擇世界」，前往諸界圖鑑挑選。</p><p class="narr">'
+ +'第二，起始世界。首次進入《電子幻夢館》，須先完成一個起始世界的十二章主線（至少二十四回合），八十一個進階幻夢世界才會開啟；完成一個進階世界後，自訂世界隨之開啟。完成每一章主線都會獲得界幣獎勵，完成整個世界另有額外獎勵。</p><p class="narr">'
+ +'第三，捲動閱讀。序章與故事均以連續捲動方式呈現，較早的回合在上方，新的回合在下方。送出行動後，畫面會停留在所選的行動與新故事的開頭，新內容在下方逐段出現；按下「新故事 ↓」即可移至最下方。右側的上下按鈕可用於在回合之間跳轉。</p><p class="narr">'
+ +'第四，每回合的行動方式。按下右下角「選項」，可開啟編號選項面板，選定一項即送出；也可以在底部輸入欄自行撰寫行動。行動寫得愈具體，效果愈佳：指出敵人的破綻、運用現場物件、以言語欺騙並同時暗中佈置，都有機會扭轉劣勢；空泛地正面硬拚，則須付出代價。以 ** 包住希望達成的結果，屬於粗體宣告，系統會按實力與處境裁決；宣告不能跳過章節，也不能憑空習得神功或取得神器。送出後，正文會逐段浮現，按下正文即可顯示全部。</p><p class="narr">'
+ +'第五，技能與道具只能在故事中獲得。進入世界時不能預先設定能力與裝備，新角色沒有技能，背包亦為空。技能須經學藝、拜師或頓悟習得；道具須經拾取、購買、打造或受贈取得。技能上限為十二個，背包上限為四十格；達到上限時，須先在角色卡忘記技能，或在背包卡丟棄物品。</p><p class="narr">'
+ +'第六，行動卡。每回合正文之後會顯示行動卡，內容包括狀態、血量、氣脈、地點與時間，以及體魄、心智、機運、魅力、正義、暴力、名聲、隱密八項數值；按下卡片頂部可以摺疊。施展技能會消耗氣脈，休息、調息與進食可以回復；血量歸零時角色會昏迷，醒來時身處就近的安全處。</p><p class="narr">'
+ +'第七，介面按鈕。左上角按鈕可切換 🌙 夜、☀️ 醒、⭐️ 霧三種閱讀背景，Aa 用於調整字號與行距；右上角齒輪為事務選單，內含角色卡、背包卡、諸界圖鑑、紀事重讀、回溯書籤、存檔管理與重溫序章；右下角「選項」為故事選項。齒輪選單底部可以切換繁體與簡體，也可以登出。</p><p class="narr">'
+ +'第八，故事長度與記憶卷。齒輪選單中的「故事生成設定」可選擇短篇（約五百字）或長篇（約一千字）。「記憶卷」記錄承諾、恩怨與伏筆，可以查看、刪除錯誤的條目，也可以自行添加備忘。</p><p class="narr">'
+ +'第九，自訂世界與存檔。完成進階世界後，輸入簡短的世界觀即可生成自訂世界，也可以匯入其他玩家的 .dreamworld 檔案；在自訂世界遊玩期間，事務選單會出現「匯出自訂幻夢」，可供分享。存檔管理可以匯出與匯入存檔，每次行動後也會自動保存本地存檔。親密情節會以隱義方式淡出過場。'
  +'</p></div><div class="row"><button onclick="go(\\'shelf\\')">存檔書架</button><button onclick="go(\\'atlas\\')">諸界圖鑑</button></div>'}
 /* ---------- 遊戲（捲動小說流 + 行動卡） ---------- */
 function openSave(id,opts){opts=opts||{};
@@ -696,9 +708,9 @@ function turnHtml(t,isLast){
  var ps=paras(t.narrative);
  var revealing=S.reveal&&S.reveal.n===t.n&&S.reveal.idx<ps.length;
  var show=revealing?ps.slice(0,S.reveal.idx):ps;
- h+='<div class="narr"'+(revealing?' onclick="revealAll()" title="點按顯示全部"':'')+'>'
+ h+='<div class="narr"'+(revealing?' onclick="revealAll()" title="按下顯示全部"':'')+'>'
   +show.map(function(pp,i){return '<p'+(revealing&&i===show.length-1?' class="revealP"':'')+'>'+esc(disp(pp))+'</p>'}).join('')+'</div>';
- if(revealing){h+='<div class="mut" style="text-align:center">點按正文顯示全部</div></section>';return h}
+ if(revealing){h+='<div class="mut" style="text-align:center">按下正文顯示全部</div></section>';return h}
  var hasCheck=t.check&&t.check.result,hasCons=t.consequences&&t.consequences.length;
  if(hasCheck||hasCons)h+='<details class="changes"'+(isLast?' open':'')+'><summary>本回合變動</summary>'
   +(hasCheck?'<div class="check">檢定：'+esc(t.check.stat||'')+(t.check.skill?' · '+esc(t.check.skill):'')+' · 難度 '+esc(t.check.difficulty||'')+' · <b class="gold">'+esc(t.check.result)+'</b><br>'+esc(disp(t.check.reason||''))+'</div>':'')
@@ -746,12 +758,12 @@ function startReveal(n){var t=S.turns.filter(function(x){return x.n===n})[0];
  },520)}
 function revealAll(){if(S.reveal){clearInterval(S.revealTimer);S.reveal=null;render();updatePill()}}
 function doOption(i){S.optSheet=false;submitAct(st().options[i])}
-function doAct(){var v=el('act').value.trim();if(!v){el('actErr').textContent=conv('請先寫下行動，或者點按右下「選項」。');return}submitAct(v)}
+function doAct(){var v=el('act').value.trim();if(!v){el('actErr').textContent=conv('請先寫下行動，或者按下右下「選項」。');return}submitAct(v)}
 function submitAct(action){if(S.pendingTurn)return;
  S.pendingTurn=true;S.optSheet=false;
  var optimistic={n:S.save.turn_count+1,action:action,narrative:'',pending:true,check:{},consequences:[]};
  S.turns.push(optimistic);S.anchorTurn=optimistic.n;S.stickBottom=false;render();
- api('/api/saves/'+S.save.id+'/turn','POST',{action:action,arena:!!(st().arena&&st().arena.active)}).then(function(r){
+ api('/api/saves/'+S.save.id+'/turn','POST',{action:action}).then(function(r){
   S.usage=r.usage;S.pendingTurn=false;
   if(r.completed){S.completedMsg='完成「'+r.completed.world_name+'」主線十二章！'+(r.completed.custom_unlocked?'自訂世界已經開啟。':r.completed.advanced_unlocked?'進階幻夢世界已經開啟；完成進階世界後再開啟自訂世界。':'');
    refreshLists().then(function(){openSave(S.save.id,{reveal:true,anchor:optimistic.n})})}
@@ -760,7 +772,7 @@ function submitAct(action){if(S.pendingTurn)return;
   S.pendingTurn=false;
   S.turns=S.turns.filter(function(t){return t!==optimistic});
   S.pendingAction=action;render();
-  var ae=el('actErr');if(ae)ae.textContent=conv(e.message+'（輸入已保留，這一回合未有推進）')})}
+  var ae=el('actErr');if(ae)ae.textContent=conv(e.message+'（輸入已保留，這一回合尚未推進）')})}
 function undoTurn(){if(!confirm(conv('回滾上一回合？狀態會還原，原行動會填回輸入框供你修改。')))return;
  api('/api/saves/'+S.save.id+'/undo','POST',{}).then(function(r){S.pendingAction=r.action||'';openSave(S.save.id)}).catch(function(e){alert(conv(e.message))})}
 function regen(){if(!confirm(conv('以同一個行動重新生成上一回合？')))return;
@@ -811,34 +823,76 @@ function viewPeople(){var x=st();var h='<div class="card"><h4>同伴</h4>';
  h+='</div><div class="card"><h4>已認識角色</h4><div class="mut">'+
   ((x.knownChars||[]).length?x.knownChars.map(esc).join('、'):'尚未認識任何角色，在故事裡遇見才會記下。')+'</div></div>';
  return h}
+function histGroups(entries){
+ var groups=[];
+ (entries||[]).forEach(function(e){
+  var last=groups[groups.length-1];
+  if(last&&last.world_id===e.world_id&&last.chapter===e.chapter)last.items.push(e);
+  else groups.push({world_id:e.world_id,world_name:e.world_name,chapter:e.chapter,items:[e]})});
+ return groups}
+function histRowHtml(e){
+ var label=e.action||e.snippet||'開局';
+ var h='<button class="histRow" onclick="toggleHistTurn('+e.n+')"><span class="hn">第 '+e.n+' 回合</span>'
+  +'<span class="hs">'+esc(label.slice(0,30))+'</span></button>';
+ if(S.hist&&S.hist.expanded===e.n){
+  var t=S.hist.cache[e.n];
+  h+='<div class="histFull">'+(t
+   ?(t.action?'<div class="playerAct">'+esc(t.action)+'</div>':'')
+    +'<div class="narr">'+paras(t.narrative).map(function(pp){return '<p>'+esc(disp(pp))+'</p>'}).join('')+'</div>'
+    +(S.turns.some(function(x){return x.n===e.n})
+      ?'<button class="btn-sm" onclick="jumpToTurn('+e.n+')">跳回故事該處</button>':'')
+   :'<div class="mut">載入中…</div>')+'</div>'}
+ return h}
+function histListHtml(){
+ var H=S.hist;
+ if(!H||!H.entries)return '<div class="card">紀事載入中…</div>';
+ var q=(H.q||'').trim();
+ if(q){
+  var hits=H.entries.filter(function(e){
+   return (e.action+' '+e.snippet+' '+e.world_name).indexOf(q)>=0});
+  var shown=hits.slice(0,H.searchShown||50);
+  var hh='<div class="mut">找到 '+hits.length+' 回合</div>';
+  shown.forEach(function(e){hh+=histRowHtml(e)});
+  if(hits.length>shown.length)
+   hh+='<button class="histMore" onclick="histSearchMore()">顯示更多（尚有 '+(hits.length-shown.length)+' 回合）</button>';
+  return hh||'<div class="mut">沒有符合的紀事。</div>'}
+ var groups=histGroups(H.entries);
+ if(!groups.length)return '<div class="mut">尚無紀事。</div>';
+ var h='';
+ for(var gi=groups.length-1;gi>=0;gi--){
+  var g=groups[gi],a=g.items[0].n,b=g.items[g.items.length-1].n;
+  var open=!!H.open[gi];
+  h+='<div class="histGroup"><button class="histHead" onclick="toggleHistGroup('+gi+')">'
+   +'<span>'+esc(g.world_name)+' · 第'+g.chapter+'章</span>'
+   +'<span class="mut">第 '+a+(a===b?'':'–'+b)+' 回合 '+(open?'▴':'▾')+'</span></button>';
+  if(open){
+   var cap=H.shown[gi]||50;
+   g.items.slice(0,cap).forEach(function(e){h+=histRowHtml(e)});
+   if(g.items.length>cap)
+    h+='<button class="histMore" onclick="histMore('+gi+')">顯示更多（尚有 '+(g.items.length-cap)+' 回合）</button>'}
+  h+='</div>'}
+ return h}
 function viewHistory(){
- var h='<div class="card"><div class="mut">點按回合跳回故事該處重讀。更早的回合在故事頂部「載入更早回合」。</div>';
- S.turns.forEach(function(t){h+='<button class="charRow" onclick="jumpToTurn('+t.n+')">'
-  +'<b>第 '+t.n+' 回合</b> <span class="mut">'+esc((t.action||'開局').slice(0,40))+'</span></button>'});
- return h+'</div>'}
+ return '<input id="histQ" placeholder="搜尋紀事（行動、世界或關鍵詞）" oninput="histSearch(this.value)">'
+  +'<div id="histList">'+histListHtml()+'</div>'}
+function refreshHistList(){var elx=el('histList');if(elx){elx.innerHTML=histListHtml();applyScript(document.body)}}
+function toggleHistGroup(gi){if(!S.hist)return;S.hist.open[gi]=!S.hist.open[gi];refreshHistList()}
+function histMore(gi){if(!S.hist)return;S.hist.shown[gi]=(S.hist.shown[gi]||50)+50;refreshHistList()}
+function histSearchMore(){if(!S.hist)return;S.hist.searchShown=(S.hist.searchShown||50)+50;refreshHistList()}
+function histSearch(v){if(!S.hist)return;S.hist.q=v;S.hist.searchShown=50;refreshHistList()}
+function toggleHistTurn(n){
+ if(!S.hist)return;
+ if(S.hist.expanded===n){S.hist.expanded=null;refreshHistList();return}
+ S.hist.expanded=n;refreshHistList();
+ if(!S.hist.cache[n])api('/api/saves/'+S.save.id+'/history/'+n).then(function(r){
+  if(S.hist){S.hist.cache[n]=r.turn;refreshHistList()}})
+  .catch(function(e){alert(conv(e.message))})}
 function jumpToTurn(n){S.panel=null;S.view='game';S.scrollTurn=n;render()}
 function viewQuest(){var x=st();var h='<div class="card">';
  if(!x.quests.length)h+='<div class="mut">尚無任務，在故事裡接委託賺取界幣。</div>';
  x.quests.forEach(function(q){h+='<div class="stat"><span>'+esc(q.title)+'</span><span class="tag">'+esc(q.status)+'</span></div>'});
  h+='</div><div class="card"><h4>匯出紀錄</h4><label>最近幾回合（1–50）</label><input id="expn" type="number" value="20" min="1" max="50"><button onclick="exportTxt()">下載 txt</button></div>';return h}
 function exportTxt(){window.location='/api/saves/'+S.save.id+'/export?n='+(parseInt(el('expn').value)||20)}
-function viewDomain(){var x=st();var mp=x.mp==null?50:x.mp;
- return '<div class="card"><div class="mut">血量 '+x.hp+'/'+x.maxhp+' · 氣脈 '+mp+'/'+(x.maxmp||50)+'</div>'
- +'<div class="row"><button onclick="domainAct(\\'rest\\')">休息療傷（回血量氣脈）</button><button onclick="domainAct(\\'tidy\\')">整理背包</button></div>'
- +(x.skills.length?'<label>演武技能（消耗 10 氣脈，提升熟練度）</label><select id="trainSkill">'+x.skills.map(function(k){return '<option>'+esc(k.name)+'</option>'}).join('')+'</select>'
- +'<button style="width:100%" onclick="domainAct(\\'train\\')">演武</button>'
- :'<div class="mut">尚無技能可演武。先在故事裡學藝。</div>')
- +'<div class="mut" id="domMsg"></div></div>'}
-function domainAct(kind){api('/api/saves/'+S.save.id+'/domain','POST',{kind:kind,skill:el('trainSkill')?el('trainSkill').value:''}).then(function(r){
- S.save.state=r.state;render();S.panel='domain';renderLayers();var m=el('domMsg');if(m)m.textContent=r.message}).catch(function(e){alert(conv(e.message))})}
-function viewArena(){var x=st(),a=x.arena;
- if(a&&a.active)return '<div class="card"><h4>擂台：'+esc(a.name)+'</h4>'
-  +'<div class="stat"><span>對手血量</span><div class="bar hp"><i style="width:'+Math.max(0,a.hp/a.maxhp*100)+'%"></i></div><span>'+a.hp+'/'+a.maxhp+'</span></div>'
-  +'<div class="stat"><span>對手氣勢</span><span>'+a.morale+'</span></div>'
-  +'<div class="mut">第 '+a.round+' 招。回到故事，點按「選項」或者在底部寫下拆招；施展技能會消耗氣脈。</div>'
-  +'<button class="btn-gold" style="width:100%" onclick="S.panel=null;renderLayers()">回到故事拆招</button></div>';
- return '<div class="card"><div class="mut">與對手逐回合拆招，勝出有界幣，落敗則血量見底要療傷。對手強度隨你的境界而定。</div><button class="btn-gold" style="width:100%" onclick="startArena()">上擂台</button></div>'}
-function startArena(){api('/api/saves/'+S.save.id+'/arena/start','POST',{}).then(function(){S.panel=null;openSave(S.save.id,{reveal:true})}).catch(function(e){alert(conv(e.message))})}
 function viewMark(){var h='<div class="card"><button class="btn-gold" onclick="addMark()">存書籤（此刻）</button>';
  (S.bookmarks||[]).forEach(function(b){h+='<div class="stat"><span>'+esc(b.label)+'（第 '+b.turn_n+' 回合）</span><span><button class="btn-sm" onclick="rewind(\\''+b.id+'\\')">回溯</button> <button class="btn-sm btn-red" onclick="delMark(\\''+b.id+'\\')">刪</button></span></div>'});
  return h+'</div>'}

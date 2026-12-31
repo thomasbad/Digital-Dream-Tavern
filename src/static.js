@@ -57,6 +57,9 @@ details.changes summary{cursor:pointer;color:var(--mut);letter-spacing:.1em}
 .loginAlt{margin-top:14px;display:flex;flex-direction:column;gap:10px}
 .loginAlt button{width:100%;padding:13px;letter-spacing:.12em}
 .loginAlt .mut{text-align:center}
+.loginAlt a.kofiBtn,.drawer a.kofiItem{text-decoration:none}
+.loginAlt a.kofiBtn{display:block;text-align:center;width:100%;padding:13px;letter-spacing:.12em;border:1px solid var(--gold);border-radius:10px;color:var(--goldink);background:var(--card2);box-sizing:border-box}
+.drawer a.kofiItem{display:flex;justify-content:space-between;align-items:center;width:100%;border-bottom:1px solid var(--line);color:var(--goldink);font-size:18px;letter-spacing:.2em;padding:13px 2px;box-sizing:border-box}
 .byokNote{font-size:14px;color:var(--mut);line-height:1.7}
 .err{color:var(--red);min-height:1.4em;text-align:center}
 .fixed{position:fixed;left:0;right:0;bottom:0;z-index:45;background:var(--paper);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
@@ -301,6 +304,7 @@ function render(){renderTop();var a=el('app');
   +'<button onclick="openByok()">'+(saved?'使用自己的 Cloudflare API（已儲存）':'使用自己的 Cloudflare API')+'</button>'
   +'<button onclick="location.href=\\'/tutorial-api\\'">如何取得 API Key</button>'
   +(saved?'<button class="btn-sm" onclick="clearByokCreds()">清除已儲存的 API Token</button>':'')
+  +'<a class="kofiBtn" href="https://ko-fi.com/mkaaa" target="_blank" rel="noopener">☕ 請館主喝杯咖啡</a>'
   +'</div></div>';renderLayers();applyScript(document.body);return}
  if(S.view==='byok'){var sv=byokCredsStored();
   a.innerHTML=head()+'<div class="card"><h3 style="margin-top:0">使用自己的 Cloudflare API</h3>'
@@ -366,6 +370,7 @@ function viewDrawer(){function item(panel,label){return '<button class="item" on
  +'<div class="segRow"><button class="seg'+(scriptMode==='hant'?' on':'')+'" onclick="setScript(\\'hant\\')">繁體</button>'
  +'<button class="seg'+(scriptMode==='hans'?' on':'')+'" onclick="setScript(\\'hans\\')">簡體</button></div>'
  +'<button class="item logoutItem" onclick="logout()"><span>'+(S.mode==='byok'?'登出並清除 API Token':'登出')+'</span><span class="mut">◇</span></button>'
+ +'<a class="kofiItem" href="https://ko-fi.com/mkaaa" target="_blank" rel="noopener"><span>☕ 請館主喝杯咖啡</span><span class="mut">◇</span></a>'
  +'</div>'}
 function openPanel(p){S.panel=p;S.drawer=false;
  if(p==='history'&&S.save){S.hist={entries:null,open:{},shown:{},q:'',expanded:null,cache:{},searchShown:50};

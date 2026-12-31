@@ -1260,6 +1260,9 @@ export default {
         return oauthErrorPage('Cloudflare 登入尚未完成設定（伺服器未加入 OAuth secret）。請先使用自定 API 或館主入口，稍後再試。');
       const code = url.searchParams.get('code') || '';
       const stateParam = url.searchParams.get('state') || '';
+      const authError = (url.searchParams.get('error') || '').replace(/[^a-z_]/g, '').slice(0, 40);
+      if (authError)
+        return oauthErrorPage('Cloudflare 未能完成授權，請返回登入頁重新登入。', 'OAUTH-AUTH-' + authError);
       let st = null;
       if (stateParam) {
         try {
@@ -1277,8 +1280,10 @@ export default {
         const fromCookie = await unsealCookie(env, cookieVal(req, 'qj_oauth_state'));
         if (fromCookie && fromCookie.s === stateParam) st = fromCookie;
       }
-      if (!code || !st || st.e < Date.now() || stateParam !== st.s)
+      if (!st || st.e < Date.now() || stateParam !== st.s)
         return oauthErrorPage('授權已過期或驗證不符，請返回登入頁重新登入。', 'OAUTH-STATE');
+      if (!code)
+        return oauthErrorPage('Cloudflare 未能完成授權，請返回登入頁重新登入。', 'OAUTH-NOCODE');
       const tok = await oauthTokenRequest(env, { grant_type: 'authorization_code', code,
         redirect_uri: OAUTH_REDIRECT, code_verifier: st.v });
       if (!tok) return oauthErrorPage('未能完成 Cloudflare 授權，請返回登入頁重新登入。', 'OAUTH-TOKEN');

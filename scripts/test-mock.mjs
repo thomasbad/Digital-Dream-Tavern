@@ -692,6 +692,13 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
   const replay = await worker.fetch(new Request(
     'https://play.dreamtavern.party/oauth/callback?code=good-code&state=' + encodeURIComponent(state)), envOauth);
   ok(replay.status === 400 && (await replay.text()).includes('OAUTH-STATE'), 'OAuth state一次性用完即刪');
+  const loginErr = await worker.fetch(new Request('https://play.dreamtavern.party/oauth/login'), envOauth);
+  const errState = new URL(loginErr.headers.get('location')).searchParams.get('state');
+  const errCb = await worker.fetch(new Request(
+    'https://play.dreamtavern.party/oauth/callback?error=invalid_scope&state=' + encodeURIComponent(errState)), envOauth);
+  const errText = await errCb.text();
+  ok(errCb.status === 400 && errText.includes('OAUTH-AUTH-invalid_scope') && !errText.includes('OAUTH-STATE'),
+     'OAuth授權端error唔誤報STATE');
   const me = await worker.fetch(new Request('https://play.dreamtavern.party/api/oauth/me',
     { headers: { cookie: sessCookie } }), envOauth);
   ok(me.status === 200, 'OAuth session me');

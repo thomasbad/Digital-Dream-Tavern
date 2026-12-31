@@ -1039,7 +1039,7 @@ async function handleByok(path, body, env) {
 // 玩家 token 加密後存 httpOnly cookie，不寫館主 D1、不記錄；AI 與存檔用玩家自己帳戶。
 const OAUTH_CLIENT_ID = '101e3744601da6e33333c899aa218d87';
 const OAUTH_REDIRECT = 'https://play.dreamtavern.party/oauth/callback';
-const OAUTH_SCOPES = 'ai.read ai.write d1.read d1.write user-details.read';
+const OAUTH_SCOPES = 'ai.read ai.write d1.read d1.write user-details.read memberships.read';
 const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const unb64url = t => Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/') + '='.repeat((4 - t.length % 4) % 4)), c => c.charCodeAt(0));
 const randToken = () => b64url(crypto.getRandomValues(new Uint8Array(32)));
@@ -1067,7 +1067,8 @@ function cookieVal(req, name) {
 }
 const oauthCookie = (name, value, maxAge) =>
   `${name}=${encodeURIComponent(value)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
-function oauthErrorPage(msg) {
+function oauthErrorPage(msg, code) {
+  if (code) msg += '（錯誤碼 ' + code + '）';
   return new Response('<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
     + '<title>電子幻夢館</title><body style="background:#0b0e14;color:#e8e2d4;font-family:sans-serif;padding:40px 22px;line-height:1.8">'
     + '<h1 style="font-size:22px">登入未完成</h1><p>' + msg + '</p>'
@@ -1084,6 +1085,32 @@ async function oauthTokenRequest(env, params) {
   } catch { return null; }
   const j = await res.json().catch(() => null);
   return res.ok && j?.access_token ? j : null;
+}
+async function oauthResolveAccount(tok) {
+  // 讀帳戶列表需要 memberships.read（官方 List Memberships 權限）；
+  // /accounts 與 /user 作後備。只回傳帳戶 id 與非敏感錯誤碼。
+  const direct = tok.account_id || tok.account?.id || '';
+  if (/^[a-f0-9]{32}$/.test(direct)) return { acct: direct, code: '' };
+  const codes = [];
+  const tries = [
+    ['https://api.cloudflare.com/client/v4/memberships?status=accepted&per_page=50',
+      j => (j?.result || []).find(m => /^[a-f0-9]{32}$/.test(m?.account?.id || ''))?.account?.id],
+    ['https://api.cloudflare.com/client/v4/accounts?per_page=50',
+      j => (j?.result || []).find(a => /^[a-f0-9]{32}$/.test(a?.id || ''))?.id],
+    ['https://api.cloudflare.com/client/v4/user',
+      j => (j?.result?.organizations || []).find(o => /^[a-f0-9]{32}$/.test(o?.id || ''))?.id],
+  ];
+  for (const [u, pick] of tries) {
+    try {
+      const r = await fetch(u, { headers: { authorization: 'Bearer ' + tok.access_token } });
+      const j = await r.json().catch(() => null);
+      const acct = r.ok ? (pick(j) || '') : '';
+      if (/^[a-f0-9]{32}$/.test(acct)) return { acct, code: '' };
+      const ec = j?.errors?.[0]?.code;
+      codes.push(r.status + (ec ? '-' + ec : ''));
+    } catch { codes.push('net'); }
+  }
+  return { acct: '', code: 'OAUTH-ACCT-' + codes.join('/') };
 }
 async function oauthSession(req, env) {
   const sess = await unsealCookie(env, cookieVal(req, 'qj_oauth'));
@@ -1220,16 +1247,14 @@ export default {
       const st = await unsealCookie(env, cookieVal(req, 'qj_oauth_state'));
       const code = url.searchParams.get('code') || '';
       if (!code || !st || st.e < Date.now() || url.searchParams.get('state') !== st.s)
-        return oauthErrorPage('授權已過期或驗證不符，請返回登入頁重新登入。');
+        return oauthErrorPage('授權已過期或驗證不符，請返回登入頁重新登入。', 'OAUTH-STATE');
       const tok = await oauthTokenRequest(env, { grant_type: 'authorization_code', code,
         redirect_uri: OAUTH_REDIRECT, code_verifier: st.v });
-      if (!tok) return oauthErrorPage('未能完成 Cloudflare 授權，請返回登入頁重新登入。');
-      const accounts = await fetch('https://api.cloudflare.com/client/v4/accounts',
-        { headers: { authorization: 'Bearer ' + tok.access_token } })
-        .then(r => r.json()).catch(() => null);
-      const acct = accounts?.result?.[0]?.id || '';
-      if (!/^[a-f0-9]{32}$/.test(acct))
-        return oauthErrorPage('未能確認你的 Cloudflare 帳戶，請返回登入頁重新登入。');
+      if (!tok) return oauthErrorPage('未能完成 Cloudflare 授權，請返回登入頁重新登入。', 'OAUTH-TOKEN');
+      const resolved = await oauthResolveAccount(tok);
+      const acct = resolved.acct;
+      if (!acct)
+        return oauthErrorPage('未能確認你的 Cloudflare 帳戶，請返回登入頁重新登入。', resolved.code);
       const sess = { a: tok.access_token, r: tok.refresh_token || '',
         e: Date.now() + (Number(tok.expires_in) || 900) * 1000, acct, db: '' };
       const headers = new Headers({ location: '/' });

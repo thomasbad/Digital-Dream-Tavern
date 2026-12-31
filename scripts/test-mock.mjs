@@ -637,7 +637,7 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
      && loc.searchParams.get('response_type') === 'code'
      && loc.searchParams.get('client_id') === '101e3744601da6e33333c899aa218d87'
      && loc.searchParams.get('redirect_uri') === 'https://play.dreamtavern.party/oauth/callback'
-     && loc.searchParams.get('scope') === 'ai.read ai.write d1.read d1.write user-details.read'
+     && loc.searchParams.get('scope') === 'ai.read ai.write d1.read d1.write user-details.read memberships.read'
      && loc.searchParams.get('code_challenge_method') === 'S256'
      && !!loc.searchParams.get('code_challenge') && !!loc.searchParams.get('state'),
      'OAuth authorize URL參數+PKCE+state');
@@ -656,8 +656,8 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
         return reply(400, { error: 'invalid_grant' });
       return reply(200, { access_token: 'oauth-access', refresh_token: 'oauth-refresh', expires_in: 900 });
     }
-    if (u.endsWith('/client/v4/accounts'))
-      return reply(200, { success: true, result: [{ id: 'b'.repeat(32) }] });
+    if (u.includes('/client/v4/memberships'))
+      return reply(200, { success: true, result: [{ status: 'accepted', account: { id: 'b'.repeat(32) } }] });
     if (u.includes('/d1/database?')) return reply(200, { success: true, result: [] });
     if (u.endsWith('/d1/database')) return reply(200, { success: true, result: { uuid: 'db-uuid-1' } });
     if (u.includes('/d1/database/db-uuid-1/query')) {
@@ -689,6 +689,23 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
   const gotSave = await worker.fetch(new Request('https://play.dreamtavern.party/api/oauth/save',
     { headers: { cookie: sessCookie } }), envOauth);
   ok((await gotSave.json()).db.profile.name === '雲端旅人', 'OAuth存檔由玩家D1讀回');
+  const login2 = await worker.fetch(new Request('https://play.dreamtavern.party/oauth/login'), envOauth);
+  const loc2 = new URL(login2.headers.get('location'));
+  const cookie2 = (login2.headers.get('set-cookie') || '').split(';')[0];
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts = {}) => {
+    const u = String(url);
+    if (u.includes('dash.cloudflare.com/oauth2/token'))
+      return { ok: true, status: 200, json: async () => ({ access_token: 'oauth-access', expires_in: 900 }) };
+    return { ok: false, status: 403, json: async () => ({ success: false, errors: [{ code: 9109 }] }) };
+  };
+  const failCb = await worker.fetch(new Request(
+    'https://play.dreamtavern.party/oauth/callback?code=good-code&state=' + encodeURIComponent(loc2.searchParams.get('state')),
+    { headers: { cookie: cookie2 } }), envOauth);
+  const failText = await failCb.text();
+  ok(failCb.status === 400 && failText.includes('OAUTH-ACCT-403-9109') && !failText.includes('oauth-access'),
+     'OAuth讀帳戶失敗顯示非敏感錯誤碼');
+  globalThis.fetch = prevFetch;
   delete globalThis.fetch;
 }
 

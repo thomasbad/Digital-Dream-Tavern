@@ -15,7 +15,7 @@ const fetchStub = async url => {
 };
 const ctx = {
   console, setTimeout, setInterval, clearInterval, Promise, JSON, Math, Date,
-  localStorage: { store: {}, getItem(k) { return this.store[k] ?? null; }, setItem(k, v) { this.store[k] = v; } },
+  localStorage: { store: {}, getItem(k) { return this.store[k] ?? null; }, setItem(k, v) { this.store[k] = v; }, removeItem(k) { delete this.store[k]; } },
   document: { documentElement: { ...mkEl(), scrollHeight: 2000 },
     getElementById: id => (els[id] ||= mkEl()),
     addEventListener() {}, querySelector: () => mkEl(), querySelectorAll: () => [] },
@@ -306,5 +306,22 @@ ok(script.includes('S.pendingAction=action'), '生成失敗保留輸入');
 ok(HTML.includes('var(--dockH,98px)') && script.includes("setProperty('--dockH'"), '浮動掣跟輸入高度聯動避讓');
 ok(HTML.includes('--dlg:') && HTML.includes('--skill:') && HTML.includes('--item:'), '三主題分色變數');
 
+
+// PIN頁自定API入口 + 教學掣 + BYOK表單 + 頂欄額度 + 登出清除token
+ctx.S.mode = 'pin'; ctx.S.view = 'login'; ctx.render();
+ok(els.app.innerHTML.includes('使用自己的 Cloudflare API'), 'PIN頁下方自定API入口掣');
+ok(els.app.innerHTML.includes('如何取得 API Key') && els.app.innerHTML.includes('/tutorial-api'),
+  'PIN頁下方教學頁掣');
+ctx.openByok();
+ok(els.app.innerHTML.includes('Account ID') && els.app.innerHTML.includes('byokToken')
+   && els.app.innerHTML.includes('驗證並入館') && els.app.innerHTML.includes('存檔只存這部裝置'),
+  '自定API表單Account ID+Token+本地存檔說明');
+ok(els.app.innerHTML.includes('type="password"'), 'Token欄password');
+ctx.localStorage.store['hm_byok'] = JSON.stringify({ account_id: 'a'.repeat(32), token: 'valid-token-1234567890' });
+ctx.S.mode = 'byok'; ctx.S.usage = { byok: true }; ctx.renderTop();
+ok(els.topbar.innerHTML.includes('自定 API'), 'BYOK頂欄額度顯示自定API唔誤導');
+await ctx.logout();
+ok(ctx.S.mode === 'pin' && ctx.S.view === 'login' && !ctx.localStorage.store['hm_byok'],
+  'BYOK登出清除本地token回PIN頁');
 console.log(fail ? `frontend FAIL (${fail})` : 'frontend ALL PASS');
 process.exit(fail ? 1 : 0);

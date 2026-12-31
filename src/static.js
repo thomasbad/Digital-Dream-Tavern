@@ -54,6 +54,10 @@ details.changes summary{cursor:pointer;color:var(--mut);letter-spacing:.1em}
 .art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .world .meta{padding:12px 16px}
 .pin{text-align:center;font-size:30px;letter-spacing:.6em}
+.loginAlt{margin-top:14px;display:flex;flex-direction:column;gap:10px}
+.loginAlt button{width:100%;padding:13px;letter-spacing:.12em}
+.loginAlt .mut{text-align:center}
+.byokNote{font-size:14px;color:var(--mut);line-height:1.7}
 .err{color:var(--red);min-height:1.4em;text-align:center}
 .fixed{position:fixed;left:0;right:0;bottom:0;z-index:45;background:var(--paper);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
 .fixed .in{max-width:760px;margin:0 auto;display:flex;gap:8px;align-items:stretch}
@@ -146,7 +150,9 @@ details.changes summary{cursor:pointer;color:var(--mut);letter-spacing:.1em}
 var S={view:'login',saves:[],worlds:[],customs:[],save:null,turns:[],bookmarks:[],usage:null,profile:null,
  drawer:false,panel:null,optSheet:false,aaOpen:false,atlasTab:'starter',pendingAction:'',pro:null,
  detail:null,detailTab:'lore',charOpen:null,completedMsg:'',gate:null,resetFor:null,pendingReset:null,
- hasMore:false,oldestN:null,pendingTurn:false,atBottom:true,cardOpen:{},reveal:null,scrollTurn:null,stickBottom:false,localMeta:null,localConflict:null,importMsg:'',anchorTurn:null,memoryData:null,hist:null};
+ hasMore:false,oldestN:null,pendingTurn:false,atBottom:true,cardOpen:{},reveal:null,scrollTurn:null,stickBottom:false,localMeta:null,localConflict:null,importMsg:'',anchorTurn:null,memoryData:null,hist:null,mode:'pin',byokErr:''};
+var BYOKDB=null;
+function byokCredsStored(){try{var v=JSON.parse(localStorage.getItem('hm_byok')||'null');return v&&v.account_id&&v.token?v:null}catch(e){return null}}
 var THEMES=[['night','🌙','夜','黑'],['day','☀️','醒','白'],['fog','⭐️','霧','灰']];
 var theme=localStorage.getItem('hm_theme')||'night';
 if(!THEMES.some(function(t){return t[0]===theme}))theme='night';
@@ -248,16 +254,17 @@ function rich(text){
   }).join('');
  }).join('');
 }
-function api(p,m,b){return fetch(p,{method:m||'GET',headers:{'content-type':'application/json'},body:b?JSON.stringify(b):undefined}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j})})}
+function api(p,m,b){if(S.mode==='byok')return byokApi(p,m,b);return fetch(p,{method:m||'GET',headers:{'content-type':'application/json'},body:b?JSON.stringify(b):undefined}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j})})}
 function el(id){return document.getElementById(id)}
 function unlocked(){return !!(S.profile&&S.profile.advanced_unlocked)}
 function customUnlocked(){return !!(S.profile&&S.profile.custom_unlocked)}
 function renderTop(){var cur=THEMES[0];THEMES.forEach(function(t){if(t[0]===theme)cur=t});var label=cur[1];
  var money=S.save?S.save.state.money:'—';
- var u=S.usage?Math.round(S.usage.neurons)+' / '+S.usage.cap:'—';
+ var byokMode=S.mode==='byok';
+ var u=byokMode?'自定 API':(S.usage?Math.round(S.usage.neurons)+' / '+S.usage.cap:'—');
  el('topbar').innerHTML='<button class="themeBtn" title="閱讀背景：'+cur[2]+'（'+cur[3]+'），按下切換 🌙／☀️／⭐️" aria-label="閱讀背景：'+cur[2]+'（'+cur[3]+'），按下切換" onclick="cycleTheme()">'+label+'</button>'
  +'<button class="aaBtn" onclick="S.aaOpen=!S.aaOpen;renderLayers()">Aa</button><div class="sp"></div>'
- +'<span class="pill">界幣 <b>'+money+'</b></span><span class="pill" title="今日額度用量，每日早上八時重置">額度 <b>'+u+'</b></span>'
+ +'<span class="pill">界幣 <b>'+money+'</b></span><span class="pill" title="'+(byokMode?'使用你自己的 Cloudflare 額度':'今日額度用量，每日早上八時重置')+'">額度 <b>'+u+'</b></span>'
  +'<button class="gearBtn" title="事務選單" aria-label="事務選單" onclick="S.drawer=true;renderLayers()">'
  +'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55h.01a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg></button>'}
 function head(){return '<h1>電子幻夢館</h1><div class="sub">九十五界 · 自由落筆</div>'}
@@ -288,7 +295,23 @@ function fitViewport(){var vv=window.visualViewport;if(!vv)return;
 if(window.visualViewport){window.visualViewport.addEventListener('resize',fitViewport);
  window.visualViewport.addEventListener('scroll',fitViewport)}
 function render(){renderTop();var a=el('app');
- if(S.view==='login'){a.innerHTML=head()+'<div class="card"><label>輸入 6 位 PIN 入館</label><input id="pin" class="pin" inputmode="numeric" maxlength="6" type="password" autocomplete="off"><div class="err" id="err"></div><button class="btn-gold" style="width:100%" onclick="login()">入 館</button></div>';renderLayers();return}
+ if(S.view==='login'){var saved=byokCredsStored();
+  a.innerHTML=head()+'<div class="card"><label>輸入 6 位 PIN 入館</label><input id="pin" class="pin" inputmode="numeric" maxlength="6" type="password" autocomplete="off"><div class="err" id="err"></div><button class="btn-gold" style="width:100%" onclick="login()">入 館</button>'
+  +'<div class="loginAlt"><div class="mut">或者使用你自己的 Cloudflare 額度遊玩，存檔只存這部裝置</div>'
+  +'<button onclick="openByok()">'+(saved?'使用自己的 Cloudflare API（已儲存）':'使用自己的 Cloudflare API')+'</button>'
+  +'<button onclick="location.href=\\'/tutorial-api\\'">如何取得 API Key</button>'
+  +(saved?'<button class="btn-sm" onclick="clearByokCreds()">清除已儲存的 API Token</button>':'')
+  +'</div></div>';renderLayers();applyScript(document.body);return}
+ if(S.view==='byok'){var sv=byokCredsStored();
+  a.innerHTML=head()+'<div class="card"><h3 style="margin-top:0">使用自己的 Cloudflare API</h3>'
+  +'<div class="byokNote">故事生成會使用你自己 Cloudflare 帳戶的每日免費額度，不消耗館主額度。所有存檔只存這部裝置的瀏覽器，不會上傳；換裝置前請先在存檔管理匯出。Account ID 與 Token 只存這部裝置，登出時會清除 Token。</div>'
+  +'<label>Account ID</label><input id="byokAccount" autocomplete="off" spellcheck="false" placeholder="32 位英數字" value="'+esc(sv?sv.account_id:'')+'">'
+  +'<label>API Token</label><input id="byokToken" type="password" autocomplete="off" placeholder="'+(sv?'已儲存，留白即沿用':'貼上你的 API Token')+'">'
+  +'<div class="err" id="byokErr">'+esc(S.byokErr||'')+'</div>'
+  +'<button class="btn-gold" id="byokGo" style="width:100%;padding:13px;letter-spacing:.2em" onclick="submitByok()">驗證並入館</button>'
+  +'<div class="loginAlt"><button onclick="location.href=\\'/tutorial-api\\'">如何取得 API Key</button>'
+  +'<button onclick="S.view=\\'login\\';render()">返回 PIN 登入</button></div></div>';
+  renderLayers();applyScript(document.body);return}
  var h='';
  if(S.view==='prologue')h=viewPrologue();
  else if(S.view==='gate')h=viewGate();
@@ -342,7 +365,7 @@ function viewDrawer(){function item(panel,label){return '<button class="item" on
  +'<div class="grp">文 字</div>'
  +'<div class="segRow"><button class="seg'+(scriptMode==='hant'?' on':'')+'" onclick="setScript(\\'hant\\')">繁體</button>'
  +'<button class="seg'+(scriptMode==='hans'?' on':'')+'" onclick="setScript(\\'hans\\')">簡體</button></div>'
- +'<button class="item logoutItem" onclick="logout()"><span>登出</span><span class="mut">◇</span></button>'
+ +'<button class="item logoutItem" onclick="logout()"><span>'+(S.mode==='byok'?'登出並清除 API Token':'登出')+'</span><span class="mut">◇</span></button>'
  +'</div>'}
 function openPanel(p){S.panel=p;S.drawer=false;
  if(p==='history'&&S.save){S.hist={entries:null,open:{},shown:{},q:'',expanded:null,cache:{},searchShown:50};
@@ -403,8 +426,34 @@ function deleteMemo(id){if(!confirm(conv('刪除這一條記憶？故事之後�
   if(S.save&&S.save.state)S.save.state.memory=r.memory;
   renderLayers();saveLocalSnapshot();
  }).catch(function(e){alert(conv(e.message))})}
-function login(){api('/api/login','POST',{pin:el('pin').value}).then(boot).catch(function(e){el('err').textContent=e.message})}
-function logout(){if(!confirm(conv('確定登出？本地存檔會保留。')))return;return api('/api/logout','POST',{}).then(function(){S.view='login';S.save=null;S.drawer=false;S.panel=null;render()})}
+function login(){S.mode='pin';api('/api/login','POST',{pin:el('pin').value}).then(boot).catch(function(e){el('err').textContent=e.message})}
+function openByok(){S.byokErr='';S.view='byok';render()}
+function clearByokCreds(){if(!confirm(conv('清除已儲存的 API Token？本地存檔會保留，之後要重新貼上 Token 才可入館。')))return;
+ localStorage.removeItem('hm_byok');render()}
+function rawApi(p,b){return fetch(p,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b||{})})
+ .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j})})}
+function submitByok(){var saved=byokCredsStored();
+ var account=(el('byokAccount').value||'').trim().toLowerCase();
+ var token=(el('byokToken').value||'').trim()||(saved?saved.token:'');
+ var errEl=el('byokErr'),go=el('byokGo');
+ if(!account||!token){errEl.textContent=conv('請填寫 Account ID 與 API Token。');return}
+ go.disabled=true;go.textContent=conv('驗證中…');errEl.textContent='';
+ rawApi('/api/byok/verify',{account_id:account,token:token}).then(function(){
+  localStorage.setItem('hm_byok',JSON.stringify({account_id:account,token:token}));
+  S.mode='byok';S.byokErr='';return bootByok();
+ }).catch(function(e){go.disabled=false;go.textContent=conv('驗證並入館');errEl.textContent=conv(e.message)})}
+function bootByok(){return byokDb().then(function(db){
+ return fetch('/api/public/worlds').then(function(r){return r.json()}).then(function(w){
+  S.worlds=w.worlds;S.saves=db.saves.map(byokPublic);S.customs=db.customs;
+  S.profile=db.profile;S.usage={byok:true};syncStoryLen();
+  if(!S.profile.prologue_done_at)startPrologue(false);else{S.view='shelf';render()}
+ })})}
+function logout(){
+ if(S.mode==='byok'){
+  if(!confirm(conv('確定登出並清除已儲存的 API Token？本地存檔會保留。')))return;
+  localStorage.removeItem('hm_byok');S.mode='pin';S.view='login';S.save=null;S.drawer=false;S.panel=null;S.usage=null;render();return}
+ if(!confirm(conv('確定登出？本地存檔會保留。')))return;
+ return api('/api/logout','POST',{}).then(function(){S.view='login';S.save=null;S.drawer=false;S.panel=null;render()})}
 function boot(){return Promise.all([api('/api/saves'),api('/api/worlds'),api('/api/custom-worlds'),api('/api/usage'),api('/api/profile')]).then(function(r){
  S.saves=r[0].saves;S.worlds=r[1].worlds;S.customs=r[2].worlds;S.usage=r[3];S.profile=r[4].profile;
  S.profile.completed_worlds=r[1].completed_worlds||S.profile.completed_worlds||[];
@@ -686,7 +735,8 @@ function openSave(id,opts){opts=opts||{};
   S.save=r.save;S.turns=r.turns;S.bookmarks=r.bookmarks;
   S.hasMore=r.has_more;S.oldestN=r.oldest_n;
   S.view='game';S.panel=null;S.pendingTurn=false;
-  localGet('save:'+id).then(function(local){
+  if(S.mode==='byok'){S.localConflict=null}
+  else localGet('save:'+id).then(function(local){
    if(local&&local.payload&&local.payload.save){
     var lt=local.payload.save.turn_count||0,st=S.save.turn_count||0;
     if(lt>st||(lt===st&&local.saved_at>(S.save.updated_at||0)+60000&&
@@ -930,13 +980,301 @@ function viewQuest(){var x=st();var h='<div class="card">';
  if(!x.quests.length)h+='<div class="mut">尚無任務，在故事裡接委託賺取界幣。</div>';
  x.quests.forEach(function(q){h+='<div class="stat"><span>'+esc(q.title)+'</span><span class="tag">'+esc(q.status)+'</span></div>'});
  h+='</div><div class="card"><h4>匯出紀錄</h4><label>最近幾回合（1–50）</label><input id="expn" type="number" value="20" min="1" max="50"><button onclick="exportTxt()">下載 txt</button></div>';return h}
-function exportTxt(){window.location='/api/saves/'+S.save.id+'/export?n='+(parseInt(el('expn').value)||20)}
+function exportTxt(){var n=parseInt(el('expn').value)||20;
+ if(S.mode==='byok'){byokDb().then(function(db){var s=byokFind(db,S.save.id);if(!s)return;
+  var turns=s.turns.slice(-n);
+  var text='《電子幻夢館》'+s.char_name+' · '+s.world_name+'\\n\\n'+turns.map(function(t){
+   return '【第'+t.n+'回合】'+(t.action?'\\n你：'+t.action:'')+'\\n'+t.narrative}).join('\\n\\n');
+  downloadFile('dianzi-huanmeng-export.txt',text,'text/plain;charset=utf-8')});return}
+ window.location='/api/saves/'+S.save.id+'/export?n='+n}
 function viewMark(){var h='<div class="card"><button class="btn-gold" onclick="addMark()">存書籤（此刻）</button>';
  (S.bookmarks||[]).forEach(function(b){h+='<div class="stat"><span>'+esc(b.label)+'（第 '+b.turn_n+' 回合）</span><span><button class="btn-sm" onclick="rewind(\\''+b.id+'\\')">回溯</button> <button class="btn-sm btn-red" onclick="delMark(\\''+b.id+'\\')">刪</button></span></div>'});
  return h+'</div>'}
 function addMark(){var l=prompt(conv('書籤名'),conv('岔路口'));if(l==null)return;api('/api/saves/'+S.save.id+'/bookmarks','POST',{label:l}).then(function(){openSave(S.save.id).then(function(){S.panel='mark';renderLayers()})})}
 function rewind(id){if(!confirm(conv('回溯到書籤？之後的回合會消失，狀態還原。')))return;api('/api/saves/'+S.save.id+'/bookmarks/'+id+'/rewind','POST',{}).then(function(){S.panel=null;openSave(S.save.id)})}
 function delMark(id){api('/api/saves/'+S.save.id+'/bookmarks/'+id,'DELETE').then(function(){openSave(S.save.id).then(function(){S.panel='mark';renderLayers()})})}
+/* ---------- 自定 Cloudflare API 模式：存檔全本地，Worker 只做無狀態 proxy ---------- */
+function byokDefaultProfile(){return {name:'',gender:'',prologue_done_at:0,completed_worlds:[],
+ advanced_unlocked:false,custom_unlocked:false,last_world_id:'',story_length:storyLen}}
+function byokDb(){if(BYOKDB)return Promise.resolve(BYOKDB);
+ return localGet('byok:db').then(function(db){
+  if(!db||typeof db!=='object')db={};
+  db.profile=Object.assign(byokDefaultProfile(),db.profile||{});
+  db.saves=Array.isArray(db.saves)?db.saves:[];
+  db.customs=Array.isArray(db.customs)?db.customs:[];
+  BYOKDB=db;return db})}
+function byokPersist(){return BYOKDB?localSet('byok:db',BYOKDB):Promise.resolve(false)}
+function byokUnlocks(db){var done=db.profile.completed_worlds||[];
+ db.profile.advanced_unlocked=done.some(function(id){var w=S.worlds.filter(function(x){return x.id===id})[0];return w&&w.starter});
+ if(done.some(function(id){var w=S.worlds.filter(function(x){return x.id===id})[0];return w&&!w.starter}))
+  db.profile.custom_unlocked=true;
+ return db.profile}
+function byokPublic(s){return {id:s.id,note:s.note||'',char_name:s.char_name,gender:s.gender,
+ world_name:s.world_name,world_id:s.state?s.state.worldId:s.world_id,custom_world_id:s.custom_world_id,
+ turn_count:s.turn_count,realm:s.realm||1,realm_name:s.realm_name||'入夢',state:s.state,
+ updated_at:s.updated_at,created_at:s.created_at}}
+function byokFind(db,id){return db.saves.filter(function(s){return s.id===id})[0]||null}
+function byokErr(m){return Promise.reject(new Error(m))}
+function byokSavePayload(s){return {id:s.id,note:s.note||'',char_name:s.char_name,gender:s.gender,
+ world_id:s.world_id,custom_world_id:s.custom_world_id,custom_world:s.custom_world||null,
+ turn_count:s.turn_count,summary:s.summary||'',state:s.state,
+ created_at:s.created_at,updated_at:s.updated_at}}
+function byokApplyServerSave(db,local,serverSave,turn){
+ var merged=Object.assign({},local||{},serverSave);
+ merged.turns=local&&local.turns?local.turns:[];
+ merged.bookmarks=local&&local.bookmarks?local.bookmarks:[];
+ if(turn)merged.turns.push(turn);
+ merged.updated_at=Date.now();
+ var i=db.saves.findIndex(function(s){return s.id===merged.id});
+ if(i>=0)db.saves[i]=merged;else db.saves.push(merged);
+ return merged}
+function byokRecent(s){return s.turns.slice(-3).map(function(t){
+ return {action:t.action||'',narrative:t.narrative||''}})}
+function byokTurn(db,s,action){
+ var creds=byokCredsStored();
+ if(!creds)return byokErr('未儲存 API Token，請登出後重新貼上。');
+ return rawApi('/api/byok/turn',{account_id:creds.account_id,token:creds.token,
+  save:byokSavePayload(s),action:action,recent:byokRecent(s),
+  story_length:storyLen,profile:db.profile}).then(function(r){
+  if(r.profile)db.profile=Object.assign(db.profile,r.profile);
+  byokUnlocks(db);
+  byokApplyServerSave(db,s,r.save,r.turn);
+  return byokPersist().then(function(){
+   return {ok:true,usage:{byok:true},completed:r.completed||null,
+    story_length:r.story_length,narrative_chars:r.narrative_chars}})})}
+function byokApi(p,m,b){m=m||'GET';b=b||{};
+ return byokDb().then(function(db){
+  var prof=byokUnlocks(db);
+  if(p==='/api/saves'&&m==='GET')
+   return {saves:db.saves.slice().sort(function(a,c){return c.updated_at-a.updated_at}).map(byokPublic)};
+  if(p==='/api/worlds')
+   return fetch('/api/public/worlds').then(function(r){return r.json()}).then(function(w){
+    S.worlds=w.worlds;byokUnlocks(db);
+    return {worlds:w.worlds,count:w.count,completed_worlds:prof.completed_worlds,
+     advanced_unlocked:prof.advanced_unlocked,custom_unlocked:prof.custom_unlocked}});
+  var mw=p.match(/^\\/api\\/worlds\\/([^/]+)$/);
+  if(mw){var w=S.worlds.filter(function(x){return x.id===mw[1]})[0];
+   if(!w)return byokErr('世界不存在。');
+   return {world:w,completed:prof.completed_worlds.indexOf(w.id)>=0,
+    advanced_unlocked:prof.advanced_unlocked,custom_unlocked:prof.custom_unlocked}}
+  if(p==='/api/usage')return {byok:true,neurons:0,cap:0};
+  if(p==='/api/profile')return {profile:prof};
+  if(p==='/api/profile/story-length'){prof.story_length=b.length==='long'?'long':'short';
+   return byokPersist().then(function(){return {ok:true,story_length:prof.story_length}})}
+  if(p==='/api/profile/prologue'){
+   if(!String(b.name||'').trim())return byokErr('夢中名字不可空白。');
+   if(['男','女','不透露'].indexOf(b.gender)<0)return byokErr('請先選一個夢中形相。');
+   prof.name=String(b.name).slice(0,20);prof.gender=b.gender;prof.prologue_done_at=Date.now();
+   return byokPersist().then(function(){return {ok:true,profile:{name:prof.name,gender:prof.gender}}})}
+  if(p==='/api/start/propose')
+   return rawApi('/api/byok/propose',{exclude:[prof.last_world_id,b.exclude_world_id].filter(Boolean)});
+  if(p==='/api/saves'&&m==='POST'){
+   var custom=null;
+   if(b.custom_world_id){custom=db.customs.filter(function(c){return c.id===b.custom_world_id})[0];
+    if(!custom)return byokErr('自訂世界不存在。')}
+   return rawApi('/api/byok/create',{world_id:b.world_id||null,
+    custom_world:custom?{format:'ddt-dreamworld',version:1,name:custom.name,genre:custom.genre,
+     brief:custom.brief,seed:custom.seed,author:custom.author||''}:null,
+    custom_world_id:custom?custom.id:null,
+    char_name:b.char_name||'',gender:b.gender||'',profile:prof}).then(function(r){
+    var s=byokApplyServerSave(db,null,r.save,r.turn);
+    if(r.save.world_id)prof.last_world_id=r.save.world_id;
+    return byokPersist().then(function(){return {id:s.id,save:byokPublic(s)}})})}
+  if(p==='/api/saves/import'){
+   var pl=b.payload;
+   if(!pl||pl.format!=='ddt-save'||pl.version!==1||!pl.save||!pl.save.state)
+    return byokErr('存檔格式不正確：需要 .ddt-save 檔。');
+   (pl.profile&&pl.profile.completed_worlds||[]).forEach(function(id){
+    if(prof.completed_worlds.indexOf(id)<0)prof.completed_worlds.push(id)});
+   if(pl.profile&&pl.profile.custom_unlocked)prof.custom_unlocked=true;
+   var cw=null;
+   if(pl.save.custom_world){cw=pl.save.custom_world;
+    if(!db.customs.some(function(c){return c.seed===cw.seed}))
+     db.customs.push({id:'cw-'+(cw.seed||Date.now()),name:cw.name,genre:cw.genre||'其他',
+      brief:cw.brief||'',intro:(cw.brief||'').slice(0,200),seed:cw.seed||'',author:cw.author||'',
+      created_at:Date.now(),updated_at:Date.now()})}
+   var turns=(pl.recent_turns||[]).map(function(t){return {n:t.n||0,action:t.action||'',
+    narrative:t.narrative||'',check:t.check||{},consequences:t.consequences||[],
+    state:t.state||pl.save.state}});
+   if(!turns.length)turns=[{n:pl.save.turn_count||0,action:'',narrative:'（由匯入存檔繼續）',
+    check:{},consequences:[],state:pl.save.state}];
+   var wid=cw?null:pl.save.world_id;
+   var wname=cw?cw.name:((S.worlds.filter(function(x){return x.id===wid})[0]||{}).name||'');
+   var target=b.overwrite_id?byokFind(db,b.overwrite_id):null;
+   var rec={id:target?target.id:'local-'+Date.now().toString(36)+Math.random().toString(36).slice(2,8),
+    note:pl.save.note||'',char_name:pl.save.char_name||prof.name||'旅人',
+    gender:pl.save.gender||'不透露',world_id:wid,
+    custom_world_id:cw?('cw-'+(cw.seed||'')):null,custom_world:cw,world_name:wname,
+    summary:pl.save.summary||'',turn_count:pl.save.turn_count||0,state:pl.save.state,
+    realm:Math.min(9,1+Math.floor((pl.save.turn_count||0)/15)),realm_name:'入夢',
+    turns:turns,bookmarks:(pl.bookmarks||[]).slice(0,5).map(function(mk,i){
+     return {id:'bm-'+Date.now()+'-'+i,label:mk.label||'書籤',turn_n:mk.turn_n||0,
+      state:mk.state||pl.save.state,summary:mk.summary||'',created_at:Date.now()}}),
+    created_at:target?target.created_at:Date.now(),updated_at:Date.now()};
+   if(target)db.saves[db.saves.indexOf(target)]=rec;else db.saves.push(rec);
+   byokUnlocks(db);
+   return byokPersist().then(function(){return {ok:true,id:rec.id,save:byokPublic(rec)}})}
+  if(p==='/api/custom-worlds'&&m==='GET')
+   return {custom_unlocked:prof.custom_unlocked,worlds:db.customs};
+  if(p==='/api/custom-worlds'&&m==='POST')
+   return rawApi('/api/byok/custom',{name:b.name,genre:b.genre,brief:b.brief,profile:prof})
+    .then(function(r){return byokAddCustom(db,r)});
+  if(p==='/api/custom-worlds/import')
+   return rawApi('/api/byok/custom',{payload:b.payload,code:b.code,profile:prof})
+    .then(function(r){return byokAddCustom(db,r)});
+  var mc=p.match(/^\\/api\\/custom-worlds\\/([^/]+)(\\/export)?$/);
+  if(mc&&mc[2]){var c=db.customs.filter(function(x){return x.id===mc[1]})[0];
+   if(!c)return byokErr('自訂世界不存在。');
+   var payload={format:'ddt-dreamworld',version:1,spec_version:1,name:c.name,genre:c.genre,
+    brief:c.brief,seed:c.seed,author:c.author||''};
+   var bin=new TextEncoder().encode(JSON.stringify(payload));
+   var code=btoa(String.fromCharCode.apply(null,Array.from(bin)))
+    .replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');
+   return {ok:true,payload:payload,code:code}}
+  if(mc&&m==='DELETE'){db.customs=db.customs.filter(function(x){return x.id!==mc[1]});
+   return byokPersist().then(function(){return {ok:true}})}
+  var ms=p.match(/^\\/api\\/saves\\/([^/?]+)(\\/[^?]*)?(\\?.*)?$/);
+  if(ms){
+   var s=byokFind(db,decodeURIComponent(ms[1]));
+   if(!s)return byokErr('存檔不存在。');
+   var sub=ms[2]||'',qs=ms[3]||'';
+   if(sub===''&&m==='GET'){
+    var limit=parseInt((qs.match(/limit=(\\d+)/)||[])[1])||12;
+    var beforeM=qs.match(/before=(\\d+)/);
+    var pool=beforeM?s.turns.filter(function(t){return t.n<parseInt(beforeM[1])}):s.turns;
+    var slice=pool.slice(-limit);
+    return {save:byokPublic(s),turns:slice.map(byokTurnPublic),
+     bookmarks:s.bookmarks.map(function(x){return {id:x.id,label:x.label,turn_n:x.turn_n,created_at:x.created_at}}),
+     has_more:pool.length>slice.length,
+     oldest_n:slice.length?slice[0].n:null}}
+   if(sub==='/history')return {ok:true,total:s.turns.length,entries:s.turns.map(function(t){
+     var wid=(t.state&&t.state.chapter&&t.state.chapter.worldId)||(t.state&&t.state.worldId)||s.world_id||s.custom_world_id;
+     var ww=S.worlds.filter(function(x){return x.id===wid})[0];
+     var first=String(t.narrative||'').split(/(?<=[。！？\\n])/)[0]||'';
+     return {n:t.n,action:String(t.action||'').slice(0,60),
+      snippet:first.replace(/\\s+/g,' ').slice(0,40),world_id:wid||'',
+      world_name:ww?ww.name:(wid===s.custom_world_id?s.world_name:'未知世界'),
+      chapter:(t.state&&t.state.chapter&&t.state.chapter.idx)||1}})};
+   var mh=sub.match(/^\\/history\\/(\\d+)$/);
+   if(mh){var ht=s.turns.filter(function(t){return t.n===parseInt(mh[1])})[0];
+    if(!ht)return byokErr('找不到這一回合。');
+    return {ok:true,turn:{n:ht.n,action:ht.action,narrative:ht.narrative}}}
+   if(sub===''&&m==='DELETE'){db.saves=db.saves.filter(function(x){return x.id!==s.id});
+    return byokPersist().then(function(){return {ok:true}})}
+   if(sub==='/note'){s.note=String(b.note||'').slice(0,30);s.updated_at=Date.now();
+    return byokPersist().then(function(){return {ok:true}})}
+   if(sub==='/restart'||sub==='/reset')
+    return rawApi('/api/byok'+sub,{save:byokSavePayload(s),world_id:b.world_id||null,profile:prof})
+     .then(function(r){var ns=byokApplyServerSave(db,s,r.save,null);
+      ns.turns=[r.turn];ns.bookmarks=[];
+      if(r.save.world_id)prof.last_world_id=r.save.world_id;
+      return byokPersist().then(function(){return {ok:true,world:r.world,save:byokPublic(ns)}})});
+   if(sub==='/skills/forget'){
+    var before=s.state.skills.length;
+    s.state.skills=s.state.skills.filter(function(k){return k.name!==b.name});
+    if(s.state.skills.length===before)return byokErr('找不到這個技能。');
+    if(s.state.train)delete s.state.train[b.name];
+    s.updated_at=Date.now();
+    return byokPersist().then(function(){return {ok:true,state:s.state}})}
+   if(sub==='/items/drop'){
+    var it=s.state.items.filter(function(i){return i.name===b.name})[0];
+    if(!it)return byokErr('背包裡沒有這件物品。');
+    var qty=b.qty==='all'?it.qty:Math.max(1,Math.min(it.qty,parseInt(b.qty)||1));
+    it.qty-=qty;
+    if(it.qty<=0)s.state.items=s.state.items.filter(function(i){return i!==it});
+    s.updated_at=Date.now();
+    return byokPersist().then(function(){return {ok:true,state:s.state}})}
+   if(sub==='/memory'&&m==='GET')
+    return {ok:true,memory:s.state.memory||{ledger:[]},
+     chapter_summaries:s.state.chapterSummaries||[],
+     capsule:s.char_name+'（'+s.gender+'）· '+s.world_name
+      +'\\n技能：'+(s.state.skills.map(function(k){return k.name}).join('、')||'未學')
+      +'\\n背包：'+(s.state.items.map(function(i){return i.name}).join('、')||'空')};
+   if(sub==='/memory/add'){
+    var text=String(b.text||'').trim().slice(0,60);
+    if(!text)return byokErr('備忘不可空白（60字內）。');
+    s.state.memory=s.state.memory||{v:1,ledger:[],segmentSummaries:[],pastWorlds:[],persona:'',pendingNotes:[]};
+    s.state.memory.ledger.push({id:'m'+Date.now().toString(36),text:text,tags:[],kind:'備忘',
+     turn:s.turn_count,imp:5,player:true});
+    s.updated_at=Date.now();
+    return byokPersist().then(function(){return {ok:true,memory:s.state.memory}})}
+   if(sub==='/memory/delete'){
+    var bl=(s.state.memory&&s.state.memory.ledger||[]).length;
+    if(s.state.memory)s.state.memory.ledger=s.state.memory.ledger.filter(function(e){return e.id!==b.id});
+    if(!s.state.memory||s.state.memory.ledger.length===bl)return byokErr('找不到這一條記憶。');
+    s.updated_at=Date.now();
+    return byokPersist().then(function(){return {ok:true,memory:s.state.memory}})}
+   if(sub==='/turn'){
+    var action=String(b.action||'').trim().slice(0,500);
+    if(!action)return byokErr('行動不可空白。');
+    return byokTurn(db,s,action)}
+   if(sub==='/undo'){
+    if(s.turn_count<1||s.turns.length<2)return byokErr('未有回合可以回滾。');
+    var last=s.turns.pop();
+    var prev=s.turns[s.turns.length-1];
+    s.state=prev.state;s.turn_count=Math.max(0,s.turn_count-1);s.updated_at=Date.now();
+    return byokPersist().then(function(){return {ok:true,action:last.action||''}})}
+   if(sub==='/regenerate'){
+    if(s.turn_count<1||s.turns.length<2)return byokErr('未有回合可以重新生成。');
+    var lastT=s.turns[s.turns.length-1],prevT=s.turns[s.turns.length-2];
+    if(!lastT.action)return byokErr('找不到上一回合。');
+    var keepTurns=s.turns.slice(0,-1);
+    var restore={state:s.state,turn_count:s.turn_count,turns:s.turns};
+    s.state=prevT.state;s.turn_count=Math.max(0,s.turn_count-1);s.turns=keepTurns;
+    return byokTurn(db,s,lastT.action).catch(function(e){
+     s.state=restore.state;s.turn_count=restore.turn_count;s.turns=restore.turns;throw e})}
+   if(sub==='/travel')
+    return rawApi('/api/byok/travel',{save:byokSavePayload(s),world_id:b.world_id,profile:prof})
+     .then(function(r){byokApplyServerSave(db,s,r.save,r.turn);
+      prof.last_world_id=b.world_id;
+      return byokPersist().then(function(){return {ok:true}})});
+   if(sub==='/travel-custom'){
+    var tc=db.customs.filter(function(c){return c.id===b.custom_world_id})[0];
+    if(!tc)return byokErr('自訂世界不存在。');
+    return rawApi('/api/byok/travel-custom',{save:byokSavePayload(s),
+     custom_world:{format:'ddt-dreamworld',version:1,name:tc.name,genre:tc.genre,
+      brief:tc.brief,seed:tc.seed,author:tc.author||''},
+     custom_world_id:tc.id,profile:prof})
+     .then(function(r){byokApplyServerSave(db,s,r.save,r.turn);
+      return byokPersist().then(function(){return {ok:true}})})}
+   if(sub==='/bookmarks'&&m==='POST'){
+    var bm={id:'bm-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
+     label:String(b.label||'書籤').slice(0,30),turn_n:s.turn_count,
+     state:JSON.parse(JSON.stringify(s.state)),summary:s.summary||'',created_at:Date.now()};
+    s.bookmarks.push(bm);
+    return byokPersist().then(function(){return {ok:true,id:bm.id}})}
+   var mb=sub.match(/^\\/bookmarks\\/([^/]+)(\\/rewind)?$/);
+   if(mb){var mark=s.bookmarks.filter(function(x){return x.id===mb[1]})[0];
+    if(!mark)return byokErr('書籤不存在。');
+    if(mb[2]){s.turns=s.turns.filter(function(t){return t.n<=mark.turn_n});
+     s.state=JSON.parse(JSON.stringify(mark.state));s.summary=mark.summary||'';
+     s.turn_count=mark.turn_n;s.updated_at=Date.now()}
+    else s.bookmarks=s.bookmarks.filter(function(x){return x.id!==mark.id});
+    return byokPersist().then(function(){return {ok:true}})}
+   if(sub==='/export-save'){
+    return {ok:true,payload:{format:'ddt-save',version:1,exported_at:Date.now(),
+     profile:{name:prof.name,gender:prof.gender,completed_worlds:prof.completed_worlds,
+      advanced_unlocked:prof.advanced_unlocked,custom_unlocked:prof.custom_unlocked},
+     save:{char_name:s.char_name,gender:s.gender,note:s.note||'',world_id:s.world_id,
+      custom_world:s.custom_world||null,turn_count:s.turn_count,summary:s.summary||'',
+      state:s.state,memory:s.state.memory},
+     recent_turns:s.turns.slice(-30).map(function(t,i,arr){var o={n:t.n,action:t.action||'',
+       narrative:t.narrative||'',check:t.check||{},consequences:t.consequences||[]};
+       if(i===arr.length-1)o.state=t.state;return o}),
+     bookmarks:s.bookmarks.slice(0,5).map(function(x){return {label:x.label,turn_n:x.turn_n,
+       state:x.state,summary:x.summary||''}})}}}
+  }
+  return byokErr('找不到這個入口。');
+ })}
+function byokTurnPublic(t){return {n:t.n,action:t.action||'',narrative:t.narrative||'',
+ check:t.check||{},consequences:t.consequences||[]}}
+function byokAddCustom(db,r){
+ var ex=db.customs.filter(function(c){return c.seed===r.seed})[0];
+ if(ex)return {ok:true,id:ex.id,existed:true,name:ex.name};
+ db.customs.push({id:r.id,name:r.name,genre:r.genre,brief:r.brief,
+  intro:String(r.brief||'').slice(0,200),seed:r.seed,author:r.author||'',
+  created_at:Date.now(),updated_at:Date.now()});
+ return byokPersist().then(function(){return {ok:true,id:r.id,name:r.name,generated:r.generated}})}
 /* ---------- 本地存檔（IndexedDB 優先，localStorage fallback） ---------- */
 function idb(){return new Promise(function(res,rej){
  if(!window.indexedDB)return rej(new Error('no idb'));
@@ -970,6 +1308,7 @@ function localPayload(){
   bookmarks:(S.bookmarks||[]).slice(0,5).map(function(m){return {label:m.label,turn_n:m.turn_n,state:S.save.state,summary:''}})};
 }
 function saveLocalSnapshot(){
+ if(S.mode==='byok')return Promise.resolve(false);
  var payload=localPayload();if(!payload)return Promise.resolve(false);
  var rec={saved_at:Date.now(),save_id:S.save.id,turn_count:S.save.turn_count,payload:payload};
  S.localMeta={saved_at:rec.saved_at,turn_count:rec.turn_count};
@@ -1031,7 +1370,8 @@ function importSaveFile(){
  }).catch(function(e){alert(conv('匯入失敗：'+e.message))});
 }
 function viewSaveMgr(){
- var h='<div class="card"><b>本地自動存檔</b><div class="mut">每次行動完成後，這部裝置都會自動留下一份本地存檔。'
+ var h='<div class="card"><b>'+(S.mode==='byok'?'存檔只存這部裝置':'本地自動存檔')+'</b><div class="mut">'
+ +(S.mode==='byok'?'自定 API 模式下，所有存檔只存這部裝置的瀏覽器，不會上傳。換裝置或清除瀏覽器資料前，請先匯出存檔。':'每次行動完成後，這部裝置都會自動留下一份本地存檔。')
  +(S.localMeta?'<br>上次本地存檔：'+new Date(S.localMeta.saved_at).toLocaleString('zh-HK')+'（第 '+S.localMeta.turn_count+' 回合）':'<br>尚無本地存檔紀錄，進入存檔玩一回合便會自動留下。')
  +'</div></div>';
  if(S.save)h+='<div class="card"><b>匯出當前存檔</b><div class="mut">匯出檔案包含角色紀錄、技能背包、同伴恩怨、當前進度、最近 30 回合與書籤。</div>'
@@ -1045,3 +1385,140 @@ function viewSaveMgr(){
 }
 applyPrefs();render();boot();
 </script></body></html>`;
+
+export const TUTORIAL_HTML = `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>如何取得 Cloudflare API Key · 電子幻夢館</title><style>
+*{box-sizing:border-box}body{margin:0;background:#12100e;color:#e9e2d4;
+font-family:"Noto Serif TC","Songti TC","PMingLiU",serif;line-height:1.85;font-size:17px}
+.wrap{max-width:760px;margin:0 auto;padding:28px 18px 70px}
+h1{font-size:27px;letter-spacing:.18em;color:#d8b878;text-align:center;margin:10px 0 4px}
+.sub{text-align:center;color:#a79c8a;font-size:13px;letter-spacing:.25em;margin-bottom:20px}
+.card{background:#221e1a;border:1px solid #3a332a;border-radius:12px;padding:18px;margin:14px 0}
+.step{display:flex;gap:14px}.num{flex:0 0 38px;height:38px;border-radius:50%;background:#c9a45c;
+color:#1a1409;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:18px}
+h2{font-size:19px;color:#d8b878;margin:2px 0 6px;letter-spacing:.06em}
+p{margin:6px 0}.mut{color:#a79c8a;font-size:14px}
+a{color:#7fd4c9}code{background:#171410;border:1px solid #3a332a;border-radius:6px;padding:1px 7px;font-size:15px}
+.fig{margin:12px 0 4px}.fig svg{width:100%;height:auto;display:block;border:1px solid #3a332a;border-radius:10px;background:#171410}
+.cap{text-align:center;color:#a79c8a;font-size:13px;margin-top:4px}
+.btn{display:block;text-align:center;background:#c9a45c;color:#1a1409;font-weight:700;
+border-radius:10px;padding:14px;letter-spacing:.2em;text-decoration:none;margin:18px 0}
+.warn{border-color:#c9a45c}
+ul{margin:6px 0;padding-left:22px}
+</style></head><body><div class="wrap">
+<h1>如何取得 API Key</h1><div class="sub">用你自己的 CLOUDFLARE 額度入館</div>
+<div class="card"><p>《電子幻夢館》可以改用你自己 Cloudflare 帳戶的免費額度生成故事：每日 10,000 Neurons，免費計劃不會自動收費，額度用完當日暫停、翌日早上八時（香港時間）重置。存檔只存你這部裝置，不會上傳。</p>
+<p>你需要兩樣東西：<b>Account ID</b> 與 <b>API Token</b>。以下步驟約需三分鐘，Cloudflare 介面偶有更新，如與圖示不同，以官方介面文字為準。</p></div>
+
+<div class="card"><div class="step"><div class="num">1</div><div>
+<h2>註冊或登入 Cloudflare</h2>
+<p>前往 <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">dash.cloudflare.com/sign-up</a> 以電郵註冊（免費），或在 <a href="https://dash.cloudflare.com" target="_blank" rel="noopener">dash.cloudflare.com</a> 登入已有帳戶。不需要加入任何網站，也不需要付費計劃。</p>
+<div class="fig"><svg viewBox="0 0 640 210" role="img" aria-label="示意圖：Cloudflare 登入頁">
+<rect x="8" y="8" width="624" height="194" rx="10" fill="#1b1815"/>
+<rect x="8" y="8" width="624" height="34" rx="10" fill="#2a251f"/>
+<circle cx="30" cy="25" r="6" fill="#c96a5a"/><circle cx="52" cy="25" r="6" fill="#c9a45c"/><circle cx="74" cy="25" r="6" fill="#93b06e"/>
+<text x="110" y="31" fill="#a79c8a" font-size="15">dash.cloudflare.com</text>
+<rect x="190" y="62" width="260" height="34" rx="7" fill="#171410" stroke="#3a332a"/>
+<text x="204" y="85" fill="#a79c8a" font-size="15">電郵地址</text>
+<rect x="190" y="108" width="260" height="34" rx="7" fill="#171410" stroke="#3a332a"/>
+<text x="204" y="131" fill="#a79c8a" font-size="15">密碼 ••••••••</text>
+<rect x="190" y="154" width="260" height="36" rx="7" fill="#f6821f"/>
+<text x="320" y="178" fill="#1a1409" font-size="16" font-weight="700" text-anchor="middle">登入 / 註冊</text>
+</svg><div class="cap">示意圖：Cloudflare 登入頁</div></div>
+</div></div></div>
+
+<div class="card"><div class="step"><div class="num">2</div><div>
+<h2>複製 Account ID</h2>
+<p>登入後，在左側選單進入 <code>Workers &amp; Pages</code>，右側會顯示 <b>Account ID</b>（32 位英數字），按旁邊的複製圖示。也可以看瀏覽器網址：<code>dash.cloudflare.com/</code> 之後那串 32 位英數字就是 Account ID。</p>
+<div class="fig"><svg viewBox="0 0 640 230" role="img" aria-label="示意圖：Workers and Pages 頁右側的 Account ID">
+<rect x="8" y="8" width="624" height="214" rx="10" fill="#1b1815"/>
+<rect x="8" y="8" width="150" height="214" fill="#2a251f"/>
+<text x="26" y="52" fill="#a79c8a" font-size="15">Websites</text>
+<text x="26" y="92" fill="#e9e2d4" font-size="15" font-weight="700">Workers &amp; Pages</text>
+<text x="26" y="132" fill="#a79c8a" font-size="15">R2</text>
+<text x="26" y="172" fill="#a79c8a" font-size="15">AI</text>
+<rect x="380" y="48" width="228" height="96" rx="9" fill="#171410" stroke="#c9a45c" stroke-width="2"/>
+<text x="398" y="80" fill="#a79c8a" font-size="14">Account ID</text>
+<text x="398" y="110" fill="#d8b878" font-size="16">a1b2c3d4…（32 位）</text>
+<rect x="552" y="88" width="38" height="30" rx="6" fill="#c9a45c"/>
+<text x="571" y="109" fill="#1a1409" font-size="15" text-anchor="middle">複製</text>
+<text x="196" y="190" fill="#a79c8a" font-size="14">右側欄位顯示 Account ID</text>
+</svg><div class="cap">示意圖：在 Workers &amp; Pages 頁右側複製 Account ID</div></div>
+</div></div></div>
+
+<div class="card"><div class="step"><div class="num">3</div><div>
+<h2>開啟 API Tokens 頁</h2>
+<p>按右上角頭像，選 <code>My Profile</code>，再選左側 <code>API Tokens</code>，按 <code>Create Token</code>。也可以直接前往 <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener">dash.cloudflare.com/profile/api-tokens</a>。</p>
+<div class="fig"><svg viewBox="0 0 640 220" role="img" aria-label="示意圖：My Profile 的 API Tokens 頁">
+<rect x="8" y="8" width="624" height="204" rx="10" fill="#1b1815"/>
+<circle cx="592" cy="38" r="17" fill="#c9a45c"/>
+<text x="592" y="44" fill="#1a1409" font-size="15" font-weight="700" text-anchor="middle">頭像</text>
+<rect x="8" y="70" width="170" height="142" fill="#2a251f"/>
+<text x="26" y="108" fill="#a79c8a" font-size="15">My Profile</text>
+<text x="26" y="148" fill="#e9e2d4" font-size="15" font-weight="700">API Tokens</text>
+<text x="26" y="188" fill="#a79c8a" font-size="15">Sessions</text>
+<rect x="420" y="96" width="180" height="42" rx="8" fill="#f6821f"/>
+<text x="510" y="123" fill="#1a1409" font-size="16" font-weight="700" text-anchor="middle">Create Token</text>
+<text x="214" y="123" fill="#a79c8a" font-size="15">API Tokens 列表</text>
+</svg><div class="cap">示意圖：My Profile → API Tokens → Create Token</div></div>
+</div></div></div>
+
+<div class="card"><div class="step"><div class="num">4</div><div>
+<h2>建立自訂 Token，只給 Workers AI 權限</h2>
+<p>在 <code>Create Custom Token</code> 按 <code>Get started</code>。名稱隨意，例如 <code>電子幻夢館</code>。在 <b>Permissions</b> 加入兩行（權限最小化，只給遊戲需要的）：</p>
+<ul>
+<li><code>Account</code> → <code>Workers AI</code> → <code>Read</code></li>
+<li>按 <code>+ Add more</code> 再加一行：<code>Account</code> → <code>Workers AI</code> → <code>Edit</code></li>
+</ul>
+<p><b>Account Resources</b> 選 <code>Include</code> → 你自己的帳戶。其餘欄位不用改，按 <code>Continue to summary</code>，再按 <code>Create Token</code>。</p>
+<div class="fig"><svg viewBox="0 0 640 270" role="img" aria-label="示意圖：Token 權限設定">
+<rect x="8" y="8" width="624" height="254" rx="10" fill="#1b1815"/>
+<text x="30" y="46" fill="#e9e2d4" font-size="16" font-weight="700">Permissions</text>
+<rect x="30" y="62" width="150" height="38" rx="7" fill="#171410" stroke="#3a332a"/>
+<text x="46" y="87" fill="#e9e2d4" font-size="15">Account</text>
+<rect x="196" y="62" width="210" height="38" rx="7" fill="#171410" stroke="#c9a45c"/>
+<text x="212" y="87" fill="#d8b878" font-size="15">Workers AI</text>
+<rect x="422" y="62" width="120" height="38" rx="7" fill="#171410" stroke="#3a332a"/>
+<text x="438" y="87" fill="#e9e2d4" font-size="15">Read</text>
+<rect x="30" y="114" width="150" height="38" rx="7" fill="#171410" stroke="#3a332a"/>
+<text x="46" y="139" fill="#e9e2d4" font-size="15">Account</text>
+<rect x="196" y="114" width="210" height="38" rx="7" fill="#171410" stroke="#c9a45c"/>
+<text x="212" y="139" fill="#d8b878" font-size="15">Workers AI</text>
+<rect x="422" y="114" width="120" height="38" rx="7" fill="#171410" stroke="#3a332a"/>
+<text x="438" y="139" fill="#e9e2d4" font-size="15">Edit</text>
+<text x="30" y="192" fill="#a79c8a" font-size="15">Account Resources：Include → 你的帳戶</text>
+<rect x="30" y="208" width="220" height="40" rx="8" fill="#f6821f"/>
+<text x="140" y="234" fill="#1a1409" font-size="15" font-weight="700" text-anchor="middle">Continue to summary</text>
+</svg><div class="cap">示意圖：只加入 Workers AI 的 Read 與 Edit 權限</div></div>
+</div></div></div>
+
+<div class="card"><div class="step"><div class="num">5</div><div>
+<h2>複製 Token（只顯示一次）</h2>
+<p>建立成功後頁面會顯示 Token 本身，按複製。這個 Token 之後不會再顯示，遺失便要在同一頁重新建立一個。</p>
+<div class="fig"><svg viewBox="0 0 640 190" role="img" aria-label="示意圖：複製新建的 Token">
+<rect x="8" y="8" width="624" height="174" rx="10" fill="#1b1815"/>
+<text x="30" y="52" fill="#93b06e" font-size="16" font-weight="700">Token 建立成功</text>
+<rect x="30" y="70" width="440" height="42" rx="7" fill="#171410" stroke="#3a332a"/>
+<text x="46" y="97" fill="#a79c8a" font-size="16">••••••••••••••••••••••••</text>
+<rect x="486" y="70" width="110" height="42" rx="8" fill="#c9a45c"/>
+<text x="541" y="97" fill="#1a1409" font-size="16" font-weight="700" text-anchor="middle">複製</text>
+<text x="30" y="150" fill="#c96a5a" font-size="15">Token 只顯示一次，不要分享給任何人</text>
+</svg><div class="cap">示意圖：複製新建的 Token</div></div>
+</div></div></div>
+
+<div class="card"><div class="step"><div class="num">6</div><div>
+<h2>回到遊戲貼上，驗證入館</h2>
+<p>回到《電子幻夢館》登入頁，按「使用自己的 Cloudflare API」，貼上 Account ID 與 Token，按「驗證並入館」。驗證只會確認 Token 有效並具備 Workers AI 權限，不消耗生成額度。</p>
+</div></div></div>
+
+<div class="card warn"><h2>注意事項</h2>
+<ul>
+<li>Token 等同你帳戶的鑰匙：不要分享、不要貼去其他網站或群組。懷疑外洩時，到 Cloudflare 的 API Tokens 頁刪除該 Token 即可即時失效。</li>
+<li>Token 只存你這部裝置的瀏覽器，登出時會清除；遊戲伺服器不會儲存你的 Token。</li>
+<li>免費額度每日 10,000 Neurons，約可玩一百多回合短篇；用完當日暫停生成，翌日早上八時重置，不會自動收費。</li>
+<li>自定 API 模式下所有存檔只存這部裝置。換手機或清除瀏覽器資料前，先在齒輪選單「存檔管理」匯出存檔，到新裝置匯入。</li>
+</ul></div>
+
+<a class="btn" href="/">返回電子幻夢館</a>
+</div></body></html>`;

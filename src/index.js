@@ -1,5 +1,5 @@
 import { WORLDS } from './worlds.js';
-import { HTML } from './static.js';
+import { HTML, TUTORIAL_HTML } from './static.js';
 import { getWorldBible, bibleContext, customWorldObject, getCustomBible, customSeed, CUSTOM_SPEC_VERSION } from './bible.js';
 
 const REALMS = ['入夢','立足','行遠','凝界','跨海','鎮域','掌局','立規','極境'];
@@ -370,7 +370,7 @@ function publicSave(s) {
 }
 async function worldContext(env, save, action) {
   if (save.custom_world_id) {
-    const c = await env.DB.prepare('SELECT * FROM custom_worlds WHERE id=?').bind(save.custom_world_id).first();
+    const c = save.customWorld || await env.DB.prepare('SELECT * FROM custom_worlds WHERE id=?').bind(save.custom_world_id).first();
     if (c) {
       const { world: w, bible } = getCustomBible(c);
       const doc = bibleContext(w, { chapterIdx: save.state.chapter.idx, location: save.state.location,
@@ -626,11 +626,34 @@ function applyMilestone(state, r, ctx) {
   r.consequences.push('結局已近，但在此界歷練未足（' + ch.turnsInWorld + '/24 回合），故事未肯放行，繼續走完餘下回合');
   return { type: 'held', turnsInWorld: ch.turnsInWorld };
 }
-async function aiTurn(env, save, action, excludeN) {
-  const usage = await getUsage(env);
-  if (usage.neurons >= usage.cap) throw Object.assign(new Error('今日額度已用完，夢境暫時沉睡，明早八時再來。其餘功能照常可用。'), { status: 429 });
+async function cfRestRun(accountId, token, messages, maxTokens) {
+  let res;
+  try {
+    res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/@cf/zai-org/glm-4.7-flash`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+      body: JSON.stringify({ messages, max_tokens: maxTokens, temperature: 0.85,
+        chat_template_kwargs: { enable_thinking: false } }),
+    });
+  } catch { throw Object.assign(new Error('無法連接 Cloudflare，請檢查網絡後再試。'), { status: 502 }); }
+  const j = await res.json().catch(() => null);
+  if (!res.ok || !j?.success) {
+    if (res.status === 401 || res.status === 403)
+      throw Object.assign(new Error('API Token 無效或權限不足，請確認 Token 已加入 Workers AI 權限。'), { status: 401 });
+    if (res.status === 429)
+      throw Object.assign(new Error('你帳戶今日的免費額度已用完，明早八時再來。其餘功能照常可用。'), { status: 429 });
+    throw Object.assign(new Error('夢境一時散亂，請再試一次。'), { status: 502 });
+  }
+  return j.result || {};
+}
+async function aiTurn(env, save, action, excludeN, opts = {}) {
+  const byok = opts.byok || null;
+  if (!byok) {
+    const usage = await getUsage(env);
+    if (usage.neurons >= usage.cap) throw Object.assign(new Error('今日額度已用完，夢境暫時沉睡，明早八時再來。其餘功能照常可用。'), { status: 429 });
+  }
   const ctx = await worldContext(env, save, action);
-  const recent = (await env.DB.prepare('SELECT action, narrative FROM turns WHERE save_id=? AND n<>? ORDER BY n DESC LIMIT 3').bind(save.id, excludeN ?? -1).all()).results.reverse();
+  const recent = opts.recent || (await env.DB.prepare('SELECT action, narrative FROM turns WHERE save_id=? AND n<>? ORDER BY n DESC LIMIT 3').bind(save.id, excludeN ?? -1).all()).results.reverse();
   const storyLen = save.storyLength === 'long' ? 'long' : 'short';
   const messages = buildPrompt(ctx, save, recent, action, storyLen);
   const promptChars = messages.reduce((a, m) => a + m.content.length, 0);
@@ -638,7 +661,9 @@ async function aiTurn(env, save, action, excludeN) {
   for (let attempt = 0; attempt < 2 && !result; attempt++) {
     const msgs = attempt === 0 ? messages : [...messages, { role: 'assistant', content: lastText.slice(0, 500) },
       { role: 'user', content: '上一個輸出不是合法JSON。只輸出符合格式的JSON物件，不要其他文字。/no_think' }];
-    const out = await env.AI.run(env.MODEL || '@cf/zai-org/glm-4.7-flash', { messages: msgs, max_tokens: storyLen === 'long' ? 1900 : 1000, temperature: 0.85, chat_template_kwargs: { enable_thinking: false } });
+    const out = byok
+      ? await cfRestRun(byok.accountId, byok.token, msgs, storyLen === 'long' ? 1900 : 1000)
+      : await env.AI.run(env.MODEL || '@cf/zai-org/glm-4.7-flash', { messages: msgs, max_tokens: storyLen === 'long' ? 1900 : 1000, temperature: 0.85, chat_template_kwargs: { enable_thinking: false } });
     lastText = out?.response || out?.choices?.[0]?.message?.content || out?.result?.response || out?.result?.choices?.[0]?.message?.content || '';
     const u = out?.usage || out?.result?.usage;
     totalNeurons += u?.neurons ?? neuronsFor(promptChars, lastText.length, u).neurons;
@@ -651,7 +676,7 @@ async function aiTurn(env, save, action, excludeN) {
     }
     if (result && (!result.narrative || String(result.narrative).length < 20)) result = null;
   }
-  await addUsage(env, totalNeurons);
+  if (!byok) await addUsage(env, totalNeurons);
   if (!result) throw Object.assign(new Error('夢境一時散亂，請再試一次。'), { status: 502 });
   return { result, neurons: totalNeurons, ctx, storyLen };
 }
@@ -665,9 +690,9 @@ async function recordTurn(env, save, action, narrative, check, consequences) {
   ]);
   save.turn_count = n;
 }
-async function doAiTurn(env, save, action, excludeN) {
-  save.storyLength = (await getProfile(env)).story_length;
-  const { result, neurons, ctx, storyLen } = await aiTurn(env, save, action, excludeN);
+async function doAiTurn(env, save, action, excludeN, opts = {}) {
+  save.storyLength = opts.storyLength || (await getProfile(env)).story_length;
+  const { result, neurons, ctx, storyLen } = await aiTurn(env, save, action, excludeN, opts);
   save.state = applyResult(save.state, result, ctx, save.realm);
   save.state.chapter.turnsInWorld += 1;
   save.state.chapter.turnsInChapter = (save.state.chapter.turnsInChapter || 0) + 1;
@@ -675,7 +700,9 @@ async function doAiTurn(env, save, action, excludeN) {
   let completed = null;
   if (event?.type === 'world_completed') {
     const isCustom = !!save.custom_world_id;
-    const prof = isCustom ? await getProfile(env) : await markWorldCompleted(env, event.worldId);
+    const prof = opts.byok
+      ? byokProfileAfterCompletion(opts.profile, event.worldId, isCustom)
+      : isCustom ? await getProfile(env) : await markWorldCompleted(env, event.worldId);
     const w = WORLDS.find(x => x.id === event.worldId);
     completed = { world_id: event.worldId, world_name: isCustom ? save.world_name : (w?.name || ''),
       starter: !!w?.starter, custom: isCustom,
@@ -771,6 +798,242 @@ async function buildSavePayload(env, save) {
   };
 }
 
+
+// ---------- 自定 Cloudflare API（BYOK）：存檔只在玩家瀏覽器，Worker 無狀態 proxy ----------
+// token 只經 HTTPS 傳入即時使用，不寫 D1、不記錄、不回傳；AI 消耗玩家自己帳戶額度。
+function sanitizeByokProfile(p) {
+  const completed = (Array.isArray(p?.completed_worlds) ? p.completed_worlds : [])
+    .filter(id => WORLDS.some(w => w.id === id)).slice(0, 120);
+  const advanced = completed.some(id => WORLDS.find(w => w.id === id)?.starter);
+  const completedAdvanced = completed.some(id => { const w = WORLDS.find(x => x.id === id); return w && !w.starter; });
+  return { name: str(p?.name, 20), gender: ['男','女','不透露'].includes(p?.gender) ? p.gender : '',
+    prologue_done_at: Math.max(0, Math.round(num(p?.prologue_done_at))),
+    completed_worlds: completed, advanced_unlocked: advanced,
+    custom_unlocked: !!(p?.custom_unlocked || completedAdvanced),
+    last_world_id: str(p?.last_world_id, 20),
+    story_length: p?.story_length === 'long' ? 'long' : 'short' };
+}
+function byokProfileAfterCompletion(profile, worldId, isCustom) {
+  const prof = sanitizeByokProfile(profile);
+  if (!isCustom && worldId && !prof.completed_worlds.includes(worldId)) prof.completed_worlds.push(worldId);
+  const w = WORLDS.find(x => x.id === worldId);
+  if (w && !w.starter) prof.custom_unlocked = true;
+  prof.advanced_unlocked = prof.completed_worlds.some(id => WORLDS.find(x => x.id === id)?.starter);
+  return prof;
+}
+function byokCreds(body) {
+  const accountId = String(body?.account_id || '').trim().toLowerCase();
+  const token = String(body?.token || '').trim();
+  if (!/^[a-f0-9]{32}$/.test(accountId))
+    throw Object.assign(new Error('Account ID 格式不正確，應為 32 位英數字。'), { status: 400 });
+  if (token.length < 20 || token.length > 200 || /\s/.test(token))
+    throw Object.assign(new Error('API Token 格式不正確，請重新複製貼上。'), { status: 400 });
+  return { accountId, token };
+}
+async function verifyByokCreds({ accountId, token }) {
+  let res;
+  try {
+    res = await fetch('https://api.cloudflare.com/client/v4/user/tokens/verify',
+      { headers: { authorization: 'Bearer ' + token } });
+  } catch { throw Object.assign(new Error('無法連接 Cloudflare，請檢查網絡後再試。'), { status: 502 }); }
+  const j = await res.json().catch(() => null);
+  if (!res.ok || !j?.success || j?.result?.status !== 'active')
+    throw Object.assign(new Error('API Token 無效或已失效，請重新建立一個 Token。'), { status: 401 });
+  // 確認 Token 對該帳戶有 Workers AI 權限（只列模型，不消耗生成額度）
+  let res2;
+  try {
+    res2 = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/models/search?per_page=1`,
+      { headers: { authorization: 'Bearer ' + token } });
+  } catch { throw Object.assign(new Error('無法連接 Cloudflare，請檢查網絡後再試。'), { status: 502 }); }
+  if (res2.status === 401 || res2.status === 403)
+    throw Object.assign(new Error('Token 權限不足：請確認已加入 Workers AI 的 Read 與 Edit 權限，並選對帳戶。'), { status: 403 });
+  if (!res2.ok)
+    throw Object.assign(new Error('無法確認 Account ID，請核對後再試。'), { status: 400 });
+  return true;
+}
+function byokSaveFromBody(body) {
+  const raw = body?.save;
+  if (!raw || typeof raw !== 'object') throw Object.assign(new Error('存檔資料不完整。'), { status: 400 });
+  if (JSON.stringify(raw).length > 600000) throw Object.assign(new Error('存檔資料太大。'), { status: 413 });
+  let customWorld = null, customId = null;
+  if (raw.custom_world) {
+    const v = validateDreamworld(raw.custom_world);
+    customId = str(raw.custom_world_id, 60) || ('cw-' + v.seed);
+    customWorld = { id: customId, name: v.name, genre: v.genre, brief: v.brief, doc: v.brief,
+      seed: v.seed, spec_version: v.spec_version, author: v.author,
+      event_freq: 'mid', time_system: 'auto' };
+  }
+  const worldId = customId ? null : (WORLDS.some(w => w.id === raw.world_id) ? raw.world_id : null);
+  if (!worldId && !customId) throw Object.assign(new Error('存檔的世界不存在。'), { status: 400 });
+  const state = sanitizeImportedState(raw.state, customId || worldId);
+  state.worldId = worldId;
+  if (state.chapter) state.chapter.worldId = customId || worldId;
+  seedMemoryFromSummary(state, raw.summary, raw.turn_count);
+  const turnCount = clamp(Math.round(num(raw.turn_count)), 0, 100000);
+  return { id: str(raw.id, 60) || uid(), note: str(raw.note, 30),
+    char_name: str(raw.char_name, 20).trim() || '旅人',
+    gender: ['男','女','不透露'].includes(raw.gender) ? raw.gender : '不透露',
+    world_id: worldId, custom_world_id: customId, customWorld,
+    world_name: customWorld ? customWorld.name : (WORLDS.find(w => w.id === worldId)?.name || ''),
+    summary: str(raw.summary, 1600), turn_count: turnCount, state,
+    realm: clamp(1 + Math.floor(turnCount / 15), 1, 9),
+    realm_name: REALMS[clamp(1 + Math.floor(turnCount / 15), 1, 9) - 1],
+    created_at: Math.max(0, Math.round(num(raw.created_at, Date.now()))),
+    updated_at: Date.now() };
+}
+function byokPublicSave(s) {
+  return { ...publicSave(s), summary: s.summary || '',
+    custom_world: s.customWorld ? dreamworldPayload(s.customWorld) : null };
+}
+function byokOpeningTurn(save, narrative, options) {
+  return { n: 0, action: '', narrative, check: {}, consequences: [], state: save.state };
+}
+async function handleByok(path, body, env) {
+  if (path === '/api/byok/verify') {
+    await verifyByokCreds(byokCreds(body));
+    return json({ ok: true });
+  }
+  if (path === '/api/byok/propose') {
+    const exclude = (Array.isArray(body.exclude) ? body.exclude : []).map(x => str(x, 20)).filter(Boolean);
+    return json({ world: gateCard(pickRandomStarter(exclude)) });
+  }
+  if (path === '/api/byok/create') {
+    const prof = sanitizeByokProfile(body.profile);
+    const world = body.world_id ? WORLDS.find(w => w.id === body.world_id) : null;
+    let custom = null;
+    if (body.custom_world) {
+      if (!prof.custom_unlocked)
+        return err('自訂世界尚未開啟：完成至少一個進階世界主線十二章，才可創造、匯入與遊玩自訂世界。', 403);
+      const v = validateDreamworld(body.custom_world);
+      custom = { id: str(body.custom_world_id, 60) || ('cw-' + v.seed), name: v.name, genre: v.genre,
+        brief: v.brief, doc: v.brief, seed: v.seed, spec_version: v.spec_version, author: v.author,
+        event_freq: 'mid', time_system: 'auto' };
+    }
+    if (!world && !custom) return err('請先選一個世界。');
+    if (!custom && !prof.advanced_unlocked && !world.starter)
+      return err('進階世界尚未開啟：第一次遊戲必須先由 14 個起始世界開始，至少完成一個起始世界主線十二章，才可進入進階世界。', 403);
+    const names = ['沈行舟','陸青禾','顧長風','蘇晚晴','謝無咎','林照夜'];
+    const charName = str(body.char_name, 20).trim() || prof.name || names[Math.floor(Math.random() * names.length)];
+    const gender = ['男','女','不透露'].includes(body.gender) ? body.gender : (prof.gender || '不透露');
+    const state = initialState(world, custom);
+    const open = openingScene(world, custom, charName, state);
+    state.options = open.options;
+    const save = { id: uid(), note: '', char_name: charName, gender,
+      world_id: world?.id || null, custom_world_id: custom?.id || null, customWorld: custom,
+      world_name: world?.name || custom.name, summary: '', turn_count: 0, state,
+      realm: 1, realm_name: REALMS[0], created_at: Date.now(), updated_at: Date.now() };
+    return json({ id: save.id, save: byokPublicSave(save), turn: byokOpeningTurn(save, open.narrative, open.options) });
+  }
+  if (path === '/api/byok/reset' || path === '/api/byok/restart') {
+    const prof = sanitizeByokProfile(body.profile);
+    const prev = byokSaveFromBody(body);
+    let world = null, custom = null;
+    if (path === '/api/byok/restart') {
+      world = prev.world_id ? WORLDS.find(w => w.id === prev.world_id) : null;
+      custom = prev.customWorld;
+    } else {
+      world = body.world_id ? WORLDS.find(w => w.id === body.world_id) : null;
+      if (body.world_id && !world) return err('世界不存在。', 404);
+      if (!world) world = pickRandomStarter([prof.last_world_id, prev.state.worldId].filter(Boolean));
+      if (!prof.advanced_unlocked && !world.starter)
+        return err('進階世界尚未開啟：重置也要先由起始世界開始，完成一個起始世界十二章，進階世界才會開啟。', 403);
+    }
+    const state = initialState(world, custom);
+    const open = openingScene(world, custom, prev.char_name, state);
+    state.options = open.options;
+    const save = { ...prev, world_id: world?.id || null, custom_world_id: custom?.id || null,
+      customWorld: custom, world_name: world?.name || custom.name, summary: '', turn_count: 0,
+      state, realm: 1, realm_name: REALMS[0], updated_at: Date.now() };
+    return json({ ok: true, world: world ? gateCard(world) : null,
+      save: byokPublicSave(save), turn: byokOpeningTurn(save, open.narrative, open.options) });
+  }
+  if (path === '/api/byok/travel' || path === '/api/byok/travel-custom') {
+    const prof = sanitizeByokProfile(body.profile);
+    const save = byokSaveFromBody(body);
+    let target = null, custom = null;
+    if (path === '/api/byok/travel') {
+      target = WORLDS.find(w => w.id === body.world_id);
+      if (!target) return err('世界不存在。', 404);
+      if (!prof.advanced_unlocked && !target.starter)
+        return err('進階世界尚未開啟：至少完成一個起始世界主線十二章，才可跨界前往進階世界。', 403);
+      if (save.state.worldId === target.id) return err('你已經在這個世界。');
+    } else {
+      if (!prof.custom_unlocked)
+        return err('自訂世界尚未開啟：完成至少一個進階世界主線十二章，才可前往自訂世界。', 403);
+      const v = validateDreamworld(body.custom_world || '');
+      custom = { id: str(body.custom_world_id, 60) || ('cw-' + v.seed), name: v.name, genre: v.genre,
+        brief: v.brief, doc: v.brief, seed: v.seed, spec_version: v.spec_version, author: v.author,
+        event_freq: 'mid', time_system: 'auto' };
+      if (save.custom_world_id === custom.id) return err('你已經在這個自訂世界。');
+    }
+    const eff = target || getCustomBible(custom).world;
+    const bible = target ? getWorldBible(target) : getCustomBible(custom).bible;
+    const fare = 20 + eff.danger * 5;
+    if (save.state.money < fare) return err(`船資需要 ${fare} 界幣，你只有 ${save.state.money}。先在故事裡接委託賺錢。`);
+    save.state.money -= fare;
+    archiveWorldLine(save.state, save.state.worldId || save.custom_world_id, save.world_name);
+    save.state.worldId = target ? target.id : null;
+    save.world_id = target ? target.id : null;
+    save.custom_world_id = custom ? custom.id : null;
+    save.customWorld = custom;
+    save.world_name = eff.name;
+    save.state.location = bible.places[0].name;
+    save.state.arena = null;
+    save.state.chapter = { worldId: target ? target.id : custom.id, idx: 1, turnsInWorld: 0,
+      turnsInChapter: 0, done: target ? prof.completed_worlds.includes(target.id) : false, version: 12 };
+    save.state.chapterSummaries = [];
+    for (const r of (eff.rep || [])) if (!(r in save.state.reputation)) save.state.reputation[r] = 0;
+    save.state.options = ['先摸清此界的規矩', '找本地人打聽消息', '找地方落腳休整', '主動捲入眼前事件'];
+    const narrative = target
+      ? `跨界門在身後合上，${save.char_name}踏入${target.name}（${target.domain}），站在${bible.places[0].name}。${target.hook}\n你學過的技能、背包裡的物品、同伴與恩怨都還在。這裡的規矩要重新適應：${target.rule}\n主線第一章「${bible.mainline[0].title}」展開。`
+      : `跨界門在身後合上，${save.char_name}踏入自訂幻夢「${custom.name}」，站在${bible.places[0].name}。${eff.hook}\n你學過的技能、背包裡的物品、同伴與恩怨都還在。這裡的規矩要重新適應：${eff.rule}\n主線第一章「${bible.mainline[0].title}」展開。`;
+    save.turn_count += 1; save.updated_at = Date.now();
+    const turn = { n: save.turn_count,
+      action: target ? `跨界前往${target.name}（船資 ${fare} 界幣）` : `跨界前往自訂世界「${custom.name}」（船資 ${fare} 界幣）`,
+      narrative, check: {}, consequences: [`船資 -${fare} 界幣`, '已學技能、背包物品、同伴、恩怨全部保留'],
+      state: save.state };
+    return json({ ok: true, save: byokPublicSave(save), turn });
+  }
+  if (path === '/api/byok/custom') {
+    const prof = sanitizeByokProfile(body.profile);
+    if (!prof.custom_unlocked)
+      return err('自訂世界尚未開啟：完成至少一個進階世界主線十二章，才可創造、匯入與遊玩自訂世界。', 403);
+    const v = validateDreamworld(body.payload ?? body.code ??
+      { format: 'ddt-dreamworld', version: 1, name: body.name, genre: body.genre, brief: body.brief,
+        author: str(body.author || prof.name, 30) });
+    const id = 'cw-' + v.seed;
+    const { bible } = getCustomBible({ id, ...v });
+    const payload = dreamworldPayload({ ...v, seed: v.seed }, v.author);
+    const code = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(payload))))
+      .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return json({ ok: true, id, name: v.name, genre: v.genre, brief: v.brief,
+      seed: v.seed, author: v.author, payload, code,
+      generated: { char_count: bible.charCount, characters: bible.characters.length, chapters: bible.mainline.length } });
+  }
+  if (path === '/api/byok/turn') {
+    const creds = byokCreds(body);
+    const prof = sanitizeByokProfile(body.profile);
+    const save = byokSaveFromBody(body);
+    const action = str(body.action, 500).trim();
+    if (!action) return err('行動不可空白。');
+    const recent = (Array.isArray(body.recent) ? body.recent : []).slice(-3)
+      .map(t => ({ action: str(t.action, 500), narrative: str(t.narrative, 4000) }));
+    const { result, completed, story_length, narrative_chars } = await doAiTurn(env, save, action, undefined,
+      { byok: creds, recent, profile: prof, storyLength: body.story_length === 'long' ? 'long' : 'short' });
+    save.turn_count += 1; save.updated_at = Date.now();
+    save.realm = clamp(1 + Math.floor(save.turn_count / 15), 1, 9);
+    save.realm_name = REALMS[save.realm - 1];
+    const turn = { n: save.turn_count, action, narrative: str(result.narrative, 4000),
+      check: result.check || {},
+      consequences: (result.consequences || []).map(c => str(c, 160)).slice(0, 10),
+      state: save.state };
+    return json({ ok: true, save: byokPublicSave(save), turn, completed, story_length, narrative_chars,
+      profile: completed ? byokProfileAfterCompletion(prof, completed.world_id, completed.custom) : prof,
+      usage: { byok: true } });
+  }
+  return err('找不到這個入口。', 404);
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -794,6 +1057,7 @@ export default {
           'cache-control': 'public, max-age=604800, immutable' } });
       } catch { return new Response('not found', { status: 404 }); }
     }
+    if (path === '/tutorial-api') return new Response(TUTORIAL_HTML, { headers: { 'content-type': 'text/html; charset=utf-8' } });
     if (!path.startsWith('/api/')) return new Response(HTML, { headers: { 'content-type': 'text/html; charset=utf-8' } });
     await ensureSchema(env);
     if (path === '/api/admin/world-image' && req.method === 'POST') {
@@ -834,6 +1098,9 @@ export default {
         return json({ ok: true }, 200, { 'set-cookie': `qj_session=${exp}.${sig}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000` });
       }
       if (path === '/api/logout') return json({ ok: true }, 200, { 'set-cookie': 'qj_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0' });
+      if (path === '/api/public/worlds' && req.method === 'GET')
+        return json({ worlds: WORLDS.map(publicWorld), count: WORLDS.length });
+      if (path.startsWith('/api/byok/') && req.method === 'POST') return await handleByok(path, body, env);
       if (!(await authed(req, env))) return err('未登入。', 401);
 
       if (path === '/api/worlds') {

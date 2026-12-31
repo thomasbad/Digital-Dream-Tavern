@@ -554,6 +554,76 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
      JSON.stringify(after.turns.at(-1).consequences).includes('額外獲得 100 界幣'),
      '完成全界獎勵60+額外100界幣');
 }
+
+// 自定 Cloudflare API（BYOK）：無 PIN、假 token 錯誤、真格式 token 經 proxy 回合、唔寫 D1 存檔
+{
+  const savesBefore = tables.saves.length;
+  const usageBefore = JSON.stringify(tables.usage);
+  globalThis.fetch = async (url, opts = {}) => {
+    const auth = (opts.headers && opts.headers.authorization) || '';
+    const good = auth === 'Bearer valid-token-1234567890';
+    const reply = (status, obj) => ({ ok: status < 300, status, json: async () => obj });
+    if (String(url).includes('/user/tokens/verify'))
+      return good ? reply(200, { success: true, result: { status: 'active' } })
+                  : reply(401, { success: false, errors: [{ message: 'Invalid API Token' }] });
+    if (String(url).includes('/ai/models/search'))
+      return good ? reply(200, { success: true, result: [] }) : reply(403, { success: false });
+    if (String(url).includes('/ai/run/')) {
+      if (!good) return reply(401, { success: false });
+      const payload = JSON.parse(opts.body);
+      const user = payload.messages[payload.messages.length - 1].content;
+      const action = (user.match(/【玩家行動】([^\n]*)/) || [])[1] || '';
+      if (payload.chat_template_kwargs?.enable_thinking !== false) throw new Error('byok enable_thinking');
+      return reply(200, { success: true, result: { response: JSON.stringify(aiResult(action)),
+        usage: { neurons: 35, prompt_tokens: 2000, completion_tokens: 600 } } });
+    }
+    throw new Error('unexpected fetch ' + url);
+  };
+  const acct = 'a'.repeat(32);
+  const noPin = await worker.fetch(new Request('https://x/api/byok/verify', { method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ account_id: acct, token: 'valid-token-1234567890' }) }), env);
+  ok(noPin.status === 200, 'BYOK驗證唔使PIN');
+  const badTok = await worker.fetch(new Request('https://x/api/byok/verify', { method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ account_id: acct, token: 'fake-token-12345678901' }) }), env);
+  ok(badTok.status === 401, 'BYOK假token 401');
+  const badAcct = await worker.fetch(new Request('https://x/api/byok/verify', { method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ account_id: 'xyz', token: 'valid-token-1234567890' }) }), env);
+  ok(badAcct.status === 400, 'BYOK Account ID格式錯誤400');
+  const pubWorlds = await worker.fetch(new Request('https://x/api/public/worlds'), env);
+  const pubJson = await pubWorlds.json();
+  ok(pubWorlds.status === 200 && pubJson.count === 95 && !JSON.stringify(pubJson).includes('mainline'),
+    '公開世界列表95界無劇透');
+  const tut = await worker.fetch(new Request('https://x/tutorial-api'), env);
+  const tutText = await tut.text();
+  ok(tut.status === 200 && tutText.includes('如何取得 API Key') && tutText.includes('Workers AI')
+     && tutText.includes('示意圖'), '圖文教學頁200');
+  const byokCreate = await worker.fetch(new Request('https://x/api/byok/create', { method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ world_id: 's01', char_name: '自定旅人', gender: '不透露',
+      profile: { name: '自定旅人', gender: '不透露', completed_worlds: [] } }) }), env);
+  const bc = await byokCreate.json();
+  ok(byokCreate.status === 200 && bc.save.state.skills.length === 0 && bc.turn.n === 0,
+    'BYOK開局回傳存檔+開局回合');
+  const byokTurn = await worker.fetch(new Request('https://x/api/byok/turn', { method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ account_id: acct, token: 'valid-token-1234567890',
+      save: bc.save, action: 'LEARN 跟船工學辨潮步，拾起粗繩', recent: [bc.turn],
+      story_length: 'short', profile: { completed_worlds: [] } }) }), env);
+  const bt = await byokTurn.json();
+  ok(byokTurn.status === 200 && bt.turn.n === 1 && bt.save.state.skills.length === 1
+     && bt.usage.byok === true, 'BYOK回合經玩家token proxy成功');
+  ok(tables.saves.length === savesBefore, 'BYOK唔寫館主D1存檔');
+  ok(JSON.stringify(tables.usage) === usageBefore, 'BYOK唔計館主每日額度');
+  const byokBadTurn = await worker.fetch(new Request('https://x/api/byok/turn', { method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ account_id: acct, token: 'fake-token-12345678901',
+      save: bc.save, action: '觀察', recent: [], profile: {} }) }), env);
+  ok(byokBadTurn.status === 401, 'BYOK假token回合401唔洩漏');
+  delete globalThis.fetch;
+}
 const worlds = await call('/api/worlds');
 ok(worlds.j.count === 95 && worlds.j.advanced_unlocked, '95界+解鎖狀態');
 console.log(fail ? `mock FAIL (${fail})` : 'mock ALL PASS');

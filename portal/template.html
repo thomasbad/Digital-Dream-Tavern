@@ -6,9 +6,21 @@
 <title>電子幻夢館｜九十五界，任你入夢</title>
 <meta name="description" content="電子幻夢館：小說式敘事文字冒險。九十五個世界、十二章主線、技能與行囊全靠際遇，跨界保留一切。">
 <link rel="icon" href="/img/portal/logo-full?v=3">
+<link rel="canonical" href="https://dreamtavern.party/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="電子幻夢館">
+<meta property="og:title" content="電子幻夢館｜九十五界，任你入夢">
+<meta property="og:description" content="小說式敘事文字冒險。九十五個世界、十二章主線、技能與行囊全靠際遇，跨界保留一切。">
+<meta property="og:url" content="https://dreamtavern.party/">
+<meta property="og:image" content="https://dreamtavern.party/img/portal/hero">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#07080a">
 <style>
 :root{--bg:#07080a;--panel:#0e1013;--line:#2a2d33;--yellow:#fcee0a;--cyan:#00f0ff;--red:#ff2a4d;--gold:#d8a93c;--text:#f2ead8;--muted:#a89f8d}
 *{box-sizing:border-box;margin:0;padding:0}
+.srOnly{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.rain,.logoFull{animation:none}.enter,.toTop{transition:none}}
 html{scroll-behavior:smooth}
 body{background:#05070a url(/img/portal/bg?v=3) center/cover fixed no-repeat;color:var(--text);font-family:"Noto Serif TC","Songti TC","PMingLiU",serif;line-height:1.8;-webkit-text-size-adjust:100%}
 .hero{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 0 64px;overflow:hidden;background:linear-gradient(180deg,rgba(5,7,10,.25),rgba(5,7,10,.88) 78%)}
@@ -20,7 +32,7 @@ body{background:#05070a url(/img/portal/bg?v=3) center/cover fixed no-repeat;col
 @keyframes rainFall{from{background-position:0 -120px}to{background-position:-32px 120px}}
 h1{font-size:clamp(44px,11vw,88px);letter-spacing:.14em;margin:18px 0 4px;color:#fff;text-shadow:0 0 18px rgba(252,238,10,.65),3px 3px 0 rgba(255,42,77,.55),-3px -2px 0 rgba(0,240,255,.45)}
 .slogan{font-size:clamp(16px,4.4vw,22px);color:var(--yellow);letter-spacing:.3em;margin-bottom:34px}
-.enter{display:inline-block;background:var(--yellow);color:#0a0a0a;font-weight:900;font-size:clamp(20px,5.4vw,26px);letter-spacing:.22em;text-decoration:none;padding:16px 46px 16px 52px;clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px);box-shadow:0 0 34px rgba(252,238,10,.45);transition:transform .15s,box-shadow .15s}
+.enter{display:inline-block;max-width:92vw;background:var(--yellow);color:#0a0a0a;font-weight:900;font-size:clamp(20px,5.4vw,26px);letter-spacing:.22em;text-decoration:none;padding:16px 46px 16px 52px;clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px);box-shadow:0 0 34px rgba(252,238,10,.45);transition:transform .15s,box-shadow .15s}
 .enter:hover,.enter:active{transform:translateY(-2px);box-shadow:0 0 54px rgba(252,238,10,.75)}
 .hero .note{margin-top:18px;color:var(--muted);font-size:14px;letter-spacing:.12em}
 section{max-width:880px;margin:0 auto;padding:56px 22px;background:linear-gradient(180deg,rgba(5,7,10,.72),rgba(5,7,10,.82));backdrop-filter:blur(2px)}
@@ -28,7 +40,7 @@ section{max-width:880px;margin:0 auto;padding:56px 22px;background:linear-gradie
 h2{font-size:clamp(26px,6.4vw,38px);letter-spacing:.1em;margin-bottom:16px}
 h2 .y{color:var(--yellow)}
 p.lead{color:#d9d0ba;font-size:17px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:26px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:16px;margin-top:26px}
 .card{background:rgba(14,16,19,.92);border:1px solid var(--line);border-top:3px solid var(--yellow);padding:20px}
 .card:nth-child(2){border-top-color:var(--cyan)}
 .card:nth-child(3){border-top-color:var(--red)}
@@ -63,7 +75,7 @@ footer{border-top:1px solid var(--line);padding:26px 22px 40px;text-align:center
 .wSearch{flex:1;min-width:180px;background:#0b0e12;border:1px solid rgba(0,240,255,.4);color:var(--text);padding:10px 14px;font:inherit;font-size:15px;border-radius:0;outline:none}
 .wSearch:focus{border-color:var(--cyan);box-shadow:0 0 14px rgba(0,240,255,.35)}
 .wCount{color:var(--cyan);font-size:13px;letter-spacing:.2em}
-.wGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(255px,1fr));gap:18px;margin-top:18px}
+.wGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(255px,100%),1fr));gap:18px;margin-top:18px}
 .wCard{background:linear-gradient(180deg,rgba(0,240,255,.06),rgba(10,12,16,.96) 42%);border:1px solid rgba(0,240,255,.32);clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px);overflow:hidden;display:flex;flex-direction:column}
 .wCard .npcImg{position:relative;aspect-ratio:4/3;overflow:hidden;background:#0b0e12}
 .wCard .npcImg img{width:100%;height:100%;object-fit:cover;object-position:top center;display:block;filter:saturate(1.08)}
@@ -84,11 +96,14 @@ footer{border-top:1px solid var(--line);padding:26px 22px 40px;text-align:center
 .kofi:hover{background:rgba(216,169,60,.16)}
 .leadFinal{margin-bottom:30px}
 .toTop{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));z-index:60;width:52px;height:52px;border-radius:50%;border:1px solid var(--yellow);background:rgba(7,8,10,.86);color:var(--yellow);font-size:22px;line-height:1;cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,.55),0 0 16px rgba(252,238,10,.25);opacity:0;pointer-events:none;transform:translateY(8px);transition:opacity .25s,transform .25s}
-.toTop.show{opacity:1;pointer-events:auto;transform:none}
+.toTop{visibility:hidden}
+.toTop.show{opacity:1;pointer-events:auto;transform:none;visibility:visible}
+@media(max-width:380px){.enter{padding:14px 22px 14px 28px;letter-spacing:.14em}.slogan{letter-spacing:.18em}section{padding:44px 16px}}
 </style>
 </head>
 <body>
 <header class="hero">
+  <h1 class="srOnly">電子幻夢館</h1>
   <img class="heroImg" src="/img/portal/hero?v=3" alt="窗邊床上戴著電子儀器入睡的人，窗外是落雨的香港式霓虹城市">
   <div class="rain" aria-hidden="true"></div>
   <img class="logoFull" src="/img/portal/logo-full?v=3" alt="電子幻夢館">
@@ -127,13 +142,13 @@ footer{border-top:1px solid var(--line);padding:26px 22px 40px;text-align:center
     <div class="stat"><b>12</b><span>每界主線章數</span></div>
   </div>
   <div class="wTools">
-    <div class="wTabs" role="tablist">
-      <button data-tab="starter" class="on">起步十四界</button>
-      <button data-tab="advanced">星海八十一界</button>
-      <button data-tab="all">全部九十五界</button>
+    <div class="wTabs" role="group" aria-label="世界分類">
+      <button data-tab="starter" class="on" aria-pressed="true">起步十四界</button>
+      <button data-tab="advanced" aria-pressed="false">星海八十一界</button>
+      <button data-tab="all" aria-pressed="false">全部九十五界</button>
     </div>
     <input class="wSearch" id="wSearch" type="search" placeholder="搜尋世界、題材或引路人…" aria-label="搜尋世界">
-    <span class="wCount" id="wCount"></span>
+    <span class="wCount" id="wCount" aria-live="polite"></span>
   </div>
   <div class="wGrid" id="wGrid"></div>
   <button class="wMore" id="wMore" hidden>顯示更多世界</button>
@@ -169,7 +184,7 @@ footer{border-top:1px solid var(--line);padding:26px 22px 40px;text-align:center
   <a class="enter" href="https://play.dreamtavern.party">體驗電子幻夢</a>
 </section>
 
-<footer>電子幻夢館 · 九十五界 · 任你入夢<br><a class="kofi" href="https://ko-fi.com/mkaaa" target="_blank" rel="noopener">☕ 請館主喝杯咖啡</a><br><a href="/privacy">私隱政策</a> · <a href="/terms">使用條款</a></footer>
+<footer>電子幻夢館 · 九十五界 · 任你入夢 · v1.3.5<br><a class="kofi" href="https://ko-fi.com/mkaaa" target="_blank" rel="noopener">☕ 請館主喝杯咖啡</a><br><a href="/privacy">私隱政策</a> · <a href="/terms">使用條款</a></footer>
 <button class="toTop" id="toTop" aria-label="返回頂部" title="返回頂部">↑</button>
 
 <script>
@@ -198,8 +213,8 @@ function renderWorlds(){
  document.getElementById('wMore').hidden=list.length<=wShown}
 document.querySelectorAll('.wTabs button').forEach(function(b){
  b.addEventListener('click',function(){
-  document.querySelectorAll('.wTabs button').forEach(function(x){x.classList.remove('on')});
-  b.classList.add('on');wTab=b.dataset.tab;wShown=24;renderWorlds()})});
+  document.querySelectorAll('.wTabs button').forEach(function(x){x.classList.remove('on');x.setAttribute('aria-pressed','false')});
+  b.classList.add('on');b.setAttribute('aria-pressed','true');wTab=b.dataset.tab;wShown=24;renderWorlds()})});
 var wSearchTimer=null;
 document.getElementById('wSearch').addEventListener('input',function(){
  clearTimeout(wSearchTimer);wSearchTimer=setTimeout(function(){wShown=24;renderWorlds()},120)});
@@ -208,7 +223,7 @@ renderWorlds();
 var toTop=document.getElementById('toTop');
 function syncToTop(){toTop.classList.toggle('show',window.scrollY>600)}
 window.addEventListener('scroll',syncToTop,{passive:true});syncToTop();
-toTop.addEventListener('click',function(){window.scrollTo({top:0,behavior:'smooth'})});
+toTop.addEventListener('click',function(){var rm=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;window.scrollTo({top:0,behavior:rm?'auto':'smooth'})});
 </script>
 </body>
 </html>

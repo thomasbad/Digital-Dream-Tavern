@@ -152,8 +152,8 @@ ok(!deploySrc.includes('"pin": pin') && !deploySrc.includes('"secret": session_s
       body: JSON.stringify({ pin: longPin.slice(0, 64) }) }), envLong);
   ok(rLongBad.status === 401, '截斷版長咒語唔入得（證明無截斷比對）');
   const gameDeploy = readFileSync(new URL('../scripts/deploy.py', import.meta.url), 'utf8');
-  ok(gameDeploy.includes('ENABLE_WORKERS_DEV = "--enable-workers-dev" in sys.argv')
-     && portalSrc.includes('ENABLE_WORKERS_DEV = "--enable-workers-dev" in sys.argv'),
+  ok(gameDeploy.includes('"--enable-workers-dev" in sys.argv')
+     && portalSrc.includes('"--enable-workers-dev" in sys.argv'),
      '兩個部署腳本預設停用 workers.dev');
 }
 
@@ -241,6 +241,120 @@ ok(!deploySrc.includes('"pin": pin') && !deploySrc.includes('"secret": session_s
      '入口CSP img-src self+同源代理白名單');
   const buildSrc = readFileSync(new URL('../scripts/build-portal.py', import.meta.url), 'utf8');
   ok(buildSrc.includes('<\\/') || buildSrc.includes('</'), 'build-portal有script跳脫處理');
+}
+
+// 登入頁法律連結 + CSP 唔擋外部錨點導航（form-action 只管表單）
+{
+  const r = await req('/');
+  const csp = r.headers.get('content-security-policy') || '';
+  ok(APP_JS.includes('https://dreamtavern.party/privacy')
+     && APP_JS.includes('https://dreamtavern.party/terms')
+     && APP_JS.includes('rel="noopener noreferrer"'), '登入頁私隱/條款外連 noopener');
+  ok(!csp.includes('navigate-to') && csp.includes("form-action 'self'")
+     && csp.includes("default-src 'self'"), 'CSP 無 navigate-to 擋法律頁外連');
+  ok(portalSrc.includes('查閱') && portalSrc.includes('資料可攜')
+     && portalSrc.includes('監管機構') && portalSrc.includes('localStorage'),
+     '私隱政策含權利/投訴/本地儲存');
+  ok(portalSrc.includes('責任上限') && portalSrc.includes('SLA')
+     && portalSrc.includes('以適用法律為準') && portalSrc.includes('提防受騙'),
+     '使用條款含責任上限/無SLA/準據法/防騙');
+}
+
+// 15. 第四輪：跨站面/入口代理/部署腳本/資產hash
+{
+  const { execFileSync } = await import('node:child_process');
+  const root = new URL('..', import.meta.url).pathname;
+  // 部署腳本 --check 本地驗證（唔掂 live）
+  for (const [cmd, label] of [
+      [['scripts/deploy.py', '--check'], '遊戲部署--check'],
+      [['portal/deploy.py', '--check'], '入口部署--check'],
+      [['scripts/upload-world-images.py', '--check'], '圖片上傳--check'],
+      [['scripts/build-portal.py'], 'build-portal']]) {
+    let out = '';
+    try { out = execFileSync('python3', cmd, { cwd: root, encoding: 'utf8' }); } catch (e) { out = ''; }
+    ok(out.includes('check ok') || out.includes('built'), label + ' 本地驗證通過');
+  }
+  const common = readFileSync(new URL('../scripts/cf_common.py', import.meta.url), 'utf8');
+  const uploadSrc = readFileSync(new URL('../scripts/upload-world-images.py', import.meta.url), 'utf8');
+  ok(common.includes('"isError":true') && common.includes('CF_ACCOUNT_ID')
+     && common.includes('accounts_{var}')
+     && common.includes('exactly one Cloudflare account'),
+     '部署共用模組：isError唔靜默成功+單帳戶守衛+變量唔重複宣告');
+  ok(deploySrc.includes('mtime=0') && portalSrc.includes('mtime=0')
+     && uploadSrc.includes('mtime=0'), '部署payload gzip mtime=0 hash可重現');
+  ok(!uploadSrc.includes('"token": token') && uploadSrc.includes('crypto.getRandomValues')
+     && uploadSrc.includes('workers_dev_disabled') && uploadSrc.includes('MAX_B64'),
+     '上傳token唔入staging+清理關workers.dev+預檢大小');
+  // 遊戲跨站面
+  const fav = await req('/favicon.ico');
+  ok(fav.status === 302 && (fav.headers.get('location') || '') === '/img/portal/logo-full',
+     'favicon轉址去logo唔回HTML');
+  const robots = await req('/robots.txt');
+  ok(robots.status === 200 && (await robots.text()).includes('Disallow: /'), '遊戲robots.txt');
+  for (const path of ['/assets/nope.js', '/img/world/zz', '/oauth/nope', '/x.png']) {
+    const r = await req(path);
+    ok(r.status === 404 && (r.headers.get('cache-control') || '') === 'no-store',
+       '未知路徑404+no-store ' + path);
+  }
+  const shell2 = await req('/');
+  const csp2 = shell2.headers.get('content-security-policy') || '';
+  ok(csp2.includes("img-src 'self' data:;") && !csp2.includes('play.dreamtavern.party'),
+     '遊戲CSP img-src收緊做self+data');
+  ok((await shell2.text()).includes('rel="icon"'), '遊戲shell有favicon連結');
+  // 入口 Worker mock 模擬（--print-worker 生成源碼，mock 上游 fetch）
+  const workerSrc = execFileSync('python3', ['portal/deploy.py', '--print-worker'],
+    { cwd: root, encoding: 'utf8' });
+  const portalWorker = (await import('data:text/javascript;base64,'
+    + Buffer.from(workerSrc).toString('base64'))).default;
+  const preq = (path, opts) => portalWorker.fetch(
+    new Request('https://dreamtavern.party' + path, opts));
+  const home = await preq('/');
+  const homeHtml = await home.text();
+  ok(home.status === 200 && homeHtml.includes('<h1 class="srOnly">電子幻夢館</h1>')
+     && homeHtml.includes('rel="canonical"') && homeHtml.includes('og:image')
+     && homeHtml.includes('v1.3.5') && !homeHtml.includes('role="tablist"')
+     && homeHtml.includes('aria-pressed="true"'),
+     '入口首頁h1/canonical/OG/版本/tab aria');
+  const cssAsset = homeHtml.match(/\/assets\/portal\.css\?v=([0-9a-f]{16})/);
+  ok(!!cssAsset, '入口CSS帶內容hash版本');
+  const cssRes = await preq('/assets/portal.css?v=' + cssAsset[1]);
+  ok((cssRes.headers.get('cache-control') || '').includes('immutable')
+     && (await cssRes.text()).includes('prefers-reduced-motion'),
+     '入口資產hash immutable+reduced-motion');
+  for (const [path, loc] of [['/index.html', '/'], ['/privacy/', '/privacy'], ['/terms/', '/terms']]) {
+    const r = await preq(path);
+    ok(r.status === 301 && r.headers.get('location') === loc, '入口正規化轉址 ' + path);
+  }
+  const priv = await preq('/privacy');
+  ok(priv.status === 200 && (await priv.text()).includes('版本 v1.3.5'), '私隱政策版本同步v1.3.5');
+  const p404 = await preq('/nope');
+  ok(p404.status === 404 && p404.headers.get('cache-control') === 'no-store', '入口404 no-store');
+  const probots = await preq('/robots.txt');
+  ok(probots.status === 200 && (await probots.text()).includes('Allow: /'), '入口robots.txt');
+  // 圖片代理：200/304/上游404/上游故障，mock fetch 唔掂 live
+  const realFetch2 = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    if (String(url).includes('/img/npc/s01'))
+      return opts.headers['if-none-match'] === '"e1"'
+        ? new Response(null, { status: 304, headers: { etag: '"e1"' } })
+        : new Response('webpbytes', { status: 200, headers: { etag: '"e1"' } });
+    if (String(url).includes('/img/npc/s02')) throw new Error('upstream down');
+    return new Response('not found', { status: 404 });
+  };
+  const pimg = await preq('/img/npc/s01?v=3');
+  ok(pimg.status === 200 && pimg.headers.get('content-type') === 'image/webp'
+     && pimg.headers.get('cache-control') === 'public, max-age=3600'
+     && pimg.headers.get('etag') === '"e1"', '入口圖代理200+1小時快取+ETag');
+  const p304 = await preq('/img/npc/s01', { headers: { 'if-none-match': '"e1"' } });
+  ok(p304.status === 304, '入口圖代理轉發ETag回304');
+  const pUp404 = await preq('/img/npc/w99');
+  ok(pUp404.status === 404 && pUp404.headers.get('cache-control') === 'no-store'
+     && (pUp404.headers.get('content-type') || '').includes('text/plain'),
+     '入口圖代理上游404唔轉發上游body');
+  const p502 = await preq('/img/npc/s02');
+  ok(p502.status === 502 && p502.headers.get('cache-control') === 'no-store',
+     '入口圖代理上游故障回502唔500');
+  globalThis.fetch = realFetch2;
 }
 
 console.log(fail ? `\n${fail} FAIL` : '\nALL PASS');

@@ -142,6 +142,21 @@ if (elderRatio > 0.08) { console.error('FAIL 老人比例過高'); fail++; }
   const mastery = judgeWorldEnding(sys, baseState,
     { factionRep: {}, playMetric: 90, choiceTags: {}, tabooBroken: 0 });
   if (mastery.id !== 'ending-mastery') { console.error('FAIL 玩法結局判定'); fail++; }
+  // 第5輪結局邊界：達標優先過未達標（標籤刷量唔可以蓋過已達標勢力）
+  const qualFirst = judgeWorldEnding(sys,
+    { virtues: { benevolence: 29 }, charStates: {}, companions: [] },
+    { factionRep: { [sys.factions[0].name]: 30 }, playMetric: 0,
+      choiceTags: { '慈悲': 99 }, tabooBroken: 0 });
+  if (qualFirst.id !== 'ending-faction-1') { console.error('FAIL 結局達標優先/標籤封頂'); fail++; }
+  // 未達標時按相對進度：玩法79/80 近達標贏勢力29/30
+  const nearMastery = judgeWorldEnding(sys, baseState,
+    { factionRep: { [sys.factions[0].name]: 29 }, playMetric: 79, choiceTags: {}, tabooBroken: 0 });
+  if (nearMastery.id !== 'ending-mastery') { console.error('FAIL 結局未達標相對進度'); fail++; }
+  // 有同伴即羈絆達標，贏未達標玩法79
+  const bondQual = judgeWorldEnding(sys,
+    { virtues: {}, charStates: {}, companions: [{ name: '同伴甲' }] },
+    { factionRep: {}, playMetric: 79, choiceTags: {}, tabooBroken: 0 });
+  if (bondQual.id !== 'ending-bond') { console.error('FAIL 羈絆達標優先'); fail++; }
 }
 counts.sort((a, b) => a - b);
 const avg = Math.round(counts.reduce((a, b) => a + b, 0) / counts.length);

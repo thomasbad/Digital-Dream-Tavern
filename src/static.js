@@ -1,10 +1,10 @@
 export const APP_CSS = `
 :root{--fs:19px;--lh:1.9}
 html[data-theme="night"]{--bg:#12100e;--paper:#1b1815;--card:#221e1a;--card2:#2a251f;--ink:#e9e2d4;--mut:#a79c8a;--gold:#c9a45c;--goldink:#d8b878;--red:#c96a5a;--grn:#93b06e;--line:#3a332a;--input:#171410;--barbg:#100e0c;--shadow:rgba(0,0,0,.5);--dlg:#e8c87a;--skill:#7fd4c9;--item:#c9a7eb;--hero:#f0a868}
-html[data-theme="fog"]{--bg:#4e4f53;--paper:#5a5b60;--card:#636468;--card2:#6d6e73;--ink:#f4f1e9;--mut:#d3cfc4;--gold:#e0bc7a;--goldink:#eed09a;--red:#e08a7a;--grn:#b5cc96;--line:#7c7d82;--input:#48494e;--barbg:#3f4045;--shadow:rgba(0,0,0,.35);--dlg:#ffe1a0;--skill:#9fe8dd;--item:#ddc2ff;--hero:#ffc08a}
+html[data-theme="fog"]{--bg:#4e4f53;--paper:#5a5b60;--card:#636468;--card2:#6d6e73;--ink:#f4f1e9;--mut:#f0ead9;--gold:#e0bc7a;--goldink:#f7e3b0;--red:#ffe0d1;--grn:#e2f0c2;--line:#7c7d82;--input:#48494e;--barbg:#3f4045;--shadow:rgba(0,0,0,.35);--dlg:#ffe9b0;--skill:#b8f2e6;--item:#f0e2ff;--hero:#ffe0ba}
 html[data-theme="day"]{--bg:#f5f0e4;--paper:#fffdf6;--card:#ffffff;--card2:#faf5e9;--ink:#2c2620;--mut:#7d7263;--gold:#9a742f;--goldink:#8a6420;--red:#b04a3a;--grn:#5c7a3e;--line:#ddd0b8;--input:#ffffff;--barbg:#e8dfca;--shadow:rgba(90,70,30,.18);--dlg:#8a5a10;--skill:#0f6f63;--item:#6d3fa0;--hero:#b3541e}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Serif TC","Songti TC","PMingLiU",serif;font-size:var(--fs);line-height:var(--lh);transition:background .25s,color .25s}
+body{overflow-wrap:anywhere;margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Serif TC","Songti TC","PMingLiU",serif;font-size:var(--fs);line-height:var(--lh);transition:background .25s,color .25s}
 .topbar{position:fixed;top:0;left:0;right:0;z-index:40;background:var(--paper);border-bottom:1px solid var(--line);padding:8px 12px;display:flex;align-items:center;gap:10px}
 .topbar .sp{flex:1}
 .themeBtn{font-size:21px;background:none;border:none;color:var(--goldink);cursor:pointer;padding:4px 8px;font-family:inherit}
@@ -30,7 +30,6 @@ label{font-size:13px;color:var(--mut);letter-spacing:.1em}
 .nav button{flex:0 1 auto;padding:7px 12px;font-size:14px}
 .nav button.on{background:var(--gold);color:#1a1409;font-weight:700}
 .narr{white-space:pre-wrap;text-indent:2em;margin:0 0 1.1em}
-.prose{white-space:pre-wrap;text-indent:2em;font-size:1.05em}
 .playerAct{margin:1.2em 0 1.2em 16%;padding:2px 0 2px 16px;border-left:2px solid var(--gold);color:var(--goldink);text-align:right;white-space:pre-wrap}
 details.changes{border:1px solid var(--line);border-radius:10px;padding:8px 14px;margin:10px 0;background:var(--paper);font-size:15px}
 details.changes summary{cursor:pointer;color:var(--mut);letter-spacing:.1em}
@@ -42,7 +41,7 @@ details.changes summary{cursor:pointer;color:var(--mut);letter-spacing:.1em}
 .bar>i{display:block;height:100%}
 .bar.mp>i{background:linear-gradient(90deg,#a44a3c,#d98a76)}
 .bar.hp>i{background:linear-gradient(90deg,#6d7488,#b9becd)}
-.stat{display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px dashed var(--line);padding:4px 0;font-size:15px}
+.stat>span{min-width:0}.stat{display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px dashed var(--line);padding:4px 0;font-size:15px}
 .stat:last-child{border-bottom:none}
 .grid{display:grid;grid-template-columns:1fr;gap:12px}
 .world{cursor:pointer;padding:0;overflow:hidden;text-align:left;width:100%}
@@ -59,12 +58,14 @@ details.changes summary{cursor:pointer;color:var(--mut);letter-spacing:.1em}
 .loginAlt a.kofiBtn{display:block;text-align:center;width:100%;padding:13px;letter-spacing:.12em;border:1px solid var(--gold);border-radius:10px;color:var(--goldink);background:var(--card2);box-sizing:border-box}
 .drawer a.kofiItem{display:flex;justify-content:space-between;align-items:center;width:100%;border-bottom:1px solid var(--line);color:var(--goldink);font-size:18px;letter-spacing:.2em;padding:13px 2px;box-sizing:border-box}
 .byokNote{font-size:14px;color:var(--mut);line-height:1.7}
+.loginLegal{text-align:center;font-size:12px;color:var(--mut);line-height:1.7;margin-top:8px}
+.loginLegal a{color:var(--goldink)}
+.loginFoot{text-align:center;font-size:12px;color:var(--mut);line-height:1.7;margin-top:16px}
 .err{color:var(--red);min-height:1.4em;text-align:center}
 .fixed{position:fixed;left:0;right:0;bottom:0;z-index:45;background:var(--paper);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
 .fixed .in{max-width:760px;margin:0 auto;display:flex;gap:8px;align-items:stretch}
 .inputWrap{flex:1;position:relative;min-width:0}
 .fixed textarea{margin:0;resize:none;height:54px;width:100%;border-radius:27px;padding:13px 56px 13px 18px;line-height:1.45}
-.fixed .affair{border:none;background:none;color:var(--mut);font-size:16px;letter-spacing:.2em}
 .fixed .submit{border-radius:27px;padding:0;width:78px;flex:0 0 78px;height:54px;letter-spacing:.25em;text-indent:.25em;font-size:17px;align-self:stretch}
 .optFab{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:calc(var(--dockH,98px) + 14px + env(safe-area-inset-bottom));z-index:41;width:60px;height:60px;border-radius:50%;background:color-mix(in srgb,var(--card2) 88%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--gold);color:var(--goldink);font-size:15px;letter-spacing:.08em;white-space:nowrap;box-shadow:0 4px 16px var(--shadow);padding:0}
 .overlay{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.45)}
@@ -83,7 +84,6 @@ details.changes summary{cursor:pointer;color:var(--mut);letter-spacing:.1em}
 .aaPop .row{align-items:center;margin:8px 0}
 .aaPop button{flex:1;padding:8px 4px}
 .aaPop button.on{border-color:var(--gold);color:var(--goldink);font-weight:700}
-.dots{text-align:center;color:var(--mut);letter-spacing:.5em;margin:14px 0}
 .genderRow{display:flex;gap:10px;margin:14px 0}
 .genderRow button{flex:1;padding:16px 0;font-size:19px;letter-spacing:.3em}
 .genderRow button.on{background:var(--gold);color:#1a1409;font-weight:700}
@@ -100,7 +100,6 @@ details.changes summary{cursor:pointer;color:var(--mut);letter-spacing:.1em}
 .statCell .k{color:var(--mut);font-size:13px;letter-spacing:.15em}
 .statCell .v{font-size:24px;line-height:1.35}
 .doneBanner{border:1px solid var(--gold);background:var(--card2);border-radius:12px;padding:14px;margin:12px 0;text-align:center}
-.charRow{width:100%;text-align:left;margin:6px 0}
 .histGroup{border:1px solid var(--line);border-radius:10px;margin:8px 0;overflow:hidden;background:var(--card)}
 .histHead{display:flex;justify-content:space-between;align-items:center;width:100%;background:var(--card2);border:none;border-radius:0;padding:10px 14px;font-size:15px;text-align:left}
 .histRow{display:flex;gap:10px;align-items:baseline;width:100%;background:none;border:none;border-top:1px dashed var(--line);border-radius:0;padding:7px 14px;font-size:14.5px;text-align:left;line-height:1.5}
@@ -131,10 +130,6 @@ details.changes summary{cursor:pointer;color:var(--mut);letter-spacing:.1em}
 .proPara{font-size:1.06em}
 .proPara p{margin:0 0 1em;text-indent:2em}
 .inlineCard{border:1px solid var(--gold);background:var(--card);border-radius:12px;padding:16px;margin:16px 0;box-shadow:0 3px 14px var(--shadow)}
-.loreToc{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
-.loreSec{scroll-margin-top:76px}
-.loreSec h4{color:var(--goldink);letter-spacing:.2em;margin:20px 0 6px}
-.loreSec p{margin:0 0 1em;text-indent:2em;white-space:pre-wrap}
 .charCount{position:absolute;right:14px;bottom:7px;font-size:11px;color:var(--mut);pointer-events:none}
 .fixed .in{align-items:stretch}
 .optHead{color:var(--mut);font-size:14px;letter-spacing:.15em;margin-bottom:4px}
@@ -196,13 +191,24 @@ details.changes summary{cursor:pointer;color:var(--mut);letter-spacing:.1em}
 .u36{float:right}
 .u37{display:flex;gap:8px;align-items:center}
 
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--goldink);outline-offset:2px}
+.btn-sm{min-height:36px}
+.themeBtn,.aaBtn{min-width:40px;min-height:40px}
+.pill{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.row>*{min-width:0}
+.stat>button{flex:0 0 auto}
+.stat .tag{white-space:nowrap}
+.histHead>span{min-width:0}
+.histHead>span:last-child{white-space:nowrap;flex:0 0 auto}
+.actionCard .cardHead{width:100%;background:none;border:none;padding:0;font:inherit;color:inherit;text-align:left}
+@media (prefers-reduced-motion:reduce){.revealP,.enterOverlay,.enterOverlay .ring,.enterOverlay .ring:after,.enterOverlay .enterBar>i,.loading .dot{animation:none}body{transition:none}}
 .oauthErrPage{background:#0b0e14;color:#e8e2d4;font-family:sans-serif;padding:40px 22px;line-height:1.8}.oauthErrPage h1{font-size:22px;text-align:left;letter-spacing:.1em;text-indent:0}.oauthErrPage a{color:#f5c542}
 `;
 export const APP_JS = `
 var S={view:'login',saves:[],worlds:[],customs:[],save:null,turns:[],bookmarks:[],usage:null,profile:null,
  drawer:false,panel:null,optSheet:false,aaOpen:false,atlasTab:'starter',pendingAction:'',pro:null,
- detail:null,detailTab:'lore',charOpen:null,completedMsg:'',gate:null,resetFor:null,pendingReset:null,
- hasMore:false,oldestN:null,pendingTurn:false,atBottom:true,cardOpen:{},reveal:null,scrollTurn:null,stickBottom:false,localMeta:null,localConflict:null,importMsg:'',anchorTurn:null,memoryData:null,hist:null,mode:'pin',byokErr:'',loginErr:'',showDiag:false};
+ detail:null,completedMsg:'',gate:null,resetFor:null,pendingReset:null,
+ hasMore:false,oldestN:null,shelfShown:30,customShown:30,pendingTurn:false,atBottom:true,cardOpen:{},reveal:null,scrollTurn:null,stickBottom:false,localMeta:null,localConflict:null,importMsg:'',anchorTurn:null,memoryData:null,hist:null,mode:'pin',byokErr:'',loginErr:'',showDiag:false};
 var BYOKDB=null;
 function byokCredsStored(){try{var v=JSON.parse(localStorage.getItem('hm_byok')||'null');return v&&v.account_id&&v.token?v:null}catch(e){return null}}
 var oauthMemBlob='';
@@ -255,10 +261,10 @@ window.addEventListener('pageshow',function(ev){
 function dispatchAct(act,arg,arg2,elx){
  var num=function(v){return Number(v)};
  switch(act){
-  case 'toggleAa':S.aaOpen=!S.aaOpen;renderLayers();break;
-  case 'openDrawer':S.drawer=true;renderLayers();break;
-  case 'closeDrawer':S.drawer=false;renderLayers();break;
-  case 'closeAa':S.aaOpen=false;renderLayers();break;
+  case 'toggleAa':S.aaOpen=!S.aaOpen;renderLayers();renderTop();break;
+  case 'openDrawer':S.drawer=true;renderLayers();renderTop();break;
+  case 'closeDrawer':S.drawer=false;renderLayers();renderTop();break;
+  case 'closeAa':S.aaOpen=false;renderLayers();renderTop();break;
   case 'closeOpt':S.optSheet=false;renderLayers();break;
   case 'openOpt':if(!S.pendingTurn){S.optSheet=true;renderLayers()}break;
   case 'viewLogin':S.view='login';render();break;
@@ -305,6 +311,8 @@ function dispatchAct(act,arg,arg2,elx){
   case 'jumpToTurn':jumpToTurn(num(arg));break;
   case 'toggleHistGroup':toggleHistGroup(num(arg));break;
   case 'histMore':histMore(num(arg));break;
+  case 'shelfMore':S.shelfShown=(S.shelfShown||30)+30;render();break;
+  case 'customMore':S.customShown=(S.customShown||30)+30;render();break;
   case 'rewind':rewind(arg);break;
   case 'delMark':delMark(arg);break;
   default:
@@ -336,6 +344,14 @@ document.addEventListener('click',function(ev){
  guardMutating(t,act);
  dispatchAct(act,t.getAttribute('data-arg')||'',t.getAttribute('data-arg2')||'',t);
 });
+function closeTopLayer(){
+ if(S.aaOpen){S.aaOpen=false;renderLayers();renderTop();return true}
+ if(S.optSheet){S.optSheet=false;renderLayers();return true}
+ if(S.panel){S.panel=null;render();return true}
+ if(S.drawer){S.drawer=false;renderLayers();renderTop();return true}
+ return false}
+document.addEventListener('keydown',function(ev){
+ if(ev.key==='Escape')closeTopLayer()});
 document.addEventListener('input',function(ev){
  var t=ev.target;if(!t||!t.getAttribute)return;
  var kind=t.getAttribute('data-input');if(!kind)return;
@@ -352,7 +368,7 @@ document.addEventListener('error',function(ev){
  if(t&&t.getAttribute&&t.getAttribute('data-remove-on-error'))t.remove();
 },true);
 
-var THEMES=[['night','🌙','夜','黑'],['day','☀️','醒','白'],['fog','⭐️','霧','灰']];
+var THEMES=[['night','🌙','墨色','黑'],['day','☀️','宣紙','白'],['fog','⭐️','青灰','灰']];
 var theme=localStorage.getItem('hm_theme')||'night';
 if(!THEMES.some(function(t){return t[0]===theme}))theme='night';
 var fontKey=localStorage.getItem('hm_font')||'m';
@@ -503,9 +519,9 @@ function renderTop(){var cur=THEMES[0];THEMES.forEach(function(t){if(t[0]===them
  var byokMode=S.mode==='byok'||S.mode==='oauth';
  var u=S.mode==='oauth'?'Cloudflare':byokMode?'自定 API':(S.usage?Math.round(S.usage.neurons)+' / '+S.usage.cap:'—');
  el('topbar').innerHTML='<button class="themeBtn" title="閱讀背景：'+cur[2]+'（'+cur[3]+'），按下切換 🌙／☀️／⭐️" aria-label="閱讀背景：'+cur[2]+'（'+cur[3]+'），按下切換" data-act="cycleTheme">'+label+'</button>'
- +'<button class="aaBtn" data-act="toggleAa">Aa</button><div class="sp"></div>'
+ +'<button class="aaBtn" data-act="toggleAa" aria-label="字號與行距" aria-expanded="'+(S.aaOpen?'true':'false')+'">Aa</button><div class="sp"></div>'
  +'<span class="pill">界幣 <b>'+money+'</b></span><span class="pill" title="'+(byokMode?'使用你自己的 Cloudflare 額度':'今日額度用量，每日早上八時重置')+'">額度 <b>'+u+'</b></span>'
- +'<button class="gearBtn" title="事務選單" aria-label="事務選單" data-act="openDrawer">'
+ +'<button class="gearBtn" title="事務選單" aria-label="事務選單" aria-expanded="'+(S.drawer?'true':'false')+'" data-act="openDrawer">'
  +'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55h.01a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg></button>'}
 function head(){return '<h1>電子幻夢館</h1><div class="sub">九十五夢 · 自由潛入</div>'}
 function go(v){S.view=v;S.drawer=false;S.panel=null;S.resetFor=null;render();window.scrollTo(0,0)}
@@ -538,22 +554,25 @@ function render(){renderTop();var a=el('app');
  if(S.view==='login'){var saved=byokCredsStored();
   a.innerHTML=head()+'<div class="card">'
   +'<button class="btn-gold u1" id="oauthBtn" data-act="startOAuth">使用 Cloudflare 登入</button>'
-  +(S.loginErr?'<div class="err u2">'+esc(S.loginErr)+'</div>':'')
+  +'<div class="loginLegal">登入即表示同意《<a href="https://dreamtavern.party/privacy" target="_blank" rel="noopener noreferrer">私隱政策</a>》及《<a href="https://dreamtavern.party/terms" target="_blank" rel="noopener noreferrer">使用條款</a>》。</div>'
+  +(S.loginErr?'<div class="err u2" role="alert">'+esc(S.loginErr)+'</div>':'')
   +(oauthDiagVisible()&&oauthDiagText()?'<div class="mut u3">'+esc(oauthDiagText())+'</div>':'')
   +'<div class="byokNote u2">使用你自己 Cloudflare 帳戶的免費額度遊玩，存檔存入你自己的帳戶。</div>'
   +'<div class="loginAlt">'
   +(saved?'<button class="btn-sm" data-act="clearByokCreds">清除已儲存的 API Token</button>':'')
   +'<a class="kofiBtn" href="https://ko-fi.com/mkaaa" target="_blank" rel="noopener">☕ 請館主喝杯咖啡</a>'
   +'<details class="u4"><summary class="mut u5">館主入口</summary>'
-  +'<label>請念開門咒語</label><input id="pin" class="pin" type="password" autocomplete="off"><div class="err" id="err"></div>'
+  +'<label for="pin">請念開門咒語</label><input id="pin" class="pin" type="password" autocomplete="off"><div class="err" id="err" role="alert"></div>'
   +'<button class="btn-sm" data-act="login">入館</button></details>'
-  +'</div></div>';renderLayers();applyScript(el('topbar'));applyScript(a);return}
+  +'</div>'
+  +'<div class="loginFoot">本遊戲免費遊玩，除自願打賞外，館主並無其他收費渠道，敬請提防受騙。</div>'
+  +'</div>';renderLayers();applyScript(el('topbar'));applyScript(a);return}
  if(S.view==='byok'){var sv=byokCredsStored();
   a.innerHTML=head()+'<div class="card"><h3 class="u6">使用自己的 Cloudflare API</h3>'
   +'<div class="byokNote">故事生成會使用你自己 Cloudflare 帳戶的每日免費額度，不消耗館主額度。所有存檔只存這部裝置的瀏覽器，不會上傳；換裝置前請先在存檔管理匯出。Account ID 與 Token 只存這部裝置，登出時會清除 Token。</div>'
-  +'<label>Account ID</label><input id="byokAccount" autocomplete="off" spellcheck="false" placeholder="32 位英數字" value="'+esc(sv?sv.account_id:'')+'">'
-  +'<label>API Token</label><input id="byokToken" type="password" autocomplete="off" placeholder="'+(sv?'已儲存，留白即沿用':'貼上你的 API Token')+'">'
-  +'<div class="err" id="byokErr">'+esc(S.byokErr||'')+'</div>'
+  +'<label for="byokAccount">Account ID</label><input id="byokAccount" autocomplete="off" spellcheck="false" placeholder="32 位英數字" value="'+esc(sv?sv.account_id:'')+'">'
+  +'<label for="byokToken">API Token</label><input id="byokToken" type="password" autocomplete="off" placeholder="'+(sv?'已儲存，留白即沿用':'貼上你的 API Token')+'">'
+  +'<div class="err" id="byokErr" role="alert">'+esc(S.byokErr||'')+'</div>'
   +'<button class="btn-gold u7" id="byokGo" data-act="submitByok">驗證並入館</button>'
   +'<div class="loginAlt"><button data-act="tutorial">如何取得 API Key</button>'
   +'<button data-act="viewLogin">返回 PIN 登入</button></div></div>';
@@ -586,21 +605,21 @@ function render(){renderTop();var a=el('app');
  applyScript(el('topbar'));applyScript(a);
 }
 function renderLayers(){var h='';
- if(S.aaOpen){h+='<div class="overlay" data-act="closeAa"></div><div class="aaPop">'
+ if(S.aaOpen){h+='<div class="overlay" data-act="closeAa"></div><div class="aaPop" role="dialog" aria-modal="true" aria-label="字號與行距">'
   +'<div class="row"><span class="mut">字號</span>'+[['s','小'],['m','中'],['l','大'],['xl','特大']].map(function(o){return '<button class="'+(fontKey===o[0]?'on':'')+'" data-act="setFont" data-arg="'+esc(o[0])+'">'+o[1]+'</button>'}).join('')+'</div>'
   +'<div class="row"><span class="mut">行距</span>'+[['tight','緊'],['m','中'],['loose','鬆']].map(function(o){return '<button class="'+(lhKey===o[0]?'on':'')+'" data-act="setLh" data-arg="'+esc(o[0])+'">'+o[1]+'</button>'}).join('')+'</div>'
   +'</div>'}
  if(S.drawer)h+=viewDrawer();
  if(S.panel)h+=viewPanel();
- if(S.optSheet&&S.save){h+='<div class="overlay" data-act="closeOpt"></div><div class="sheet"><div class="in"><div class="optHead">點選一項即送出</div>'
+ if(S.optSheet&&S.save){h+='<div class="overlay" data-act="closeOpt"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="行動選項"><div class="in"><div class="optHead">點選一項即送出</div>'
   +(st().options||[]).map(function(o,i){return '<button class="opt" data-act="doOption" data-arg="'+i+'"><b>'+(i+1)+'</b>'+esc(o)+'</button>'}).join('')
   +'<div class="mut">或者關閉選項，在下方自行寫下行動。</div></div></div>'}
  el('layers').innerHTML=h;applyScript(el('layers'))}
 function viewDrawer(){function item(panel,label){return '<button class="item" data-act="openPanel" data-arg="'+esc(panel)+'"><span>'+label+'</span><span class="mut">◇</span></button>'}
  function navItem(view,label){return '<button class="item" data-act="go" data-arg="'+esc(view)+'"><span>'+label+'</span><span class="mut">◇</span></button>'}
  var inGame=!!S.save;
- return '<div class="overlay" data-act="closeDrawer"></div><div class="drawer">'
- +'<div class="u8"><h3>事 務</h3><button class="btn-sm" data-act="closeDrawer">✕</button></div>'
+ return '<div class="overlay" data-act="closeDrawer"></div><div class="drawer" role="dialog" aria-modal="true" aria-label="事務選單">'
+ +'<div class="u8"><h3>事 務</h3><button class="btn-sm" data-act="closeDrawer" aria-label="關閉事務選單">✕</button></div>'
  +'<div class="grp">設 定</div>'+item('storyset','故事生成設定')
  +(inGame?'<div class="grp">角 色</div>'+item('char','角色卡')+item('bag','背包卡')+item('quest','任務簿')+item('memory','記憶卷')
   +'<div class="grp">諸 界</div>'+navItem('atlas','諸界圖鑑')+item('people','紀事恩怨 · 同伴')+item('history','紀事重讀')
@@ -609,11 +628,11 @@ function viewDrawer(){function item(panel,label){return '<button class="item" da
  +'<div class="grp">館 外</div>'+navItem('shelf','存檔書架')+navItem('custom','自訂世界')+item('savemgr','存檔管理')+navItem('guide','新手教學')
  +'<button class="item" data-act="rewatchPrologue"><span>重溫序章</span><span class="mut">◇</span></button>'
  +'<div class="grp">文 字</div>'
- +'<div class="segRow"><button class="seg'+(scriptMode==='hant'?' on':'')+'" data-act="setScript" data-arg="hant">繁體</button>'
- +'<button class="seg'+(scriptMode==='hans'?' on':'')+'" data-act="setScript" data-arg="hans">簡體</button></div>'
+ +'<div class="segRow" role="group" aria-label="繁簡切換"><button class="seg'+(scriptMode==='hant'?' on':'')+'" aria-pressed="'+(scriptMode==='hant')+'" data-act="setScript" data-arg="hant">繁體</button>'
+ +'<button class="seg'+(scriptMode==='hans'?' on':'')+'" aria-pressed="'+(scriptMode==='hans')+'" data-act="setScript" data-arg="hans">簡體</button></div>'
  +'<button class="item logoutItem" data-act="logout"><span>'+(S.mode==='byok'?'登出並清除 API Token':S.mode==='oauth'?'登出 Cloudflare':'登出')+'</span><span class="mut">◇</span></button>'
  +'<a class="kofiItem" href="https://ko-fi.com/mkaaa" target="_blank" rel="noopener"><span>☕ 請館主喝杯咖啡</span><span class="mut">◇</span></a>'
- +'<div class="verTag">v20261231.3</div>'
+ +'<div class="verTag">v1.3.5</div>'
  +'</div>'}
 function openPanel(p){S.panel=p;S.drawer=false;
  if(p==='history'&&S.save){S.hist={entries:null,open:{},shown:{},q:'',expanded:null,cache:{},searchShown:50};
@@ -631,7 +650,7 @@ function viewPanel(){var titles={char:'角色卡',bag:'背包卡',people:'紀事
  else if(S.panel==='people')body=viewPeople();else if(S.panel==='quest')body=viewQuest();
  else if(S.panel==='mark')body=viewMark();else if(S.panel==='history')body=viewHistory();else if(S.panel==='reset')body=viewReset();else if(S.panel==='savemgr')body=viewSaveMgr();
  else if(S.panel==='storyset')body=viewStorySettings();else if(S.panel==='memory')body=viewMemory();
- return '<div class="panel"><div class="in"><div class="u8"><h3>'+titles[S.panel]+'</h3><button data-act="closePanel">關閉</button></div>'+body+'</div></div>'}
+ return '<div class="panel" role="dialog" aria-modal="true" aria-label="'+titles[S.panel]+'"><div class="in"><div class="u8"><h3>'+titles[S.panel]+'</h3><button data-act="closePanel">關閉</button></div>'+body+'</div></div>'}
 function viewStorySettings(){
  function opt(v,title,desc){var on=storyLen===v;
   return '<button class="card storyOpt'+(on?' storyOptOn':'')+'" data-act="setStoryLen" data-arg="'+esc(v)+'">'
@@ -647,7 +666,7 @@ function viewMemory(){
  var h='';
  h+='<div class="card"><b>跨世界紀錄</b><div class="mut u10">'+esc(d.capsule||'')+'</div></div>';
  h+='<div class="card"><b>加一條備忘</b><div class="mut">自行寫下的備忘會被記住，故事不會與它矛盾（60 字內）。</div>'
- +'<input id="memoText" maxlength="60" placeholder="例如：答應過阿婆不再進入霧港">'
+ +'<input id="memoText" maxlength="60" aria-label="備忘內容" placeholder="例如：答應過阿婆不再進入霧港">'
  +'<button class="btn-gold u11" data-act="addMemo">記 下</button></div>';
  h+='<div class="card"><b>記憶帳本（'+ledger.length+'）</b>';
  if(!ledger.length)h+='<div class="mut">尚無條目，隨著故事推進會逐漸記下。</div>';
@@ -694,7 +713,7 @@ function submitByok(){var saved=byokCredsStored();
  }).catch(function(e){go.disabled=false;go.textContent=conv('驗證並入館');errEl.textContent=conv(e.message)})}
 function bootByok(){return byokDb().then(function(db){
  return fetchTimeout('/api/public/worlds',{},30000).then(function(r){return r.json()}).then(function(w){
-  S.worlds=w.worlds;S.saves=db.saves.map(byokPublic);S.customs=db.customs;
+  S.worlds=w.worlds;S.saves=db.saves.map(byokMeta);S.customs=db.customs;
   S.profile=db.profile;S.usage={byok:true};syncStoryLen();
   if(!S.profile.prologue_done_at)startPrologue(false);else{S.view='shelf';render()}
  })})}
@@ -748,14 +767,14 @@ function viewPrologue(){var p=S.pro;
   return h}
  if(!p.named){
   h+='<div class="inlineCard"><div class="mut">版主的私訊停在那裡，像在等你打字。論壇要求留下夢中名字——這將會是你在九十五界行走的名字。</div>'
-  +'<label>夢中名字（20字內）</label><input id="proName" maxlength="20" value="'+esc(p.name)+'" placeholder="例如：沈行舟">'
-  +'<div class="err" id="proErr"></div><button class="btn-gold u16" data-act="proName">留 下 名 字</button></div>';
+  +'<label for="proName">夢中名字（20字內）</label><input id="proName" maxlength="20" value="'+esc(p.name)+'" placeholder="例如：沈行舟">'
+  +'<div class="err" id="proErr" role="alert"></div><button class="btn-gold u16" data-act="proName">留 下 名 字</button></div>';
   return h}
  h+=proParas(7,8);
  if(!p.gendered){
-  h+='<div class="inlineCard"><label>夢中形相</label><div class="genderRow">'+['男','女','不透露'].map(function(g){
+  h+='<div class="inlineCard"><label>夢中形相</label><div class="genderRow" role="group" aria-label="夢中形相">'+['男','女','不透露'].map(function(g){
     return '<button class="'+(p.gender===g?'on':'')+'" data-act="proGenderSelect" data-arg="'+esc(g)+'">'+g+'</button>'}).join('')+'</div>'
-  +'<div class="err" id="proErr"></div><button class="btn-gold u16" data-act="proGender">定 下 形 相</button></div>';
+  +'<div class="err" id="proErr" role="alert"></div><button class="btn-gold u16" data-act="proGender">定 下 形 相</button></div>';
   return h}
  h+=proParas(8,Math.min(p.shown,10));
  if(p.shown<10){
@@ -820,11 +839,12 @@ function viewShelf(){var h='<h3>存檔書架</h3>';
  h+='<button class="btn-gold u20" data-act="proposeGate" data-arg="">新 人 生 · 夢 門 隨 機 派 界</button>'
   +'<div class="mut u21">夢門會隨機選一個起始世界給你；想自己選，前往諸界圖鑑。</div>';
  if(!S.saves.length)h+='<div class="card">尚無存檔。按下上方「新人生」，夢門便會選界開局。</div>';
- S.saves.forEach(function(s){h+='<div class="card"><b class="gold">'+esc(s.char_name)+'</b> <span class="tag">'+esc(s.world_name)+'</span><span class="tag">第 '+s.turn_count+' 回合</span><span class="tag">境界 '+(s.realm||1)+'</span>'
+ S.saves.slice(0,S.shelfShown||30).forEach(function(s){h+='<div class="card"><b class="gold">'+esc(s.char_name)+'</b> <span class="tag">'+esc(s.world_name)+'</span><span class="tag">第 '+s.turn_count+' 回合</span><span class="tag">境界 '+(s.realm||1)+'</span>'
   +'<div class="mut">'+esc(s.note||'')+' 更新：'+new Date(s.updated_at).toLocaleString('zh-HK')+'</div>'
   +'<div class="row"><button class="btn-gold" data-act="openSave" data-arg="'+esc(s.id)+'">續玩</button>'
   +'<button data-act="noteSave" data-arg="'+esc(s.id)+'">備註</button><button data-act="resetSheet" data-arg="'+esc(s.id)+'">重置遊戲</button>'
   +'<button class="btn-red" data-act="delSave" data-arg="'+esc(s.id)+'">刪除</button></div></div>'});
+ if(S.saves.length>(S.shelfShown||30))h+='<button class="histMore" data-act="shelfMore">顯示更多存檔（尚有 '+(S.saves.length-(S.shelfShown||30))+' 個）</button>';
  h+='<div class="row"><button data-act="go" data-arg="atlas">諸界圖鑑</button><button data-act="go" data-arg="custom">自訂世界</button></div>'
   +'<div class="mut u22"></div>';
  return h}
@@ -865,10 +885,10 @@ function viewAtlas(){var q=(S.q||''),d=S.domain||'全部',tab=S.atlasTab;
  var done=(S.profile&&S.profile.completed_worlds)||[];
  var h='<h3 class="u27">諸 界 圖 鑑</h3>'
  +(here?'<div class="mut">● 所在　<b class="gold">'+esc(here)+'</b></div>':'')
- +'<div class="tabs"><button class="'+(tab==='starter'?'on':'')+'" data-act="atlasStarter">起始世界</button>'
- +'<button class="'+(tab==='star'?'on':'')+'" data-act="atlasStar">進階幻夢世界</button>'
+ +'<div class="tabs"><button class="'+(tab==='starter'?'on':'')+'" aria-pressed="'+(tab==='starter')+'" data-act="atlasStarter">起始世界</button>'
+ +'<button class="'+(tab==='star'?'on':'')+'" aria-pressed="'+(tab==='star')+'" data-act="atlasStar">進階幻夢世界</button>'
  +'<span class="u28"></span><button data-act="goSaveOrShelf">關閉</button></div>'
- +'<input placeholder="搜尋世界名／題材…" value="'+esc(q)+'" data-input="worldSearch">'
+ +'<input type="search" aria-label="搜尋世界" placeholder="搜尋世界名／題材…" value="'+esc(q)+'" data-input="worldSearch">'
  +(tab==='star'?'<div class="nav">'+domains.map(function(x){return '<button class="'+(d===x?'on':'')+'" data-act="domainSelect" data-arg="'+esc(x)+'">'+x+'</button>'}).join('')+'</div>':'')
  +'<div class="mut">顯示 '+list.length+' 界 · '+(tab==='starter'?'完成任何一個起始世界十二章主線，進階世界便會開啟':'')
  +(tab==='star'&&!unlocked()?' · <span class="gold">尚未開啟：先完成一個起始世界</span>':'')+'</div><div class="grid">';
@@ -877,7 +897,7 @@ function viewAtlas(){var q=(S.q||''),d=S.domain||'全部',tab=S.atlasTab;
   +'<div class="meta"><b class="u9">'+esc(w.name)+'</b>'+(done.indexOf(w.id)>=0?' <span class="tag">已完成</span>':'')+(endingsOf(w.id).length?' <span class="tag">結局 '+endingsOf(w.id).length+'/12</span>':'')+'<br><span class="mut">'+esc(w.domain)+' · '+esc(w.genre)+' · 危險 '+w.danger+'/9'+(locked?' · 尚未開啟':'')+'</span>'
   +'<div class="mut">'+esc(w.hook)+'</div></div></button>'});
  return h+'</div>'}
-function worldDetail(id){S.view='detail';S.detail=null;S.detailTab='lore';S.charOpen=null;render();
+function worldDetail(id){S.view='detail';S.detail=null;render();
  api('/api/worlds/'+id).then(function(r){S.detail=r;render();window.scrollTo(0,0)})
  .catch(function(e){alert(conv(e.message));go('atlas')})}
 function viewDetail(){if(!S.detail)return '<div class="card">載入中…</div>';
@@ -915,10 +935,10 @@ function viewCreate(){var w=S.createWorld,c=S.createCustom;
  var preName=(S.profile&&S.profile.name)||'',preGender=(S.profile&&S.profile.gender)||'不透露';
  return '<button class="btn-sm" data-act="go" data-arg="atlas">← 返回圖鑑</button><h3>建立角色</h3><div class="card"><b class="gold">'+esc(title)+'</b>'+info+'</div>'
  +(locked?'<div class="card"><b class="gold">尚未開啟</b><div class="mut">'+(c?'完成至少一個進階世界十二章主線，才可進入自訂世界。':'先完成一個起始世界十二章主線，才可進入進階世界。')+'</div></div>'
- :'<div class="card"><label>角色姓名</label><input id="cname" maxlength="20" value="'+esc(preName)+'" placeholder="留白用夢中名字">'
- +'<label>性別</label><select id="cgender">'+['男','女','不透露'].map(function(g){return '<option'+(preGender===g?' selected':'')+'>'+g+'</option>'}).join('')+'</select>'
+ :'<div class="card"><label for="cname">角色姓名</label><input id="cname" maxlength="20" value="'+esc(preName)+'" placeholder="留白用夢中名字">'
+ +'<label for="cgender">性別</label><select id="cgender">'+['男','女','不透露'].map(function(g){return '<option'+(preGender===g?' selected':'')+'>'+g+'</option>'}).join('')+'</select>'
  +'<div class="card u33"><b>入界條件</b><div class="mut">不可預先設定技能、道具、身世或四維。新角色：體魄 10／心智 10／機運 0／魅力 10，正義／暴力／名聲／隱密 0，血量氣脈全滿，零技能、空背包、界幣 0。技能要在故事裡學藝、拜師、頓悟；道具要拾取、購買、打造或受贈。</div></div>'
- +'<div class="err" id="err"></div><button class="btn-gold u11" data-act="createSave">入 此 界</button></div>')}
+ +'<div class="err" id="err" role="alert"></div><button class="btn-gold u11" data-act="createSave">入 此 界</button></div>')}
 function createSave(){var body={world_id:S.createWorld?S.createWorld.id:null,custom_world_id:S.createCustom?S.createCustom.id:null,
   char_name:el('cname').value,gender:el('cgender').value};
  api('/api/saves','POST',body).then(function(r){S.resetFor=null;openSave(r.id,{reveal:true})}).catch(function(e){el('err').textContent=e.message})}
@@ -926,23 +946,24 @@ function createSave(){var body={world_id:S.createWorld?S.createWorld.id:null,cus
 function viewCustom(){var h='<h3>自訂世界</h3>';
  if(!customUnlocked())h+='<div class="card"><b class="gold">自訂世界尚未開啟</b><div class="mut">完成至少一個進階世界主線十二章，自訂世界便會開啟：輸入簡短世界觀生成新世界，亦可匯入其他玩家的自訂幻夢。'
   +(unlocked()?'進階世界已經開啟，先去完成一個。':'還要先完成起始世界，開啟進階世界。')+'</div></div>';
- S.customs.forEach(function(c){h+='<div class="card"><b class="gold">'+esc(c.name)+'</b> <span class="tag">'+esc(c.genre)+'</span>'
+ S.customs.slice(0,S.customShown||30).forEach(function(c){h+='<div class="card"><b class="gold">'+esc(c.name)+'</b> <span class="tag">'+esc(c.genre)+'</span>'
  +'<div class="mut">'+esc(c.brief||c.intro||'')+'</div>'
  +'<div class="row"><button class="btn-gold" '+(customUnlocked()?'':'disabled')+' data-act="startCustom" data-arg="'+esc(c.id)+'">開局</button>'
  +'<button '+(customUnlocked()&&S.save?'':'disabled')+' data-act="travelCustom" data-arg="'+esc(c.id)+'">帶現有角色跨界</button>'
  +'<button data-act="exportCustomById" data-arg="'+esc(c.id)+'">匯出</button>'
  +'<button class="btn-red" data-act="delCustom" data-arg="'+esc(c.id)+'">刪除</button></div></div>'});
+ if(S.customs.length>(S.customShown||30))h+='<button class="histMore" data-act="customMore">顯示更多自訂世界（尚有 '+(S.customs.length-(S.customShown||30))+' 個）</button>';
  h+='<div class="card"><b>創造新世界</b><div class="mut">只需寫下簡短世界觀，便會生成一個主線共十二章的新世界。</div>'
- +'<label>世界名稱</label><input id="wname" maxlength="40" '+(customUnlocked()?'':'disabled')+'>'
- +'<label>題材（可選）</label><select id="wgenre" '+(customUnlocked()?'':'disabled')+'>'
+ +'<label for="wname">世界名稱</label><input id="wname" maxlength="40" '+(customUnlocked()?'':'disabled')+'>'
+ +'<label for="wgenre">題材（可選）</label><select id="wgenre" '+(customUnlocked()?'':'disabled')+'>'
  +['其他','武俠','仙俠','奇幻','科幻','現代','校園','末日','宮廷','歷史','恐怖'].map(function(g){return '<option>'+g+'</option>'}).join('')+'</select>'
- +'<label>簡短世界觀（建議 50–500 字：背景、力量規則與代價、核心衝突）</label>'
+ +'<label for="wbrief">簡短世界觀（建議 50–500 字：背景、力量規則與代價、核心衝突）</label>'
  +'<textarea id="wbrief" maxlength="500" rows="5" '+(customUnlocked()?'':'disabled')+' placeholder="例如：一座被濃霧包圍的海邊小鎮，燈塔每晚只亮三次……"></textarea>'
- +'<div class="err" id="err"></div><button class="btn-gold u11" '+(customUnlocked()?'':'disabled')+' data-act="saveCustom">生成自訂世界</button></div>'
+ +'<div class="err" id="err" role="alert"></div><button class="btn-gold u11" '+(customUnlocked()?'':'disabled')+' data-act="saveCustom">生成自訂世界</button></div>'
  +'<div class="card"><b>匯入其他玩家的自訂幻夢</b><div class="mut">上傳 .dreamworld 檔，或者貼上匯出碼。</div>'
- +'<label>匯入檔案</label><input type="file" id="impWorldFile" accept=".dreamworld,.json" '+(customUnlocked()?'':'disabled')+'>'
- +'<label>或者貼上匯出碼</label><textarea id="impWorldCode" rows="3" '+(customUnlocked()?'':'disabled')+' placeholder="貼上匯出碼…"></textarea>'
- +'<div class="err" id="impErr"></div><button class="u11" '+(customUnlocked()?'':'disabled')+' data-act="importCustomWorld">匯入自訂幻夢</button></div>'
+ +'<label for="impWorldFile">匯入檔案</label><input type="file" id="impWorldFile" accept=".dreamworld,.json" '+(customUnlocked()?'':'disabled')+'>'
+ +'<label for="impWorldCode">或者貼上匯出碼</label><textarea id="impWorldCode" rows="3" '+(customUnlocked()?'':'disabled')+' placeholder="貼上匯出碼…"></textarea>'
+ +'<div class="err" id="impErr" role="alert"></div><button class="u11" '+(customUnlocked()?'':'disabled')+' data-act="importCustomWorld">匯入自訂幻夢</button></div>'
  +'<div class="row"><button data-act="go" data-arg="shelf">存檔書架</button><button data-act="go" data-arg="atlas">諸界圖鑑</button></div>';
  return h}
 function startCustom(id){S.createCustom=S.customs.filter(function(c){return c.id===id})[0];S.createWorld=null;S.view='create';render()}
@@ -983,7 +1004,7 @@ function viewGuide(){return '<h3>新手教學</h3><div class="card">'
  +'第四，每回合的行動方式。按下右下角「選項」，可開啟編號選項面板，選定一項即送出；也可以在底部輸入欄自行撰寫行動。行動寫得愈具體，效果愈佳：指出敵人的破綻、運用現場物件、以言語欺騙並同時暗中佈置，都有機會扭轉劣勢；空泛地正面硬拚，則須付出代價。以 ** 包住希望達成的結果，屬於粗體宣告，系統會按實力與處境裁決；宣告不能跳過章節，也不能憑空習得神功或取得神器。送出後，正文會逐段浮現，按下正文即可顯示全部。</p><p class="narr">'
  +'第五，技能與道具只能在故事中獲得。進入世界時不能預先設定能力與裝備，新角色沒有技能，背包亦為空。技能須經學藝、拜師或頓悟習得；道具須經拾取、購買、打造或受贈取得。技能上限為五十個，背包上限為一百格；達到上限時，須先在角色卡忘記技能，或在背包卡丟棄物品。</p><p class="narr">'
  +'第六，行動卡。每回合正文之後會顯示行動卡，內容包括狀態、血量、氣脈、地點與時間，以及體魄、心智、機運、魅力、正義、暴力、名聲、隱密八項數值；按下卡片頂部可以摺疊。施展技能會消耗氣脈，休息、調息與進食可以回復；血量歸零時角色會昏迷，醒來時身處就近的安全處。</p><p class="narr">'
- +'第七，介面按鈕。左上角按鈕可切換 🌙 夜、☀️ 醒、⭐️ 霧三種閱讀背景，Aa 用於調整字號與行距；右上角齒輪為事務選單，內含角色卡、背包卡、諸界圖鑑、紀事重讀、回溯書籤、存檔管理與重溫序章；右下角「選項」為故事選項。齒輪選單底部可以切換繁體與簡體，也可以登出。</p><p class="narr">'
+ +'第七，介面按鈕。左上角按鈕可切換 🌙 墨色、☀️ 宣紙、⭐️ 青灰三種閱讀背景，Aa 用於調整字號與行距；右上角齒輪為事務選單，內含角色卡、背包卡、諸界圖鑑、紀事重讀、回溯書籤、存檔管理與重溫序章；右下角「選項」為故事選項。齒輪選單底部可以切換繁體與簡體，也可以登出。</p><p class="narr">'
  +'第八，故事長度與記憶卷。齒輪選單中的「故事生成設定」可選擇短篇（約五百字）或長篇（約一千字）。「記憶卷」記錄承諾、恩怨與伏筆，可以查看、刪除錯誤的條目，也可以自行添加備忘。</p><p class="narr">'
  +'第九，自訂世界與存檔。完成進階世界後，輸入簡短的世界觀即可生成自訂世界，也可以匯入其他玩家的 .dreamworld 檔案；在自訂世界遊玩期間，事務選單會出現「匯出自訂幻夢」，可供分享。存檔管理可以匯出與匯入存檔，每次行動後也會自動保存本地存檔。親密情節會以隱義方式淡出過場。'
  +'</p></div><div class="row"><button data-act="go" data-arg="shelf">存檔書架</button><button data-act="go" data-arg="atlas">諸界圖鑑</button></div>'}
@@ -1027,9 +1048,9 @@ function actionCard(t,isLast){var s=S.save,x=st();
  var mp=x.mp==null?50:x.mp,maxmp=x.maxmp||50;
  var ch=x.chapter||{};
  var open=S.cardOpen[t.n];if(open===undefined)open=isLast;
- var h='<div class="actionCard"><div class="cardHead" data-act="toggleCard" data-arg="'+t.n+'" data-arg2="'+(isLast?'true':'false')+'">'
+ var h='<div class="actionCard"><button type="button" class="cardHead" aria-expanded="'+(open?'true':'false')+'" aria-label="狀態卡，'+(open?'按下摺疊':'按下展開')+'" data-act="toggleCard" data-arg="'+t.n+'" data-arg2="'+(isLast?'true':'false')+'">'
  +'<span><span class="realm">狀態</span></span>'
- +'<span class="fold">'+esc(s.char_name)+' · 境界 '+(s.realm||1)+' · 第 '+t.n+' 回合 '+(open?'▴':'▾')+'</span></div>'
+ +'<span class="fold">'+esc(s.char_name)+' · 境界 '+(s.realm||1)+' · 第 '+t.n+' 回合 '+(open?'▴':'▾')+'</span></button>'
  +'<div class="bars"><span>血量</span><div class="bar hp"><i data-w="'+Math.max(0,Math.min(100,x.hp/x.maxhp*100))+'"></i></div><span>'+x.hp+'</span>'
  +'<span>氣脈</span><div class="bar mp"><i data-w="'+Math.max(0,Math.min(100,mp/maxmp*100))+'"></i></div><span>'+mp+'</span></div>';
  if(open){
@@ -1043,8 +1064,16 @@ function actionCard(t,isLast){var s=S.save,x=st();
   h+='<div class="mut u34">電子幻夢館 · 界幣 '+x.money+'</div>';
  }
  return h+'</div>'}
+function replaceTurnSection(t,isLast){
+ // 長存檔已載入好多回合時，揭示/摺疊只換該回合 section，唔全量重建 DOM
+ try{var sec=el('turn-'+t.n);
+  if(sec&&typeof sec.outerHTML==='string'){sec.outerHTML=turnHtml(t,isLast);
+   var fresh=el('turn-'+t.n);if(fresh)applyScript(fresh);return true}}catch(e){}
+ return false}
 function toggleCard(n,isLast){var cur=S.cardOpen[n];if(cur===undefined)cur=isLast;
- S.cardOpen[n]=!cur;render()}
+ S.cardOpen[n]=!cur;
+ var t=S.turns.filter(function(x){return x.n===n})[0];
+ if(!t||!replaceTurnSection(t,isLast))render()}
 function turnHtml(t,isLast){
  var h='<section class="turn" id="turn-'+t.n+'">';
  if(t.action)h+='<div class="playerAct">'+rich(t.action)+'</div>';
@@ -1056,7 +1085,7 @@ function turnHtml(t,isLast){
  var show=revealing?ps.slice(0,S.reveal.idx):ps;
  h+='<div class="narr"'+(revealing?' data-act="revealAll" title="按下顯示全部"':'')+'>'
   +show.map(function(pp,i){return '<p'+(revealing&&i===show.length-1?' class="revealP"':'')+'>'+rich(pp)+'</p>'}).join('')+'</div>';
- if(revealing){h+='<div class="mut u15">按下正文顯示全部</div></section>';return h}
+ if(revealing){h+='<div class="u15"><button class="btn-sm" data-act="revealAll">顯示全部正文</button></div></section>';return h}
  var hasCheck=t.check&&t.check.result,hasCons=t.consequences&&t.consequences.length;
  if(hasCheck||hasCons)h+='<details class="changes"'+(isLast?' open':'')+'><summary>本回合變動</summary>'
   +(hasCheck?'<div class="check">檢定：'+esc(t.check.stat||'')+(t.check.skill?' · '+esc(t.check.skill):'')+' · 難度 '+esc(t.check.difficulty||'')+' · <b class="gold">'+esc(t.check.result)+'</b><br>'+esc(disp(t.check.reason||''))+'</div>':'')
@@ -1081,13 +1110,13 @@ function viewGame(){var h='';
  h+='<div class="u13"><span class="mut">想帶這個角色去別的世界？</span> <button class="btn-sm" data-act="go" data-arg="atlas">打開諸界圖鑑</button></div>';
  var dis=S.pendingTurn?'disabled':'';
  h+='<div class="jumpBtns"><button data-act="jumpTurn" data-arg="-1" title="上一回合" aria-label="上一回合">⌃</button><button data-act="jumpTurn" data-arg="1" title="下一回合" aria-label="下一回合">⌄</button></div>'
- +'<button class="optFab" data-act="openOpt" '+dis+'>選項</button>'
+ +'<button class="optFab" data-act="openOpt" aria-expanded="'+(S.optSheet?'true':'false')+'" '+dis+'>選項</button>'
  +'<button class="toBottom" id="toBottom" data-act="scrollBottom" data-arg="true">回到底部 ↓</button>'
  +'<div class="fixed" id="inputBar"><div class="in">'
- +'<div class="inputWrap"><textarea id="act" maxlength="500" placeholder="寫下你的行動…" '+dis+' data-input="autoGrow"></textarea>'
+ +'<div class="inputWrap"><textarea id="act" maxlength="500" aria-label="寫下你的行動" placeholder="寫下你的行動…" '+dis+' data-input="autoGrow"></textarea>'
  +'<div class="charCount" id="charCount">0/500</div></div>'
  +'<button class="btn-gold submit" id="goBtn" '+dis+' data-act="doAct">'+(S.pendingTurn?'編織中':'送出')+'</button></div>'
- +'<div class="mut u15" id="actErr"></div></div>';
+ +'<div class="mut u15" id="actErr" role="alert"></div></div>';
  return h}
 function autoGrow(ta){ta.style.height='auto';
  ta.style.height=Math.min(140,Math.max(54,ta.scrollHeight))+'px';
@@ -1104,19 +1133,23 @@ function startReveal(n){var t=S.turns.filter(function(x){return x.n===n})[0];
   if(!S.reveal){clearInterval(S.revealTimer);return}
   S.reveal.idx++;
   if(S.reveal.idx>=S.reveal.total){S.reveal=null;clearInterval(S.revealTimer)}
-  render();updatePill();
+  if(!replaceTurnSection(t,true))render();
+  updatePill();
  },520)}
-function revealAll(){if(S.reveal){clearInterval(S.revealTimer);S.reveal=null;render();updatePill()}}
+function revealAll(){if(S.reveal){clearInterval(S.revealTimer);
+ var t=S.turns.filter(function(x){return x.n===S.reveal.n})[0];S.reveal=null;
+ if(!t||!replaceTurnSection(t,true))render();updatePill()}}
 function doOption(i){S.optSheet=false;submitAct(st().options[i])}
 function doAct(){var v=el('act').value.trim();if(!v){el('actErr').textContent=conv('請先寫下行動，或者按下右下「選項」。');return}submitAct(v)}
 function submitAct(action){if(S.pendingTurn)return;
- if(!S.pendingIdem||S.pendingIdem.saveId!==S.save.id||S.pendingIdem.action!==action)
-  S.pendingIdem={saveId:S.save.id,action:action,key:newIdemKey()};
+ var baseTurn=S.save.turn_count;
+ if(!S.pendingIdem||S.pendingIdem.saveId!==S.save.id||S.pendingIdem.action!==action||S.pendingIdem.base!==baseTurn)
+  S.pendingIdem={saveId:S.save.id,action:action,base:baseTurn,key:newIdemKey()};
  var idemKey=S.pendingIdem.key,turnSaveId=S.save.id;
  S.pendingTurn=true;S.optSheet=false;S.clearInput=true;
  var optimistic={n:S.save.turn_count+1,action:action,narrative:'',pending:true,check:{},consequences:[]};
  S.turns.push(optimistic);S.anchorTurn=optimistic.n;S.stickBottom=false;render();
- api('/api/saves/'+turnSaveId+'/turn','POST',{action:action,idempotency_key:idemKey}).then(function(r){
+ api('/api/saves/'+turnSaveId+'/turn','POST',{action:action,idempotency_key:idemKey,base_turn_count:baseTurn}).then(function(r){
   S.pendingIdem=null;S.usage=r.usage;S.pendingTurn=false;
   var realN=(r.turn_count!=null?r.turn_count:(r.turn&&r.turn.n!=null?r.turn.n:optimistic.n));
   if(!S.save||S.save.id!==turnSaveId){refreshLists();return}
@@ -1143,7 +1176,7 @@ function regen(){if(S.pendingTurn)return;if(!confirm(conv('以同一個行動重
  if(!S.regenIdem||S.regenIdem.saveId!==S.save.id||S.regenIdem.turn!==S.save.turn_count)
   S.regenIdem={saveId:S.save.id,turn:S.save.turn_count,key:newIdemKey()};
  S.pendingTurn=true;var regenSaveId=S.save.id;
- api('/api/saves/'+regenSaveId+'/regenerate','POST',{idempotency_key:S.regenIdem.key})
+ api('/api/saves/'+regenSaveId+'/regenerate','POST',{idempotency_key:S.regenIdem.key,base_turn_count:S.save.turn_count})
   .then(function(r){S.regenIdem=null;S.pendingTurn=false;S.usage=r.usage;
    if(S.save&&S.save.id===regenSaveId&&r.save&&r.turn){
     S.turns=S.turns.filter(function(t){return t.n!==r.turn.n});S.turns.push(r.turn);
@@ -1193,8 +1226,17 @@ function viewPeople(){var x=st();var h='<div class="card"><h4>同伴</h4>';
  x.companions.forEach(function(c){h+='<div class="stat"><span>'+esc(c.name)+'</span><span class="mut">'+esc(c.note||'')+'</span></div>'});
  h+='</div><div class="card"><h4>紀事恩怨</h4>';
  if(!x.relations.length)h+='<div class="mut">未同人結怨，亦未受大恩。</div>';
- x.relations.forEach(function(r){var cs=(x.charStates||{})[r.name];
+ x.relations.forEach(function(r){var cs=(x.charStates||{})[((x.chapter&&x.chapter.worldId)||'')+'|'+r.name]||(x.charStates||{})[r.name];
   h+='<div class="stat"><span>'+esc(r.name)+(cs&&cs.event?' <span class="mut">'+esc(cs.event)+'</span>':'')+'</span><span>'+esc(r.stance||'')+' '+(r.score>0?'+':'')+r.score+'</span></div>'});
+ var wid=(x.chapter&&x.chapter.worldId)||'';
+ var atts=Object.keys(x.charStates||{}).filter(function(k){return wid&&k.indexOf(wid+'|')===0})
+  .map(function(k){return{name:k.slice(wid.length+1),v:x.charStates[k]}})
+  .sort(function(a,b){return Math.abs(b.v.attitude)-Math.abs(a.v.attitude)}).slice(0,50);
+ h+='</div><div class="card"><h4>此界人物態度</h4>';
+ if(!atts.length)h+='<div class="mut">此界人物對你的態度會隨恩怨改變，之後會記在這裡。</div>';
+ atts.forEach(function(a){h+='<div class="stat"><span>'+esc(a.name)
+  +(a.v.event?' <span class="mut">'+esc(a.v.event)+'</span>':'')+'</span><span>態度 '
+  +(a.v.attitude>0?'+':'')+a.v.attitude+'</span></div>'});
  h+='</div><div class="card"><h4>已認識角色</h4><div class="mut">'+
   ((x.knownChars||[]).length?x.knownChars.map(esc).join('、'):'尚未認識任何角色，在故事裡遇見才會記下。')+'</div></div>';
  return h}
@@ -1248,7 +1290,7 @@ function histListHtml(){
   h+='</div>'}
  return h}
 function viewHistory(){
- return '<input id="histQ" placeholder="搜尋紀事（行動、世界或關鍵詞）" data-input="histSearch">'
+ return '<input id="histQ" type="search" aria-label="搜尋紀事" placeholder="搜尋紀事（行動、世界或關鍵詞）" data-input="histSearch">'
   +'<div id="histList">'+histListHtml()+'</div>'}
 function refreshHistList(){var elx=el('histList');if(elx){elx.innerHTML=histListHtml();applyScript(elx)}}
 function toggleHistGroup(gi){if(!S.hist)return;S.hist.open[gi]=!S.hist.open[gi];refreshHistList()}
@@ -1260,13 +1302,16 @@ function toggleHistTurn(n){
  if(S.hist.expanded===n){S.hist.expanded=null;refreshHistList();return}
  S.hist.expanded=n;refreshHistList();
  if(!S.hist.cache[n])api('/api/saves/'+S.save.id+'/history/'+n).then(function(r){
-  if(S.hist){S.hist.cache[n]=r.turn;refreshHistList()}})
+  if(S.hist){S.hist.cache[n]=r.turn;
+   var keys=Object.keys(S.hist.cache);
+   while(keys.length>20){var drop=keys.shift();if(Number(drop)!==n)delete S.hist.cache[drop]}
+   refreshHistList()}})
   .catch(function(e){alert(conv(e.message))})}
 function jumpToTurn(n){S.panel=null;S.view='game';S.scrollTurn=n;render()}
 function viewQuest(){var x=st();var h='<div class="card">';
  if(!x.quests.length)h+='<div class="mut">尚無任務，在故事裡接委託賺取界幣。</div>';
  x.quests.forEach(function(q){h+='<div class="stat"><span>'+esc(q.title)+'</span><span class="tag">'+esc(q.status)+'</span></div>'});
- h+='</div><div class="card"><h4>匯出紀錄</h4><label>最近幾回合（1–50）</label><input id="expn" type="number" value="20" min="1" max="50"><button data-act="exportTxt">下載 txt</button></div>';return h}
+ h+='</div><div class="card"><h4>匯出紀錄</h4><label for="expn">最近幾回合（1–50）</label><input id="expn" type="number" value="20" min="1" max="50"><button data-act="exportTxt">下載 txt</button></div>';return h}
 function exportTxt(){var n=parseInt(el('expn').value)||20;
  if(S.mode==='byok'||S.mode==='oauth'){byokDb().then(function(db){var s=byokFind(db,S.save.id);if(!s)return;
   var turns=s.turns.slice(-n);
@@ -1305,15 +1350,22 @@ function sanitizeLocalIds(db){
   st.money=num(st.money,0,0,999999);
   st.maxhp=num(st.maxhp,50,1,500);st.hp=num(st.hp,st.maxhp,0,st.maxhp);
   st.maxmp=num(st.maxmp,50,1,500);st.mp=num(st.mp,st.maxmp,0,st.maxmp);
-  st.stats=obj(st.stats);st.virtues=obj(st.virtues);
-  ['body','mind','luck','charm'].forEach(function(k){st.stats[k]=num(st.stats[k],k==='luck'?0:10,0,40)});
-  ['benevolence','wrath','fame','secrecy'].forEach(function(k){st.virtues[k]=num(st.virtues[k],0,-100,100)});
-  st.skills=arr(st.skills).slice(0,50).map(function(k){k=obj(k);return{name:str(k.name,30),
+  var rawStats=obj(st.stats),rawVirtues=obj(st.virtues);
+  st.stats={body:num(rawStats.body,10,0,40),mind:num(rawStats.mind,10,0,40),
+   luck:num(rawStats.luck,0,0,40),charm:num(rawStats.charm,10,0,40)};
+  st.virtues={benevolence:num(rawVirtues.benevolence,0,-100,100),
+   wrath:num(rawVirtues.wrath,0,-100,100),fame:num(rawVirtues.fame,0,-100,100),
+   secrecy:num(rawVirtues.secrecy,0,-100,100)};
+  var train={};Object.keys(obj(st.train)).slice(0,60).forEach(function(k){
+   if(k!=='__proto__'&&k!=='constructor'&&k!=='prototype')train[str(k,30)]=num(st.train[k],0,0,100000)});
+  st.train=train;st.loopWarn=num(st.loopWarn,0,0,3);st.arena=null;
+  st.skills=arr(st.skills).map(function(k){k=obj(k);return{name:str(k.name,30),
    level:num(k.level,1,1,12),proficiency:num(k.proficiency,0,0,99),source:str(k.source,20),
-   rarity:str(k.rarity||'普通',10),mpCost:num(k.mpCost,5,0,30)}}).filter(function(k){return k.name});
-  st.items=arr(st.items).slice(0,100).map(function(i){i=obj(i);return{name:str(i.name,40),
+   rarity:str(k.rarity||'普通',10),mpCost:num(k.mpCost,5,0,30)}})
+   .filter(function(k){return k.name}).slice(0,50);
+  st.items=arr(st.items).map(function(i){i=obj(i);return{name:str(i.name,40),
    qty:num(i.qty,1,1,999999),slot:str(i.slot,10),rarity:str(i.rarity||'普通',10),
-   source:str(i.source,20)}}).filter(function(i){return i.name});
+   source:str(i.source,20)}}).filter(function(i){return i.name}).slice(0,100);
   st.companions=arr(st.companions).slice(0,20).map(function(c){c=obj(c);
    return{name:str(c.name,30),note:str(c.note,80)}}).filter(function(c){return c.name});
   st.relations=arr(st.relations).slice(0,120).map(function(r){r=obj(r);
@@ -1324,20 +1376,25 @@ function sanitizeLocalIds(db){
   var rep={};Object.keys(obj(st.reputation)).slice(0,12).forEach(function(k){
    if(k!=='__proto__'&&k!=='constructor'&&k!=='prototype')rep[str(k,20)]=num(st.reputation[k],0,-100,100)});
   st.reputation=rep;
-  st.knownChars=arr(st.knownChars).slice(0,200).map(function(n){return str(n,30)}).filter(Boolean);
+  st.knownChars=[];arr(st.knownChars).forEach(function(n){n=str(n,30);
+   if(n&&st.knownChars.indexOf(n)<0&&st.knownChars.length<200)st.knownChars.push(n)});
   var cs={};Object.keys(obj(st.charStates)).slice(0,200).forEach(function(k){
    if(k==='__proto__'||k==='constructor'||k==='prototype')return;
-   var v=obj(st.charStates[k]);cs[str(k,30)]={attitude:num(v.attitude,0,-100,100),
-    event:str(v.event,60),turn:num(v.turn,0,0,100000)}});
+   var v=obj(st.charStates[k]);cs[str(k,80)]={attitude:num(v.attitude,0,-100,100),
+    event:str(v.event,60).replace(/[\\r\\n【】]/g,' '),turn:num(v.turn,0,0,100000)}});
   st.charStates=cs;
-  st.completedWorlds=arr(st.completedWorlds).slice(0,120).map(function(n){return str(n,40)});
-  st.options=arr(st.options).slice(0,5).map(function(o){return str(o,120)}).filter(Boolean);
+  st.completedWorlds=[];arr(st.completedWorlds).forEach(function(n){n=str(n,40);
+   if(n&&st.completedWorlds.indexOf(n)<0&&st.completedWorlds.length<120)st.completedWorlds.push(n)});
+  st.options=[];arr(st.options).forEach(function(o){
+   var t=str(o,120).trim().replace(/^(?:選項\s*)?\d{1,2}\s*[.、:：)）]\s*/,'').trim();
+   if(t&&st.options.indexOf(t)<0&&st.options.length<5)st.options.push(t)});
   st.location=str(st.location,60);st.time=str(st.time,40);st.injury=str(st.injury,60);
   st.chapterSummaries=arr(st.chapterSummaries).slice(-12).map(function(x){return str(x,200)});
   var ch=obj(st.chapter);
   st.chapter={worldId:ch.worldId?str(ch.worldId,64):null,idx:num(ch.idx,1,1,12),
    turnsInWorld:num(ch.turnsInWorld,0,0,100000),turnsInChapter:num(ch.turnsInChapter,0,0,100000),
    done:!!ch.done,version:12};
+  if(st.chapter.done)st.chapter.idx=12;
   if(st.worldId!=null)st.worldId=str(st.worldId,64)||null;
   var mem=obj(st.memory);
   mem.ledger=arr(mem.ledger).slice(0,120).map(function(e){e=obj(e);return{
@@ -1350,18 +1407,35 @@ function sanitizeLocalIds(db){
    return{id:str(w.id,40),name:str(w.name,40),line:str(w.line,80)}}).filter(function(w){return w.name});
   mem.persona=str(mem.persona,80);
   mem.pendingNotes=arr(mem.pendingNotes).slice(-12).map(function(x){return str(x,120)});
-  st.memory=mem;
+  st.memory={v:1,ledger:mem.ledger,segmentSummaries:mem.segmentSummaries,
+   pastWorlds:mem.pastWorlds,persona:mem.persona,pendingNotes:mem.pendingNotes,
+   seededSummary:!!mem.seededSummary};
+  if(st.chapter.worldId){Object.keys(st.charStates).forEach(function(k){
+   if(k.indexOf('|')>=0)return;
+   var pk=st.chapter.worldId+'|'+k;
+   if(!st.charStates[pk])st.charStates[pk]=st.charStates[k];
+   delete st.charStates[k]})}
   var wp2={};Object.keys(obj(st.worldProgress)).slice(0,120).forEach(function(k){
    if(k==='__proto__'||k==='constructor'||k==='prototype')return;
    var v=obj(st.worldProgress[k]),fr={},ct={};
-   Object.keys(obj(v.factionRep)).slice(0,8).forEach(function(x){if(x!=='__proto__')fr[str(x,40)]=num(v.factionRep[x],0,-100,100)});
-   Object.keys(obj(v.choiceTags)).slice(0,24).forEach(function(x){if(x!=='__proto__')ct[str(x,10)]=num(v.choiceTags[x],0,0,999)});
+   Object.keys(obj(v.factionRep)).slice(0,8).forEach(function(x){if(x!=='__proto__'&&x!=='constructor'&&x!=='prototype')fr[str(x,40)]=num(v.factionRep[x],0,-100,100)});
+   Object.keys(obj(v.choiceTags)).slice(0,24).forEach(function(x){if(x!=='__proto__'&&x!=='constructor'&&x!=='prototype')ct[str(x,10)]=num(v.choiceTags[x],0,0,999)});
    wp2[str(k,80)]={factionRep:fr,playMetric:num(v.playMetric,0,0,100),playType:str(v.playType,10),
     playLabel:str(v.playLabel,20),choiceTags:ct,tabooBroken:num(v.tabooBroken,0,0,999),
-    eventsSeen:arr(v.eventsSeen).slice(0,24).map(function(x){return str(x,40)}),endingId:str(v.endingId,40)}});
+    eventsSeen:arr(v.eventsSeen).map(function(x){return str(x,40)})
+     .filter(function(x,i,a){return x&&a.indexOf(x)===i}).slice(0,24),endingId:str(v.endingId,40)}});
   st.worldProgress=wp2;
   st.endingCollection=cleanEndings(st.endingCollection);
-  return st}
+  // 頂層白名單：匯入檔未知大欄位唔入本地存檔/雲端同步（同步有大小上限）
+  return{worldId:st.worldId,money:st.money,hp:st.hp,maxhp:st.maxhp,mp:st.mp,
+   maxmp:st.maxmp,injury:st.injury,stats:st.stats,virtues:st.virtues,skills:st.skills,
+   items:st.items,companions:st.companions,relations:st.relations,quests:st.quests,
+   reputation:st.reputation,options:st.options,train:st.train,knownChars:st.knownChars,
+   charStates:st.charStates,worldProgress:st.worldProgress,
+   endingCollection:st.endingCollection,completedWorlds:st.completedWorlds,
+   chapter:st.chapter,chapterSummaries:st.chapterSummaries,location:st.location,
+   time:st.time,arena:null,memory:st.memory,loopWarn:st.loopWarn}}
+ db._rev=num(db._rev,0,0,4102444800000);
  db.profile=obj(db.profile);
  db.profile.name=str(db.profile.name,20);
  db.profile.gender=['男','女','不透露'].indexOf(db.profile.gender)>=0?db.profile.gender:'';
@@ -1389,12 +1463,26 @@ function sanitizeLocalIds(db){
   arr(sv.turns).slice(-2000).forEach(function(t){t=obj(t);
    var tn=num(t.n,0,0,100000);
    if(tn>sv.turn_count)return;
+   var chk=obj(t.check);
+   // 長存檔瘦身：較舊回合唔再保存完整 state 快照，只留紀事 meta（世界/章/首句）；
+   // 最近 12 回合先留快照俾回滾/重生成，書籤另有完整狀態。
+   var rawMeta=obj(t.meta),rawSt=obj(t.state),rawCh=obj(rawSt.chapter);
+   var first=String(t.narrative||'').split(/(?<=[。！？\\n])/)[0]||'';
    turnByN[tn]={n:tn,action:str(t.action,500),narrative:str(t.narrative,8000),
-    check:obj(t.check),consequences:arr(t.consequences).slice(0,10).map(function(c){return str(c,160)}),
-    state:t.state?cleanState(t.state):sv.state}});
-  sv.turns=Object.keys(turnByN).map(function(k){return turnByN[k]})
+    check:{stat:str(chk.stat,30),skill:str(chk.skill,30),difficulty:str(chk.difficulty,30),
+     result:str(chk.result,30),reason:str(chk.reason,200)},
+    consequences:arr(t.consequences).slice(0,10).map(function(c){return str(c,160)}),
+    meta:{wid:str(rawMeta.wid||rawCh.worldId||rawSt.worldId||sv.world_id||sv.custom_world_id||'',64),
+     chapter:num(rawMeta.chapter||rawCh.idx,1,1,12),
+     snippet:str(rawMeta.snippet||first.replace(/\\s+/g,' '),40)},
+    _rawState:t.state||null}});
+  var sortedTurns=Object.keys(turnByN).map(function(k){return turnByN[k]})
    .sort(function(a,b){return a.n-b.n});
-  sv.bookmarks=arr(sv.bookmarks).slice(0,100).map(function(bm){bm=obj(bm);return{
+  sortedTurns.forEach(function(t,i){
+   if(i>=sortedTurns.length-12)t.state=t._rawState?cleanState(t._rawState):sv.state;
+   delete t._rawState});
+  sv.turns=sortedTurns;
+  sv.bookmarks=arr(sv.bookmarks).slice(-50).map(function(bm){bm=obj(bm);return{
    id:safe(bm.id)?bm.id:fresh('bm'),label:str(bm.label,30),
    turn_n:num(bm.turn_n,0,0,sv.turn_count),state:cleanState(bm.state),
    summary:str(bm.summary,1600),created_at:num(bm.created_at,Date.now(),0,4102444800000)}});
@@ -1460,7 +1548,7 @@ function mergeLocalDb(local,cloud){
  var profile=Object.assign({},base,{completed_worlds:completed,endings:endings,
   custom_unlocked:!!(lp.custom_unlocked||cp.custom_unlocked),
   last_world_id:base.last_world_id||lp.last_world_id||cp.last_world_id||''});
- return{db:{profile:profile,saves:saves,customs:customs,deleted_saves:delSaves,deleted_customs:delCustoms},dirty:dirty}}
+ return{db:{_rev:Math.max(local._rev||0,cloud._rev||0),profile:profile,saves:saves,customs:customs,deleted_saves:delSaves,deleted_customs:delCustoms},dirty:dirty}}
 function byokDb(){if(BYOKDB)return Promise.resolve(BYOKDB);
  return localGet('byok:db').then(function(db){
   if(!db||typeof db!=='object')db={};
@@ -1470,8 +1558,30 @@ function byokDb(){if(BYOKDB)return Promise.resolve(BYOKDB);
   db.deleted_saves=Array.isArray(db.deleted_saves)?db.deleted_saves:[];
   db.deleted_customs=Array.isArray(db.deleted_customs)?db.deleted_customs:[];
   BYOKDB=sanitizeLocalIds(db);return BYOKDB})}
+function turnMetaOf(t,fallbackWid){
+ var st=t.state||{},ch=st.chapter||{};
+ var first=String(t.narrative||'').split(/(?<=[。！？\\n])/)[0]||'';
+ return {wid:(t.meta&&t.meta.wid)||ch.worldId||st.worldId||fallbackWid||'',
+  chapter:(t.meta&&t.meta.chapter)||ch.idx||1,
+  snippet:(t.meta&&t.meta.snippet)||first.replace(/\\s+/g,' ').slice(0,40)}}
+function pruneTurnSnapshots(sv,keep){
+ if(!sv||!Array.isArray(sv.turns))return sv;
+ sv.turns.forEach(function(t,i){
+  if(!t.meta)t.meta=turnMetaOf(t,sv.world_id||sv.custom_world_id);
+  if(i<sv.turns.length-keep&&t.state)delete t.state});
+ return sv}
+function mergeTurnProfile(db,rp){
+ if(!rp)return;
+ var completed=(db.profile.completed_worlds||[]).slice();
+ (rp.completed_worlds||[]).forEach(function(id){if(completed.indexOf(id)<0)completed.push(id)});
+ var endings={};[db.profile.endings||{},rp.endings||{}].forEach(function(src){
+  Object.keys(src).forEach(function(k){var cur=endings[k]||(endings[k]=[]);
+   (src[k]||[]).forEach(function(e){if(e&&e.id&&!cur.some(function(x){return x.id===e.id}))cur.push(e)})})});
+ db.profile=Object.assign({},db.profile,rp,{completed_worlds:completed,endings:endings,
+  custom_unlocked:!!(db.profile.custom_unlocked||rp.custom_unlocked)})}
 var persistChain=Promise.resolve(),persistQueued=null;
 function byokPersist(){if(!BYOKDB)return Promise.resolve(false);
+ BYOKDB._rev=Math.max(Date.now(),(BYOKDB._rev||0)+1);
  // 串行化+合併寫入：排隊未開始嘅舊 snapshot 俾最新取代，唔好逐個 snapshot 上傳雲端；
  // 所有等待者喺最新一份寫完先 resolve，舊 snapshot 永遠唔會後到覆寫。
  var snap=JSON.stringify(BYOKDB);
@@ -1483,8 +1593,10 @@ function byokPersist(){if(!BYOKDB)return Promise.resolve(false);
   var local=localSet('byok:db',JSON.parse(job.snap));
   var done;
   if(S.mode==='oauth'){
+   var cloudDb=JSON.parse(job.snap);
+   (cloudDb.saves||[]).forEach(function(sv){pruneTurnSnapshots(sv,3)});
    done=fetchTimeout('/api/oauth/save',{method:'POST',cache:'no-store',
-    headers:oauthHeaders({'content-type':'application/json'}),body:'{"db":'+job.snap+'}'},60000)
+    headers:oauthHeaders({'content-type':'application/json'}),body:JSON.stringify({db:cloudDb})},60000)
     .then(function(r){return r.json().then(function(j){
      if(!r.ok||(j&&j.error))throw new Error((j&&j.error)||('HTTP '+r.status));
      oauthStore(j);S.syncErr=false})})
@@ -1508,6 +1620,7 @@ function byokPublic(s){return {id:s.id,note:s.note||'',char_name:s.char_name,gen
  world_name:s.world_name,world_id:s.state?s.state.worldId:s.world_id,custom_world_id:s.custom_world_id,
  turn_count:s.turn_count,realm:s.realm||1,realm_name:s.realm_name||'入夢',state:s.state,
  updated_at:s.updated_at,created_at:s.created_at}}
+function byokMeta(s){var m=byokPublic(s);delete m.state;return m}
 function byokFind(db,id){return db.saves.filter(function(s){return s.id===id})[0]||null}
 function byokErr(m){return Promise.reject(new Error(m))}
 function byokSavePayload(s){return {id:s.id,note:s.note||'',char_name:s.char_name,gender:s.gender,
@@ -1518,7 +1631,11 @@ function byokApplyServerSave(db,local,serverSave,turn){
  var merged=Object.assign({},local||{},serverSave);
  merged.turns=local&&local.turns?local.turns:[];
  merged.bookmarks=local&&local.bookmarks?local.bookmarks:[];
- if(turn)merged.turns.push(turn);
+ if(turn){merged.turns=merged.turns.filter(function(t){return t.n!==turn.n});
+  turn.meta=turnMetaOf(turn,merged.world_id||merged.custom_world_id);
+  merged.turns.push(turn);
+  merged.turns.sort(function(a,c){return a.n-c.n});
+  pruneTurnSnapshots(merged,12)}
  merged.updated_at=Date.now();
  var i=db.saves.findIndex(function(s){return s.id===merged.id});
  if(i>=0)db.saves[i]=merged;else db.saves.push(merged);
@@ -1529,7 +1646,7 @@ function byokTurn(db,s,action,idemKey){
  if(S.mode==='oauth')
   return rawApi('/api/oauth/turn',{save:byokSavePayload(s),action:action,recent:byokRecent(s),idempotency_key:idemKey||'',
    story_length:storyLen,profile:db.profile}).then(function(r){
-   if(r.profile)db.profile=Object.assign(db.profile,r.profile);
+   mergeTurnProfile(db,r.profile);
    byokUnlocks(db);var mergedO=byokApplyServerSave(db,s,r.save,r.turn);
    return byokPersist().then(function(){
     return {ok:true,usage:{oauth:true},turn_count:r.turn?r.turn.n:null,completed:r.completed||null,
@@ -1540,25 +1657,36 @@ function byokTurn(db,s,action,idemKey){
  return rawApi('/api/byok/turn',{account_id:creds.account_id,token:creds.token,
   save:byokSavePayload(s),action:action,recent:byokRecent(s),idempotency_key:idemKey||'',
   story_length:storyLen,profile:db.profile}).then(function(r){
-  if(r.profile)db.profile=Object.assign(db.profile,r.profile);
+  mergeTurnProfile(db,r.profile);
   byokUnlocks(db);
   var mergedB=byokApplyServerSave(db,s,r.save,r.turn);
   return byokPersist().then(function(){
    return {ok:true,usage:{byok:true},turn_count:r.turn?r.turn.n:null,completed:r.completed||null,
     story_length:r.story_length,narrative_chars:r.narrative_chars,
     save:byokPublic(mergedB),turn:r.turn}})})}
-function byokApi(p,m,b){m=m||'GET';b=b||{};
+function byokRestoreWorld(db,s){
+ var st=s.state||{},wid=st.worldId;
+ var w=wid?S.worlds.filter(function(x){return x.id===wid})[0]:null;
+ if(w){s.world_id=w.id;s.custom_world_id=null;s.custom_world=null;s.world_name=w.name;return}
+ var cid=st.chapter&&st.chapter.worldId;
+ if(cid){var c=db.customs.filter(function(x){return x.id===cid})[0];
+  s.world_id=null;s.custom_world_id=cid;
+  if(c){s.world_name=c.name;s.custom_world={format:'ddt-dreamworld',version:1,name:c.name,
+   genre:c.genre,brief:c.brief,seed:c.seed,author:c.author||''}}}}
+function byokSummaryFromState(st){
+ return (((st&&st.memory&&st.memory.pendingNotes)||[]).join(' ')).slice(-1600)}
+function byokApiCore(p,m,b){m=m||'GET';b=b||{};
  return byokDb().then(function(db){
   var prof=byokUnlocks(db);
   if(p==='/api/boot')
    return fetchTimeout('/api/public/worlds',{},30000).then(function(r){return r.json()}).then(function(w){
     S.worlds=w.worlds;byokUnlocks(db);
-    return {saves:db.saves.slice().sort(function(a,c){return c.updated_at-a.updated_at}).map(byokPublic),
+    return {saves:db.saves.slice().sort(function(a,c){return c.updated_at-a.updated_at}).map(byokMeta),
      worlds:w.worlds,count:w.count,customs:db.customs,usage:{byok:true,neurons:0,cap:0},
      profile:prof,completed_worlds:prof.completed_worlds,
      advanced_unlocked:prof.advanced_unlocked,custom_unlocked:prof.custom_unlocked}});
   if(p==='/api/saves'&&m==='GET')
-   return {saves:db.saves.slice().sort(function(a,c){return c.updated_at-a.updated_at}).map(byokPublic)};
+   return {saves:db.saves.slice().sort(function(a,c){return c.updated_at-a.updated_at}).map(byokMeta)};
   if(p==='/api/worlds')
    return fetchTimeout('/api/public/worlds',{},30000).then(function(r){return r.json()}).then(function(w){
     S.worlds=w.worlds;byokUnlocks(db);
@@ -1601,7 +1729,7 @@ function byokApi(p,m,b){m=m||'GET';b=b||{};
     var cw0=pl.save.custom_world;
     if(!String(cw0.name||'').trim()||String(cw0.brief||'').trim().length<20)
      return byokErr('存檔的自訂世界資料不完整，無法匯入。');
-   }else if(!S.worlds.some(function(x){return x.id===pl.save.world_id}))
+   }else if(!S.worlds.some(function(x){return x.id===((pl.save.state&&pl.save.state.worldId)||pl.save.world_id)}))
     return byokErr('存檔的世界不存在，無法匯入。');
    (Array.isArray(pl.profile&&pl.profile.completed_worlds)?pl.profile.completed_worlds:[]).forEach(function(id){
     if(/^[sw][0-9]{2}$/.test(id)&&prof.completed_worlds.indexOf(id)<0)prof.completed_worlds.push(id)});
@@ -1613,27 +1741,32 @@ function byokApi(p,m,b){m=m||'GET';b=b||{};
      (Array.isArray(src[k])?src[k]:[]).slice(0,12).forEach(function(e){
       if(e&&/^ending-[a-z0-9-]{1,32}$/.test(e.id||'')&&e.name&&!cur.some(function(x){return x.id===e.id}))
        cur.push({id:e.id,name:String(e.name).slice(0,60),category:String(e.category||'結局').slice(0,10)})})})});
-   var cw=null;
+   var cw=null,cwId=null;
    if(pl.save.custom_world){cw=pl.save.custom_world;
-    if(!db.customs.some(function(c){return c.seed===cw.seed}))
-     db.customs.push({id:'cw-'+(cw.seed||Date.now()),name:cw.name,genre:cw.genre||'其他',
+    var exCw=db.customs.filter(function(c){return c.seed===cw.seed})[0];
+    if(exCw)cwId=exCw.id;
+    else{cwId='cw-'+(cw.seed||Date.now());
+     db.customs.push({id:cwId,name:cw.name,genre:cw.genre||'其他',
       brief:cw.brief||'',intro:(cw.brief||'').slice(0,200),seed:cw.seed||'',author:cw.author||'',
-      created_at:Date.now(),updated_at:Date.now()})}
+      created_at:Date.now(),updated_at:Date.now()})}}
    var turns=(Array.isArray(pl.recent_turns)?pl.recent_turns:[]).slice(-30).map(function(t){t=t&&typeof t==='object'?t:{};return {n:t.n||0,action:t.action||'',
     narrative:t.narrative||'',check:t.check||{},consequences:t.consequences||[],
     state:t.state||pl.save.state}});
    if(!turns.length)turns=[{n:pl.save.turn_count||0,action:'',narrative:'（由匯入存檔繼續）',
     check:{},consequences:[],state:pl.save.state}];
-   var wid=cw?null:pl.save.world_id;
+   var wid=cw?null:((pl.save.state&&pl.save.state.worldId)||pl.save.world_id);
    var wname=cw?cw.name:((S.worlds.filter(function(x){return x.id===wid})[0]||{}).name||'');
+   if(pl.save.state&&typeof pl.save.state==='object'){pl.save.state.worldId=wid;
+    if(pl.save.state.chapter)pl.save.state.chapter.worldId=cwId||wid}
    var target=b.overwrite_id?byokFind(db,b.overwrite_id):null;
    var rec={id:target?target.id:'local-'+Date.now().toString(36)+Math.random().toString(36).slice(2,8),
     note:pl.save.note||'',char_name:pl.save.char_name||prof.name||'旅人',
     gender:pl.save.gender||'不透露',world_id:wid,
-    custom_world_id:cw?('cw-'+(cw.seed||'')):null,custom_world:cw,world_name:wname,
+    custom_world_id:cwId,custom_world:cw,world_name:wname,
     summary:pl.save.summary||'',turn_count:pl.save.turn_count||0,state:pl.save.state,
     realm:Math.min(9,1+Math.floor((pl.save.turn_count||0)/15)),realm_name:'入夢',
-    turns:turns,bookmarks:(Array.isArray(pl.bookmarks)?pl.bookmarks:[]).slice(0,5).map(function(mk,i){mk=mk&&typeof mk==='object'?mk:{};
+    turns:turns,bookmarks:pl.bookmarks_omitted&&target?target.bookmarks
+     :(Array.isArray(pl.bookmarks)?pl.bookmarks:[]).slice(0,5).map(function(mk,i){mk=mk&&typeof mk==='object'?mk:{};
      return {id:'bm-'+Date.now()+'-'+i,label:mk.label||'書籤',turn_n:mk.turn_n||0,
       state:mk.state||pl.save.state,summary:mk.summary||'',created_at:Date.now()}}),
     created_at:target?target.created_at:Date.now(),updated_at:Date.now()};
@@ -1679,14 +1812,13 @@ function byokApi(p,m,b){m=m||'GET';b=b||{};
      has_more:pool.length>slice.length,
      oldest_n:slice.length?slice[0].n:null}}
    if(sub==='/history')return {ok:true,total:s.turns.length,entries:s.turns.map(function(t){
-     var wid=(t.state&&t.state.chapter&&t.state.chapter.worldId)||(t.state&&t.state.worldId)||s.world_id||s.custom_world_id;
+     var meta=t.meta||turnMetaOf(t,s.world_id||s.custom_world_id);
+     var wid=meta.wid||s.world_id||s.custom_world_id;
      var ww=S.worlds.filter(function(x){return x.id===wid})[0];
-     var first=String(t.narrative||'').split(/(?<=[。！？\\n])/)[0]||'';
      return {n:t.n,action:String(t.action||'').slice(0,60),
-      snippet:first.replace(/\\s+/g,' ').slice(0,40),world_id:wid||'',
+      snippet:meta.snippet||'',world_id:wid||'',
       world_name:ww?ww.name:(wid===s.custom_world_id?s.world_name:'未知世界'),
-      chapter:(t.state&&t.state.chapter&&t.state.chapter.idx)||1}})};
-   var mh=sub.match(/^\\/history\\/(\\d+)$/);
+      chapter:meta.chapter||1}})};
    if(mh){var ht=s.turns.filter(function(t){return t.n===parseInt(mh[1])})[0];
     if(!ht)return byokErr('找不到這一回合。');
     return {ok:true,turn:{n:ht.n,action:ht.action,narrative:ht.narrative}}}
@@ -1746,19 +1878,28 @@ function byokApi(p,m,b){m=m||'GET';b=b||{};
     return byokTurn(db,s,action,b.idempotency_key)}
    if(sub==='/undo'){
     if(s.turn_count<1||s.turns.length<2)return byokErr('未有回合可以回滾。');
+    var prev=s.turns[s.turns.length-2];
+    if(!prev||!prev.state)return byokErr('較早回合狀態已精簡保存，只能回滾最近回合；想回到更早進度，請用書籤回溯。');
     var last=s.turns.pop();
-    var prev=s.turns[s.turns.length-1];
-    s.state=JSON.parse(JSON.stringify(prev.state));s.turn_count=Math.max(0,s.turn_count-1);s.updated_at=Date.now();
+    s.state=JSON.parse(JSON.stringify(prev.state));s.turn_count=Math.max(0,s.turn_count-1);
+    s.summary=byokSummaryFromState(s.state);byokRestoreWorld(db,s);s.updated_at=Date.now();
     return byokPersist().then(function(){return {ok:true,action:last.action||''}})}
    if(sub==='/regenerate'){
     if(s.turn_count<1||s.turns.length<2)return byokErr('未有回合可以重新生成。');
     var lastT=s.turns[s.turns.length-1],prevT=s.turns[s.turns.length-2];
     if(!lastT.action)return byokErr('找不到上一回合。');
+    if(!prevT||!prevT.state)return byokErr('較早回合狀態已精簡保存，無法重新生成這一回合；請用書籤回溯。');
     var keepTurns=s.turns.slice(0,-1);
-    var restore={state:s.state,turn_count:s.turn_count,turns:s.turns};
-    s.state=prevT.state;s.turn_count=Math.max(0,s.turn_count-1);s.turns=keepTurns;
+    var restore={state:s.state,turn_count:s.turn_count,turns:s.turns,summary:s.summary,
+     world_id:s.world_id,custom_world_id:s.custom_world_id,custom_world:s.custom_world,
+     world_name:s.world_name};
+    s.state=JSON.parse(JSON.stringify(prevT.state));s.turn_count=Math.max(0,s.turn_count-1);s.turns=keepTurns;
+    s.summary=byokSummaryFromState(s.state);byokRestoreWorld(db,s);
     return byokTurn(db,s,lastT.action,b.idempotency_key).catch(function(e){
-     s.state=restore.state;s.turn_count=restore.turn_count;s.turns=restore.turns;throw e})}
+     s.state=restore.state;s.turn_count=restore.turn_count;s.turns=restore.turns;
+     s.summary=restore.summary;s.world_id=restore.world_id;
+     s.custom_world_id=restore.custom_world_id;s.custom_world=restore.custom_world;
+     s.world_name=restore.world_name;throw e})}
    if(sub==='/travel')
     return rawApi('/api/byok/travel',{save:byokSavePayload(s),world_id:b.world_id,profile:prof})
      .then(function(r){byokApplyServerSave(db,s,r.save,r.turn);
@@ -1774,6 +1915,7 @@ function byokApi(p,m,b){m=m||'GET';b=b||{};
      .then(function(r){byokApplyServerSave(db,s,r.save,r.turn);
       return byokPersist().then(function(){return {ok:true}})})}
    if(sub==='/bookmarks'&&m==='POST'){
+    if((s.bookmarks||[]).length>=50)return byokErr('書籤已達 50 個上限，請先刪除舊書籤再存新的。');
     var bm={id:'bm-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
      label:String(b.label||'書籤').slice(0,30),turn_n:s.turn_count,
      state:JSON.parse(JSON.stringify(s.state)),summary:s.summary||'',created_at:Date.now()};
@@ -1784,6 +1926,7 @@ function byokApi(p,m,b){m=m||'GET';b=b||{};
     if(!mark)return byokErr('書籤不存在。');
     if(mb[2]){s.turns=s.turns.filter(function(t){return t.n<=mark.turn_n});
      s.state=JSON.parse(JSON.stringify(mark.state));s.summary=mark.summary||'';
+     byokRestoreWorld(db,s);
      s.turn_count=mark.turn_n;s.updated_at=Date.now()}
     else s.bookmarks=s.bookmarks.filter(function(x){return x.id!==mark.id});
     return byokPersist().then(function(){return {ok:true}})}
@@ -1791,17 +1934,37 @@ function byokApi(p,m,b){m=m||'GET';b=b||{};
     return {ok:true,payload:{format:'ddt-save',version:1,exported_at:Date.now(),
      profile:{name:prof.name,gender:prof.gender,completed_worlds:prof.completed_worlds,
       advanced_unlocked:prof.advanced_unlocked,custom_unlocked:prof.custom_unlocked,endings:prof.endings||{}},
-     save:{char_name:s.char_name,gender:s.gender,note:s.note||'',world_id:s.world_id,
+     save:{char_name:s.char_name,gender:s.gender,note:s.note||'',world_id:(s.state&&s.state.worldId)||s.world_id,
       custom_world:s.custom_world||null,turn_count:s.turn_count,summary:s.summary||'',
       state:s.state,memory:s.state.memory},
      recent_turns:s.turns.slice(-30).map(function(t,i,arr){var o={n:t.n,action:t.action||'',
        narrative:t.narrative||'',check:t.check||{},consequences:t.consequences||[]};
-       if(i===arr.length-1)o.state=t.state;return o}),
+       if(i===arr.length-1)o.state=t.state||s.state;return o}),
      bookmarks:s.bookmarks.slice(0,5).map(function(x){return {label:x.label,turn_n:x.turn_n,
        state:x.state,summary:x.summary||''}})}}}
   }
   return byokErr('找不到這個入口。');
  })}
+function reloadByokDbIfNewer(){
+ return localGet('byok:db').then(function(db){
+  if(db&&typeof db==='object'&&(db._rev||0)>((BYOKDB&&BYOKDB._rev)||0)){
+   db.profile=Object.assign(byokDefaultProfile(),db.profile||{});
+   db.saves=Array.isArray(db.saves)?db.saves:[];
+   db.customs=Array.isArray(db.customs)?db.customs:[];
+   db.deleted_saves=Array.isArray(db.deleted_saves)?db.deleted_saves:[];
+   db.deleted_customs=Array.isArray(db.deleted_customs)?db.deleted_customs:[];
+   BYOKDB=sanitizeLocalIds(db)}
+  return BYOKDB}).catch(function(){return BYOKDB})}
+function byokApi(p,m,b){m=m||'GET';
+ // 跨分頁一致性：變異操作用 Web Locks 串行化，入鎖後重讀另一分頁已保存嘅最新 DB，
+ // 唔好用舊快取 state 生成再整份覆寫（額度照扣但進度遺失）。
+ if(m==='GET')return byokApiCore(p,m,b);
+ var run=function(){return reloadByokDbIfNewer().then(function(){return byokApiCore(p,m,b)})};
+ try{
+  if(typeof navigator!=='undefined'&&navigator.locks&&navigator.locks.request)
+   return navigator.locks.request('ddt-byok-db',run);
+ }catch(e){}
+ return run()}
 function byokTurnPublic(t){return {n:t.n,action:t.action||'',narrative:t.narrative||'',
  check:t.check||{},consequences:t.consequences||[]}}
 function byokAddCustom(db,r){
@@ -1837,8 +2000,9 @@ function localGet(key){return Promise.race([idb(),new Promise(function(res,rej){
  .catch(function(){try{var v=localStorage.getItem('ddt:'+key);return v?JSON.parse(v):null}catch(e){return null}})}
 function localPayload(){
  if(!S.save)return null;
- var recent=S.turns.slice(-30).map(function(t){return {n:t.n,action:t.action||'',narrative:t.narrative||'',
-  check:t.check||{},consequences:t.consequences||[]}});
+ var recent=S.turns.slice(-30).map(function(t,i,arr){var o={n:t.n,action:t.action||'',narrative:t.narrative||'',
+  check:t.check||{},consequences:t.consequences||[]};
+  if(i===arr.length-1)o.state=S.save.state;return o});
  var custom=null;
  if(S.save.custom_world_id){var c=S.customs.filter(function(x){return x.id===S.save.custom_world_id})[0];
   if(c)custom={format:'ddt-dreamworld',version:1,spec_version:1,name:c.name,genre:c.genre,
@@ -1848,10 +2012,10 @@ function localPayload(){
    completed_worlds:(S.profile||{}).completed_worlds||[],
    advanced_unlocked:unlocked(),custom_unlocked:customUnlocked(),endings:(S.profile||{}).endings||{}},
   save:{char_name:S.save.char_name,gender:S.save.gender,note:S.save.note||'',
-   world_id:S.save.world_id,custom_world:custom,turn_count:S.save.turn_count,
-   summary:'',state:S.save.state},
-  recent_turns:recent,
-  bookmarks:(S.bookmarks||[]).slice(0,5).map(function(m){return {label:m.label,turn_n:m.turn_n,state:S.save.state,summary:''}})};
+   world_id:(S.save.state&&S.save.state.worldId)||S.save.world_id,custom_world:custom,
+   turn_count:S.save.turn_count,
+   summary:byokSummaryFromState(S.save.state),state:S.save.state},
+  recent_turns:recent,bookmarks:[],bookmarks_omitted:true};
 }
 function saveLocalSnapshot(){
  if(S.mode==='byok'||S.mode==='oauth')return Promise.resolve(false);
@@ -1937,8 +2101,8 @@ function viewSaveMgr(){
  if(S.save)h+='<div class="card"><b>匯出當前存檔</b><div class="mut">匯出檔案包含角色紀錄、技能背包、同伴恩怨、當前進度、最近 30 回合與書籤。</div>'
   +'<button class="btn-gold u32" data-act="exportSaveFile">匯出存檔（.ddt-save）</button></div>';
  h+='<div class="card"><b>匯入存檔</b><div class="mut">上傳 .ddt-save 檔，或者貼上存檔碼。預設匯入為新存檔，不覆蓋現有存檔。</div>'
- +'<label>存檔檔案</label><input type="file" id="impSaveFile" accept=".ddt-save,.json,.gz">'
- +'<label>或者貼上存檔碼</label><textarea id="impSaveCode" rows="3" placeholder="貼上存檔碼…"></textarea>'
+ +'<label for="impSaveFile">存檔檔案</label><input type="file" id="impSaveFile" accept=".ddt-save,.json,.gz">'
+ +'<label for="impSaveCode">或者貼上存檔碼</label><textarea id="impSaveCode" rows="3" placeholder="貼上存檔碼…"></textarea>'
  +(S.save?'<label class="u37"><input type="checkbox" id="impSaveOverwrite" class="u24">覆蓋當前存檔（不勾選則另開新存檔）</label>':'')
  +'<button class="u32" data-act="importSaveFile">匯入存檔</button></div>';
  return h;
@@ -2003,7 +2167,9 @@ applyPrefs();render();
 `;
 export const HTML = `<!DOCTYPE html><html lang="zh-Hant" data-theme="night"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>電子幻夢館</title><link rel="stylesheet" href="/assets/app.css"></head><body>
+<title>電子幻夢館</title><meta name="description" content="電子幻夢館：九十五個世界的文字角色扮演遊戲。">
+<meta name="theme-color" content="#12100e"><link rel="icon" href="/img/portal/logo-full">
+<link rel="stylesheet" href="/assets/app.css"></head><body>
 <div class="topbar" id="topbar"></div>
 <div class="wrap" id="app"><h1>電子幻夢館</h1><div class="sub">九十五夢 · 自由潛入</div><div class="card">載入中…</div></div>
 <div id="layers"></div>
@@ -2030,7 +2196,8 @@ ul{margin:6px 0;padding-left:22px}
 `;
 export const TUTORIAL_HTML = `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>如何取得 Cloudflare API Key · 電子幻夢館</title><link rel="stylesheet" href="/assets/tutorial.css"></head><body><div class="wrap">
+<title>如何取得 Cloudflare API Key · 電子幻夢館</title><meta name="theme-color" content="#12100e">
+<link rel="icon" href="/img/portal/logo-full"><link rel="stylesheet" href="/assets/tutorial.css"></head><body><div class="wrap">
 <h1>如何取得 API Key</h1><div class="sub">用你自己的 CLOUDFLARE 額度入館</div>
 <div class="card"><p>《電子幻夢館》可以改用你自己 Cloudflare 帳戶的免費額度生成故事：每日 10,000 Neurons，免費計劃不會自動收費，額度用完當日暫停、翌日早上八時（香港時間）重置。存檔只存你這部裝置，不會上傳。</p>
 <p>你需要兩樣東西：<b>Account ID</b> 與 <b>API Token</b>。以下步驟約需三分鐘，Cloudflare 介面偶有更新，如與圖示不同，以官方介面文字為準。</p></div>

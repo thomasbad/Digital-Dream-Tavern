@@ -437,33 +437,57 @@ function buildWorldSystems(world, arch, places, factions, characters) {
     events, endings,
   };
 }
-export function judgeWorldEnding(systems, state, progress) {
+export function judgeWorldEnding(systems, state, progress, progressKey) {
   const p = progress || {};
   const rep = p.factionRep || {};
   const tags = p.choiceTags || {};
-  const maxAttitude = Math.max(0, ...Object.values(state?.charStates || {})
-    .map(x => Number(x?.attitude) || 0));
+  const maxAttitude = Math.max(0, ...Object.entries(state?.charStates || {})
+    .filter(([k]) => !progressKey || k.startsWith(progressKey + '|')) // 只計本界態度，舊純名鍵已遷移歸界，唔串界
+    .map(([, x]) => Number(x?.attitude) || 0));
+  // 判定：先達標優先（條件寫明門檻，標籤刷量封頂唔可以蓋過已達標結局）；
+  // 無一達標時按相對進度（離門檻比例）揀最近嗰個，唔好俾 0 分類別
+  // （玩法指標/禁忌）單靠唔會負分就贏晒負分勢力/德行。
+  const tagBonus = (t, per) => Math.min(Math.max(tags[t] || 0, 0), 10) * per;
   const scores = systems.endings.map((e, i) => {
-    let score = 0;
+    let score = 0, qualified = false, progress = 0;
     if (e.id.startsWith('ending-faction-')) {
-      const f = systems.factions[i];
-      score = (rep[f.name] || 0) + ((rep[f.name] || 0) >= 30 ? 100 : 0);
-    } else if (e.id === 'ending-virtue') score = (state?.virtues?.benevolence || 0) + (tags['慈悲'] || 0) * 3 + ((state?.virtues?.benevolence || 0) >= 30 ? 100 : 0);
-    else if (e.id === 'ending-wrath') score = (state?.virtues?.wrath || 0) + (tags['復仇'] || 0) * 3 + ((state?.virtues?.wrath || 0) >= 30 ? 100 : 0);
-    else if (e.id === 'ending-fame') score = (state?.virtues?.fame || 0) + ((state?.virtues?.fame || 0) >= 30 ? 100 : 0);
-    else if (e.id === 'ending-secrecy') score = (state?.virtues?.secrecy || 0) + (tags['隱匿'] || 0) * 3 + ((state?.virtues?.secrecy || 0) >= 30 ? 100 : 0);
-    else if (e.id === 'ending-mastery') score = (p.playMetric || 0) + ((p.playMetric || 0) >= 80 ? 100 : 0);
-    else if (e.id === 'ending-bond') score = maxAttitude + ((state?.companions || []).length ? 25 : 0) + (maxAttitude >= 60 ? 100 : 0);
-    else if (e.id === 'ending-taboo') score = (p.tabooBroken || 0) * 35 + (tags['真相'] || 0) * 5 + ((p.tabooBroken || 0) >= 2 ? 100 : 0);
-    else if (e.id === 'ending-balance') {
+      const f = systems.factions[i], v = rep[f.name] || 0;
+      qualified = v >= 30; score = v + (qualified ? 100 : 0); progress = v / 30;
+    } else if (e.id === 'ending-virtue' || e.id === 'ending-wrath' || e.id === 'ending-secrecy') {
+      const key = e.id === 'ending-virtue' ? 'benevolence' : e.id === 'ending-wrath' ? 'wrath' : 'secrecy';
+      const tag = e.id === 'ending-virtue' ? '慈悲' : e.id === 'ending-wrath' ? '復仇' : '隱匿';
+      const v = state?.virtues?.[key] || 0;
+      qualified = v >= 30; score = v + tagBonus(tag, 3) + (qualified ? 100 : 0);
+      progress = (v + tagBonus(tag, 3)) / 30;
+    } else if (e.id === 'ending-fame') {
+      const v = state?.virtues?.fame || 0;
+      qualified = v >= 30; score = v + (qualified ? 100 : 0); progress = v / 30;
+    } else if (e.id === 'ending-mastery') {
+      const v = p.playMetric || 0;
+      qualified = v >= 80; score = v + (qualified ? 100 : 0); progress = v / 80;
+    } else if (e.id === 'ending-bond') {
+      const comp = (state?.companions || []).length > 0;
+      qualified = maxAttitude >= 60 || comp;
+      score = maxAttitude + (comp ? 25 : 0) + (qualified ? 100 : 0);
+      progress = maxAttitude / 60;
+    } else if (e.id === 'ending-taboo') {
+      const v = p.tabooBroken || 0;
+      qualified = v >= 2;
+      score = v * 35 + Math.min(Math.max(tags['真相'] || 0, 0), 6) * 5 + (qualified ? 100 : 0);
+      progress = v / 2 + Math.min(Math.max(tags['真相'] || 0, 0), 6) * 0.02;
+    } else if (e.id === 'ending-balance') {
       const vals = systems.factions.map(f => rep[f.name] || 0);
+      qualified = vals.every(v => v >= 10);
       score = Math.min(...vals) * 2 + vals.reduce((a, b) => a + b, 0) / 4
-        + (vals.every(v => v >= 10) ? 120 : 0);
+        + (qualified ? 120 : 0);
+      progress = Math.min(...vals) / 10;
     }
-    return { ...e, score };
+    return { ...e, _score: score, _qualified: qualified, _progress: progress, _i: i };
   });
-  scores.sort((a, b) => b.score - a.score);
-  const { score, ...ending } = scores[0];
+  scores.sort((a, b) => (b._qualified - a._qualified)
+    || ((b._qualified ? b._score : b._progress) - (a._qualified ? a._score : a._progress))
+    || (a._i - b._i));
+  const { _score, _qualified, _progress, _i, ...ending } = scores[0];
   return ending;
 }
 
@@ -674,7 +698,7 @@ export function bibleContext(world, opts = {}) {
     `相關地點【${place.name}】${place.desc.slice(0, 180)}`,
     '出場/相關固定角色（必須用固定名字，不可改名）：',
     ...chars.map(c => {
-      const st = charStates[c.name];
+      const st = (opts.charStateKey ? charStates[opts.charStateKey + '|' + c.name] : null) || charStates[c.name];
       const att = st ? `對主角態度${st.attitude > 0 ? '+' : ''}${st.attitude}` + (st.event ? `（最近：${st.event}）` : '')
         : `與主角起點：${c.startRelation}`;
       return `- ${c.name}（${c.gender}，${c.age}歲，${c.role}，${c.faction}）：${c.personality}；慾望：${c.desire}；恐懼：${c.fear}；說話：${c.speech}；待人：${c.manner}；底線：${c.bottomLine}；弱點：${c.weakness}；招牌：${c.signature}；關係網：${(c.relations || []).map(x => x.name + '（' + x.type + '）').join('、')}；${att}；目標：${c.goal}；與主線：${c.mainline}；初登場：${c.firstPlace}`;

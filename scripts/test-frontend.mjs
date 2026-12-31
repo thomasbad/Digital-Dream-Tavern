@@ -94,17 +94,17 @@ ok(!/夢氣|夢識|仁德|戾氣|隱秘/.test(els.app.innerHTML), '行動卡無�
 ok(els.app.innerHTML.includes('氣脈 -5'), '舊後果夢識顯示為氣脈');
 ok(/血量<\/span><div class="bar hp">[\s\S]*?<span>42<\/span>/.test(els.app.innerHTML), '血量bar係hp數值42');
 ok(/氣脈<\/span><div class="bar mp">[\s\S]*?<span>35<\/span>/.test(els.app.innerHTML), '氣脈bar係mp數值35');
-ok(els.topbar.innerHTML.includes('🌙') && els.topbar.innerHTML.includes('aria-label="閱讀背景：夜（黑）'), '主題掣🌙夜+aria');
-ctx.cycleTheme(); ok(els.topbar.innerHTML.includes('☀️'), '主題循環到☀️醒');
-ctx.cycleTheme(); ok(els.topbar.innerHTML.includes('⭐️'), '主題循環到⭐️霧');
-ctx.cycleTheme(); ok(els.topbar.innerHTML.includes('🌙'), '主題循環返🌙夜');
+ok(els.topbar.innerHTML.includes('🌙') && els.topbar.innerHTML.includes('aria-label="閱讀背景：墨色（黑）'), '主題掣🌙墨色+aria');
+ctx.cycleTheme(); ok(els.topbar.innerHTML.includes('☀️'), '主題循環到☀️宣紙');
+ctx.cycleTheme(); ok(els.topbar.innerHTML.includes('⭐️'), '主題循環到⭐️青灰');
+ctx.cycleTheme(); ok(els.topbar.innerHTML.includes('🌙'), '主題循環返🌙墨色');
 ctx.toggleCard(3, true);
 ok(els.app.innerHTML.includes('statGrid'), '行動卡展開八格');
 
 // 逐段 reveal
 ctx.startReveal(3); ctx.render();
 ok(els.app.innerHTML.includes('潮水退去') && !els.app.innerHTML.includes('握緊拳頭'), '新正文逐段reveal');
-ok(els.app.innerHTML.includes('按下正文顯示全部'), 'reveal按一下顯示全部提示');
+ok(els.app.innerHTML.includes('顯示全部正文') && els.app.innerHTML.includes('data-act="revealAll"'), 'reveal顯示全部掣(鍵盤可達)');
 ctx.revealAll();
 ok(els.app.innerHTML.includes('握緊拳頭') && els.app.innerHTML.includes('actionCard'), 'reveal完成出行動卡');
 
@@ -360,7 +360,8 @@ ok(script.includes('function startOAuth') && script.includes('oauthBusy')
   const evilDb = { profile: { name: '<b>x</b>', completed_worlds: 'x' }, saves: [{
     id: 'evil1', char_name: '旅人', world_name: '潮汐港', world_id: 's01', turn_count: '9',
     state: { money: '<img src=x onerror=alert(1)>', hp: 'x', skills: {}, items: 'x',
-      stats: { body: '<svg>' }, chapter: 'x', options: 'x' },
+      stats: { body: '<svg>', evil: 'EVILMARKER' }, virtues: { evil: 'EVILMARKER' },
+      blob: 'EVILMARKER', train: { x: 'EVILMARKER' }, chapter: 'x', options: 'x' },
     turns: 'x', bookmarks: [{ id: 'bm1', label: 'x', turn_n: '<b>1</b>', state: { money: 'y' } }] }],
     customs: 'x' };
   ctx.sanitizeLocalIds(evilDb);
@@ -369,6 +370,8 @@ ok(script.includes('function startOAuth') && script.includes('oauthBusy')
      && Array.isArray(es.turns) && es.bookmarks[0].turn_n === 0 && Array.isArray(evilDb.customs)
      && Array.isArray(evilDb.profile.completed_worlds),
      '惡意存檔數值/型別淨化，唔入HTML注入');
+  ok(!('blob' in es.state) && !('evil' in es.state.stats) && !('evil' in es.state.virtues)
+     && typeof es.state.train.x === 'number', '本地存檔未知欄位白名單丟棄');
   const merged = ctx.mergeLocalDb(
     { profile: { completed_worlds: ['s01'], custom_unlocked: true },
       saves: [{ id: 'a', updated_at: 200 }, { id: 'local-only', updated_at: 100 }], customs: [] },
@@ -471,13 +474,132 @@ ok(script.includes('function startOAuth') && script.includes('oauthBusy')
   ctx.S.mode = 'pin';
 }
 
-// 版本號：事務抽屜右下角細字，格式 v年月日.序號
-ok(/class="verTag">v\d{8}\.\d+</.test(APP_JS) && APP_CSS.includes('.drawer .verTag'),
-   '事務抽屜右下角有版本號');
+// 第四輪：長存檔瘦身/書架分頁/profile union/態度顯示/跨分頁鎖
+{
+  const bigState = { worldId: 's01', money: 5, options: ['繼續'],
+    skills: [{ name: '辨潮步' }], items: [{ name: '粗繩', qty: 1 }],
+    chapter: { worldId: 's01', idx: 2, turnsInWorld: 30, turnsInChapter: 3, done: false, version: 12 } };
+  const db = { profile: {}, customs: [], saves: [{
+    id: 'long1', char_name: '長篇旅人', world_name: '潮汐港', world_id: 's01',
+    turn_count: 30, state: bigState,
+    turns: Array.from({ length: 30 }, (_, i) => ({ n: i + 1, action: '行動' + (i + 1),
+      narrative: '第' + (i + 1) + '回合首句。後續內容繼續。', check: {}, consequences: [],
+      state: bigState })),
+    bookmarks: Array.from({ length: 60 }, (_, i) => ({ id: 'bm' + i, label: '籤' + i,
+      turn_n: 1, state: bigState, summary: '' })) }] };
+  ctx.sanitizeLocalIds(db);
+  const sv = db.saves[0];
+  ok(sv.turns.filter(t => t.state).length === 12
+     && sv.turns[0].meta && sv.turns[0].meta.chapter === 2
+     && sv.turns[0].meta.snippet.includes('首句')
+     && sv.bookmarks.length === 50 && sv.bookmarks[0].label === '籤10',
+     '長存檔只留最近12回合快照+meta，書籤保留最新50');
+  const cloudSv = JSON.parse(JSON.stringify(sv));
+  ctx.pruneTurnSnapshots(cloudSv, 3);
+  ok(cloudSv.turns.filter(t => t.state).length === 3, 'OAuth雲端快照只留最近3回合');
+  ok(!('state' in ctx.byokMeta(sv)) && ctx.byokMeta(sv).id === 'long1',
+     '書架列表metadata-only唔帶完整state');
+  ctx.S.profile = { completed_worlds: [], custom_unlocked: false };
+  ctx.S.saves = Array.from({ length: 35 }, (_, i) => ({ id: 'sv' + i, char_name: '旅人' + i,
+    world_name: '潮汐港', turn_count: i, realm: 1, note: '', updated_at: Date.now() }));
+  ctx.S.shelfShown = 30;
+  const shelfHtml = ctx.viewShelf();
+  ok((shelfHtml.match(/續玩/g) || []).length === 30 && shelfHtml.includes('顯示更多存檔'),
+     '書架分頁渲染30+顯示更多');
+  ctx.S.customs = Array.from({ length: 35 }, (_, i) => ({ id: 'cw' + i, name: '界' + i,
+    genre: '其他', brief: '簡介' }));
+  ctx.S.customShown = 30; ctx.S.save = null;
+  const customHtml = ctx.viewCustom();
+  ok((customHtml.match(/>開局</g) || []).length === 30 && customHtml.includes('顯示更多自訂世界'),
+     '自訂世界分頁渲染30+顯示更多');
+  const profDb = { profile: { name: '旅人', completed_worlds: ['s01'],
+    endings: { s01: [{ id: 'ending-a', name: '甲結局' }] }, custom_unlocked: false } };
+  ctx.mergeTurnProfile(profDb, { name: '旅人', completed_worlds: ['s02'],
+    endings: { s01: [{ id: 'ending-b', name: '乙結局' }] }, custom_unlocked: true });
+  ok(profDb.profile.completed_worlds.length === 2
+     && profDb.profile.endings.s01.length === 2 && profDb.profile.custom_unlocked,
+     '回合profile套用union收藏唔覆寫其他分頁進度');
+  ctx.S.save = { id: 'x', char_name: '旅人', gender: '不透露', world_name: '潮汐港',
+    turn_count: 5, realm: 1, realm_name: '入夢',
+    state: { money: 0, hp: 50, maxhp: 50, mp: 50, maxmp: 50, companions: [], relations: [],
+      knownChars: ['甲'], chapter: { worldId: 's01', idx: 1 },
+      charStates: { 's01|甲': { attitude: 42, event: '救了他一命', turn: 4 },
+        'w01|乙': { attitude: -90, event: '別界舊事', turn: 1 } } } };
+  const peopleHtml = ctx.viewPeople();
+  ok(peopleHtml.includes('此界人物態度') && peopleHtml.includes('+42')
+     && !peopleHtml.includes('-90'), '人物頁顯示此界態度唔串界');
+  ok(script.includes('navigator.locks') && script.includes('reloadByokDbIfNewer')
+     && script.includes('replaceTurnSection') && script.includes('base_turn_count'),
+     '跨分頁鎖+重讀/reveal局部更新/冪等base綁定已接入');
+}
 
-ok(APP_JS.includes('v20261231.3'), '版本號v20261231.3');
+// 版本號：事務抽屜右下角細字，語意化版本 vX.Y.Z（唔再用年月日）
+ok(/class="verTag">v\d+\.\d+\.\d+</.test(APP_JS) && APP_CSS.includes('.drawer .verTag'),
+   '事務抽屜右下角有語意化版本號');
+ok(!/v\d{8}\.\d+/.test(APP_JS), '版本號唔再用年月日格式');
+ok(APP_JS.includes('v1.3.5'), '版本號v1.3.5');
+ok(APP_JS.includes('🌙 墨色、☀️ 宣紙、⭐️ 青灰') && !APP_JS.includes('🌙 夜'), '教學主題名墨色/宣紙/青灰');
+ok(APP_CSS.includes('overflow-wrap:anywhere'), '長字串overflow-wrap唔橫溢');
+
+// 登入頁：私隱/條款提示（新頁開啟）+ 免費防騙小字
+ctx.S.view = 'login'; ctx.S.loginErr = ''; ctx.render();
+ok(els.app.innerHTML.includes('登入即表示同意')
+   && els.app.innerHTML.includes('href="https://dreamtavern.party/privacy" target="_blank" rel="noopener noreferrer"')
+   && els.app.innerHTML.includes('href="https://dreamtavern.party/terms" target="_blank" rel="noopener noreferrer"'),
+   '登入掣下方私隱政策/使用條款連結新頁開啟');
+ok(els.app.innerHTML.includes('本遊戲免費遊玩，除自願打賞外，館主並無其他收費渠道，敬請提防受騙。'),
+   '登入頁底部免費防騙小字');
+
+// 本地快照唔造假書籤 state；summary 由 pendingNotes 重建
+ctx.S.save = { id: 'x1', char_name: '旅人', gender: '不透露', note: '', world_id: 's01',
+  custom_world_id: null, turn_count: 3,
+  state: { worldId: 's01', chapter: { worldId: 's01' }, memory: { pendingNotes: ['甲事', '乙事'] } } };
+ctx.S.turns = [{ n: 3, action: '行', narrative: '文', check: {}, consequences: [] }];
+ctx.S.bookmarks = [{ label: '舊書籤', turn_n: 1 }];
+ctx.S.customs = []; ctx.S.profile = { name: '旅人', gender: '', completed_worlds: [], endings: {} };
+const lp = ctx.localPayload();
+ok(lp.bookmarks_omitted === true && lp.bookmarks.length === 0
+   && lp.save.summary === '甲事 乙事' && lp.recent_turns[0].state === ctx.S.save.state,
+   '本地快照書籤省略唔造假+summary重建');
 ok(APP_JS.includes('結局收藏') && APP_JS.includes('endingsOf'), '圖鑑結局收藏顯示');
 ok(APP_JS.includes('playLabel') && APP_JS.includes('玩法'), '狀態欄玩法指標');
+
+// 第四輪：無障礙/窄屏/死碼
+{
+  const { APP_CSS: css } = await import('../src/static.js');
+  ok(!css.includes('.loreToc') && !css.includes('.charRow') && !css.includes('.affair')
+     && !APP_JS.includes('detailTab'), '死CSS/殘留狀態已清');
+  ok(css.includes('prefers-reduced-motion') && css.includes(':focus-visible')
+     && css.includes('.pill{min-width:0') && css.includes('.row>*{min-width:0}'),
+     'reduced-motion/focus-visible/窄屏溢出守衛');
+  // 青灰主題 mut/goldink 對 card 對比 >= 4.5
+  const fog = css.match(/data-theme="fog"\]\{([^}]*)\}/)[1];
+  const varOf = n => fog.match(new RegExp('--' + n + ':(#[0-9a-f]{6})'))[1];
+  const lum = h => { const c = [1,3,5].map(i => parseInt(h.slice(i,i+2),16)/255)
+    .map(x => x <= 0.03928 ? x/12.92 : ((x+0.055)/1.055)**2.4);
+    return 0.2126*c[0] + 0.7152*c[1] + 0.0722*c[2]; };
+  const cr = (a,b) => (Math.max(lum(a),lum(b))+0.05)/(Math.min(lum(a),lum(b))+0.05);
+  ok(cr(varOf('mut'), varOf('card')) >= 4.5 && cr(varOf('goldink'), varOf('card')) >= 4.5
+     && cr(varOf('red'), varOf('card')) >= 4.5,
+     '青灰主題文字對比>=4.5 (mut ' + cr(varOf('mut'),varOf('card')).toFixed(2) + ')');
+  ok((APP_JS.match(/<label for=/g) || []).length >= 14
+     && APP_JS.includes('aria-label="搜尋世界"') && APP_JS.includes('aria-label="寫下你的行動"')
+     && APP_JS.includes('role="alert"'), 'label關聯+搜尋/行動aria+錯誤live region');
+  ok(APP_JS.includes('<button type="button" class="cardHead" aria-expanded=')
+     && APP_JS.includes('role="dialog" aria-modal="true"'),
+     '狀態卡掣aria-expanded+面板dialog角色');
+  // Esc 關最上層：aa > optSheet > panel > drawer
+  ctx.S.drawer = true; ctx.S.panel = 'storyset'; ctx.S.aaOpen = true; ctx.S.optSheet = false;
+  ok(ctx.closeTopLayer() && !ctx.S.aaOpen && ctx.S.panel === 'storyset', 'Esc先關字號面板');
+  ok(ctx.closeTopLayer() && !ctx.S.panel && ctx.S.drawer, 'Esc再關面板');
+  ok(ctx.closeTopLayer() && !ctx.S.drawer, 'Esc最後關選單');
+  ok(!ctx.closeTopLayer(), '無層時Esc無動作');
+  ctx.render();
+  ok(els.topbar.innerHTML.includes('aria-label="字號與行距" aria-expanded="false"')
+     && els.topbar.innerHTML.includes('aria-label="事務選單" aria-expanded="false"'),
+     '頂欄掣aria-expanded同步');
+}
+
 console.log(fail ? `frontend-extra FAIL (${fail})` : 'frontend-extra ALL PASS');
 console.log(fail ? `frontend FAIL (${fail})` : 'frontend ALL PASS');
 process.exit(fail ? 1 : 0);

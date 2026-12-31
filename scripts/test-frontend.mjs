@@ -334,6 +334,14 @@ ok(script.includes("localStorage.setItem('hm_oauth'") && script.includes("author
 ok(script.includes('hm_oauth_diag') && script.includes('oauthDiagText') && script.includes('oauthMemBlob')
    && script.includes('S.loginErr') && script.includes('/oauth/login?t='),
    'OAuth診斷碼顯示+記憶體blob後備+登入錯誤唔靜默');
+ctx.localStorage.store['hm_oauth_diag'] = JSON.stringify({ frag: 0, blobLen: 0, storedLen: 0, meStatus: 401, meCode: 'OAUTH-NOCOOKIE', boot: 'me-fail' });
+ctx.S.view = 'login'; ctx.S.loginErr = ''; ctx.S.showDiag = false; ctx.render();
+ok(!els.app.innerHTML.includes('診斷：'), '未登入/登出後唔顯示OAuth診斷字串');
+ctx.S.loginErr = 'Cloudflare 登入交接失敗（OAUTH-ME-401），請重新登入。'; ctx.S.showDiag = true; ctx.render();
+ok(els.app.innerHTML.includes('診斷：') && els.app.innerHTML.includes('OAUTH-NOCOOKIE'), '授權失敗先顯示錯誤+診斷');
+ctx.S.loginErr = ''; ctx.S.showDiag = false; ctx.location = { search: '?debug=1' }; ctx.render();
+ok(els.app.innerHTML.includes('診斷：'), '?debug=1顯示OAuth診斷');
+delete ctx.location;
 ok(script.includes('Cloudflare 登入已完成，但遊戲載入失敗') && script.includes('idb timeout'),
    'OAuth boot失敗唔靜默回PIN登入+本地儲存逾時fallback');
 ok(script.includes('正在入館…') && script.includes('enterOverlay') && script.includes('showEntering')

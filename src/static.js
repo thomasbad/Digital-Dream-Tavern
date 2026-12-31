@@ -201,7 +201,7 @@ export const APP_JS = `
 var S={view:'login',saves:[],worlds:[],customs:[],save:null,turns:[],bookmarks:[],usage:null,profile:null,
  drawer:false,panel:null,optSheet:false,aaOpen:false,atlasTab:'starter',pendingAction:'',pro:null,
  detail:null,detailTab:'lore',charOpen:null,completedMsg:'',gate:null,resetFor:null,pendingReset:null,
- hasMore:false,oldestN:null,pendingTurn:false,atBottom:true,cardOpen:{},reveal:null,scrollTurn:null,stickBottom:false,localMeta:null,localConflict:null,importMsg:'',anchorTurn:null,memoryData:null,hist:null,mode:'pin',byokErr:'',loginErr:''};
+ hasMore:false,oldestN:null,pendingTurn:false,atBottom:true,cardOpen:{},reveal:null,scrollTurn:null,stickBottom:false,localMeta:null,localConflict:null,importMsg:'',anchorTurn:null,memoryData:null,hist:null,mode:'pin',byokErr:'',loginErr:'',showDiag:false};
 var BYOKDB=null;
 function byokCredsStored(){try{var v=JSON.parse(localStorage.getItem('hm_byok')||'null');return v&&v.account_id&&v.token?v:null}catch(e){return null}}
 var oauthMemBlob='';
@@ -213,6 +213,8 @@ function oauthDiagText(){try{var d=JSON.parse(localStorage.getItem('hm_oauth_dia
  if(!d)return '';return '診斷：fragment '+(d.frag?'有':'無')+' · blob '+(d.blobLen||0)
  +' · 已存 '+(d.storedLen||0)+' · me '+(d.meStatus||'-')+(d.meCode?' '+d.meCode:'')
  +' · save '+(d.saveStatus||'-')+' · boot '+(d.boot||'-')}catch(e){return ''}}
+function oauthDiagVisible(){try{if(/[?&]debug=1(?:&|$)/.test(location.search||''))return true}catch(e){}
+ return !!(S.showDiag&&S.loginErr)}
 function oauthHeaders(h){h=h||{};var b=oauthBlob();if(b)h.authorization='Bearer '+b;return h}
 var oauthBusy=false;
 function newIdemKey(){try{if(crypto.randomUUID)return crypto.randomUUID()}catch(e){}
@@ -451,7 +453,7 @@ function renderTop(){var cur=THEMES[0];THEMES.forEach(function(t){if(t[0]===them
  +'<span class="pill">界幣 <b>'+money+'</b></span><span class="pill" title="'+(byokMode?'使用你自己的 Cloudflare 額度':'今日額度用量，每日早上八時重置')+'">額度 <b>'+u+'</b></span>'
  +'<button class="gearBtn" title="事務選單" aria-label="事務選單" data-act="openDrawer">'
  +'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55h.01a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg></button>'}
-function head(){return '<h1>電子幻夢館</h1><div class="sub">九十五界 · 自由落筆</div>'}
+function head(){return '<h1>電子幻夢館</h1><div class="sub">九十五夢 · 自由潛入</div>'}
 function go(v){S.view=v;S.drawer=false;S.panel=null;S.resetFor=null;render();window.scrollTo(0,0)}
 /* ---------- 捲動流工具 ---------- */
 function paras(text){return String(text||'').split(/\\n{2,}/).map(function(x){return x.replace(/^\\n+|\\n+$/g,'')}).filter(Boolean)}
@@ -483,7 +485,7 @@ function render(){renderTop();var a=el('app');
   a.innerHTML=head()+'<div class="card">'
   +'<button class="btn-gold u1" id="oauthBtn" data-act="startOAuth">使用 Cloudflare 登入</button>'
   +(S.loginErr?'<div class="err u2">'+esc(S.loginErr)+'</div>':'')
-  +(oauthDiagText()?'<div class="mut u3">'+esc(oauthDiagText())+'</div>':'')
+  +(oauthDiagVisible()&&oauthDiagText()?'<div class="mut u3">'+esc(oauthDiagText())+'</div>':'')
   +'<div class="byokNote u2">使用你自己 Cloudflare 帳戶的免費額度遊玩，存檔存入你自己的帳戶。</div>'
   +'<div class="loginAlt">'
   +(saved?'<button class="btn-sm" data-act="clearByokCreds">清除已儲存的 API Token</button>':'')
@@ -646,7 +648,7 @@ function logout(){
   var logoutHeaders=oauthHeaders();
   return fetch('/api/oauth/logout',{method:'POST',headers:logoutHeaders}).catch(function(){}).then(function(){
    localStorage.removeItem('hm_oauth');oauthMemBlob='';try{localStorage.removeItem('hm_oauth_diag')}catch(e){}
-   S.mode='pin';S.view='login';S.save=null;S.drawer=false;S.panel=null;S.usage=null;BYOKDB=null;render()})}
+   S.mode='pin';S.view='login';S.loginErr='';S.showDiag=false;S.save=null;S.drawer=false;S.panel=null;S.usage=null;BYOKDB=null;render()})}
  if(S.mode==='byok'){
   if(!confirm(conv('確定登出並清除已儲存的 API Token？本地存檔會保留。')))return;
   localStorage.removeItem('hm_byok');S.mode='pin';S.view='login';S.save=null;S.drawer=false;S.panel=null;S.usage=null;render();return}
@@ -1623,7 +1625,7 @@ applyPrefs();render();
   try{blob=decodeURIComponent(m[1])}catch(e){blob=''}
   oauthMemBlob=blob;
   try{localStorage.setItem('hm_oauth',blob)}catch(e){}
-  history.replaceState(null,'',location.pathname);
+  history.replaceState(null,'',location.pathname+(location.search||''));
  }
  var storedLen=0;try{storedLen=(localStorage.getItem('hm_oauth')||'').length}catch(e){}
  oauthDiagSet({frag:m?1:0,blobLen:blob.length,storedLen:storedLen,meStatus:'',meCode:'',saveStatus:'',boot:''});
@@ -1635,7 +1637,7 @@ applyPrefs();render();
    return j})}).then(function(j){
   oauthStore(j);
   if(!j||j.mode!=='oauth')throw new Error('OAUTH-ME-MODE');
-  S.mode='oauth';S.loginErr='';
+  S.mode='oauth';S.loginErr='';S.showDiag=false;
   showEntering('正在讀取你的存檔…');
   return fetch('/api/oauth/save',{cache:'no-store',headers:oauthHeaders()})
    .then(function(r){oauthDiagSet({saveStatus:r.status});return r.json()}).then(function(j){
@@ -1647,13 +1649,13 @@ applyPrefs();render();
    .catch(function(e){
     oauthDiagSet({boot:'err'});hideEntering();
     S.view='login';
-    S.loginErr='Cloudflare 登入已完成，但遊戲載入失敗，請重新載入。';
+    S.loginErr='Cloudflare 登入已完成，但遊戲載入失敗，請重新載入。';S.showDiag=true;
     render();
    });
  }).catch(function(e){
   oauthDiagSet({boot:'me-fail'});hideEntering();
   if(m||oauthBlob()){S.view='login';
-   S.loginErr='Cloudflare 登入交接失敗（'+(e.message||'未知')+'），請重新登入。';render()}
+   S.loginErr='Cloudflare 登入交接失敗（'+(e.message||'未知')+'），請重新登入。';S.showDiag=true;render()}
   else boot();
  });
 })();
@@ -1662,7 +1664,7 @@ export const HTML = `<!DOCTYPE html><html lang="zh-Hant" data-theme="night"><hea
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>電子幻夢館</title><link rel="stylesheet" href="/assets/app.css"></head><body>
 <div class="topbar" id="topbar"></div>
-<div class="wrap" id="app"><h1>電子幻夢館</h1><div class="sub">九十五界 · 自由落筆</div><div class="card">載入中…</div></div>
+<div class="wrap" id="app"><h1>電子幻夢館</h1><div class="sub">九十五夢 · 自由潛入</div><div class="card">載入中…</div></div>
 <div id="layers"></div>
 <script src="/assets/app.js" defer></script></body></html>`;
 

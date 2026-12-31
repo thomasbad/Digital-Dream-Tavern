@@ -123,20 +123,40 @@ STARTER_LOOK = {
  "s13": "a shrine keeper plain rural clothes with a broom and incense bundle, terraced hills behind",
  "s14": "a boxing referee striped shirt with a whistle on a cord, worn ring ropes behind",
 }
+# 年齡分配（2026-12-31 用戶：太多老人家）：青年/中年為主，
+# 老人只俾身份本身係長輩嘅角色，或約十四分一隨機，整體壓到約一成。
 PEOPLE = [
- "a woman in her early thirties with sharp intelligent eyes and dark hair in a practical knot, slim build",
- "a man in his late thirties with a weathered face, short beard and calm steady gaze, broad shoulders",
- "a young woman in her mid twenties with bright determined eyes and long hair tied back, athletic build",
- "a man in his forties with greying temples and deep laugh lines, sturdy build",
- "a woman in her forties with an elegant composed bearing and hair pinned up, tall slender build",
- "a young man in his late twenties with an earnest expression and tousled hair, lean build",
- "an elderly woman in her sixties with kind wrinkled eyes and silver hair in a bun, slight build",
- "a woman in her late twenties with a cool reserved expression and a scar through one eyebrow, toned build",
- "an elderly man in his seventies with a long white beard and deep-set eyes, stooped but dignified",
- "a man in his early thirties with a shaved head and a tattoo along one side of the neck, muscular build",
- "a woman in her mid thirties with curly hair and freckles, warm grin, curvy build",
- "a young man in his early twenties with delicate features and hair in a topknot, slender build",
+ "a woman in her early thirties with sharp intelligent eyes and dark hair in a practical knot, slim build, smooth youthful skin, dark hair with no grey",
+ "a man in his late thirties with a weathered face, short beard and calm steady gaze, broad shoulders, dark hair with no grey",
+ "a young woman in her mid twenties with bright determined eyes and long hair tied back, athletic build, smooth youthful skin",
+ "a man in his early forties with a strong jaw and short dark hair, sturdy build, only faint lines at the eyes",
+ "a woman in her late thirties with an elegant composed bearing and hair pinned up, tall slender build, smooth skin, dark hair",
+ "a young man in his late twenties with an earnest expression and tousled hair, lean build, smooth youthful skin",
+ "a woman in her late twenties with a cool reserved expression and a scar through one eyebrow, toned build, smooth youthful skin",
+ "a man in his early thirties with a shaved head and a tattoo along one side of the neck, muscular build, smooth skin",
+ "a woman in her mid thirties with curly hair and freckles, warm grin, curvy build, smooth skin, dark hair with no grey",
+ "a young man in his early twenties with delicate features and hair in a topknot, slender build, smooth youthful skin",
+ "a woman in her early forties with confident eyes and dark hair in a low ponytail, athletic build, smooth skin",
+ "a man in his mid thirties with wavy dark hair and a trimmed moustache, lean build, smooth skin",
 ]
+ELDER_PEOPLE = [
+ "an elderly woman in her sixties with kind wrinkled eyes and silver hair in a bun, slight build",
+ "an elderly man in his seventies with a long white beard and deep-set eyes, stooped but dignified",
+]
+ELDER_ROLE_WORDS = ("老兵", "長老", "師父", "祖師", "老翁", "老婆婆", "太上")
+# 逐張修正覆寫：性別/身份/造型錯嘅標誌 NPC，prompt 直接用呢段人物+服裝
+PERSON_OVERRIDES = {
+ "w14": "a woman in her early thirties, clearly female, sharp intelligent eyes, long dark brown hair braided over one shoulder, slim athletic build, smooth youthful skin, wearing a dark green waxed tower-keeper long coat with brass buttons and a leather belt of iron keys, holding a storm lantern, a silver dagger at her waist, misty lakeside tower and pine forest behind",
+ "w19": "a woman in her mid thirties, clearly female, calm scholarly eyes, dark hair under a white nun veil, slender build, smooth skin, wearing a dark blue nun habit with a small silver cross and a librarian key ring at the waist, holding an old leather-bound book, candlelit old library shelves behind",
+ "w13": "a man in his early forties, clearly male, composed stern eyes, short dark hair with no grey, tall build, smooth skin, wearing a black abbot robe with a silver rosary and a heavy iron key at the belt, misty monastery cloister behind",
+ "s13": "a tall adult man in his late thirties with normal realistic body proportions and a normally sized head, clearly male, kind weathered eyes, short black hair with no grey, broad shoulders, smooth skin, wearing a plain indigo rural Chinese jacket, holding a broom over one shoulder, terraced hills behind, waist-up crop showing only head torso and arms, legs not visible, plain sky with no moon and no signage",
+ "w18": "a woman in her early thirties, clearly female, alert intelligent eyes, dark brown hair in a braid, slim build, smooth youthful skin, wearing a dark waxed quarantine keeper coat with brass buttons and a leather satchel of sealed letters, holding a storm lantern, foggy checkpoint gate behind",
+ "w27": "a man in his late thirties, clearly male, solemn eyes, dark hair tied back, tall build, smooth skin, wearing white-and-gold temple priest vestments fully covering the chest with a sun medallion, holding an incense censer, wizard tower temple interior behind",
+ "w20": "a man in his mid thirties, clearly male, tired determined eyes, short dark hair and stubble, sturdy build, smooth skin, wearing a salt-crusted pilgrim keeper coat with a staff and a storm lantern, white salt pillars and barren plain behind",
+ "w56": "a woman in her late twenties, clearly female, serene eyes, long wet dark hair, slender build, smooth youthful skin, wearing a sea-green ceremonial robe with shell necklaces, holding a large conch shell, tide temple columns and sea behind, image filling the frame edge to edge with no white border",
+ "w47": "a woman in her late twenties, clearly female, lively sharp eyes, long dark hair in a high ponytail with fox-ear hair ornaments, slim build, smooth youthful skin, wearing a red-and-white spirit-market keeper robe with small bells at the waist, holding a sake cup, a tiny glowing spirit fox on one shoulder, lantern-lit spirit market street behind",
+ "w78": "a man in his mid thirties, clearly male, wary sharp eyes, short dark hair and stubble, lean muscular build, smooth skin, wearing a worn frontier mercenary long coat with a bandolier and a short sword at the waist, dusty prophet village street behind",
+}
 POSES = [
  "three-quarter view looking slightly past the camera",
  "facing the camera with chin raised confidently",
@@ -155,10 +175,27 @@ def prompt_for(w):
     h = int(hashlib.sha256(("v2-"+w["id"]).encode()).hexdigest()[:8], 16)
     # 性別跟 NPC 設定（worlds-data npc.gender），唔再 hash 隨機，免名/代詞/立繪唔夾
     gender = (w.get("npc") or {}).get("gender")
-    pool = [x for x in PEOPLE if ("woman" in x) == (gender == "女")] if gender in ("男", "女") else PEOPLE
+    role = (w.get("npc") or {}).get("role", "")
+    elder = any(k in role for k in ELDER_ROLE_WORDS) or h % 14 == 0
+    base = ELDER_PEOPLE if elder else PEOPLE
+    pool = [x for x in base if ("woman" in x) == (gender == "女")] if gender in ("男", "女") else base
     person = pool[h % len(pool)]
     pose = POSES[(h // 7) % len(POSES)]
     palette = PALETTES[(h // 13) % len(PALETTES)]
+    if w["id"] in PERSON_OVERRIDES:
+        return (
+            f"Cinematic painterly half-body character portrait of {PERSON_OVERRIDES[w['id']]}, {pose}. "
+            f"This is a {w['npc']['role']} in a {w['genre']} setting, "
+            f"waist-up framing, head and shoulders large in frame, at most one hand visible holding a prop naturally, "
+            f"anatomically correct head neck shoulders and hands, background softly out of focus filling the whole frame, "
+            f"{palette} colour palette, character positioned off-centre, cinematic side lighting, visible brushwork, "
+            f"expressive face with natural skin texture. "
+            f"IMPORTANT: absolutely no halo, no ring, no circle, no compass rose, no glowing disc, no full moon, "
+            f"no round window and no arch framing behind or around the head; the head must be against a plain "
+            f"uncluttered background area with no circular shapes anywhere in the image. "
+            f"Full-bleed image edge to edge, no borders, no letterbox, no text, no lettering, "
+            f"no watermark, no logo, single person only."
+        )
     if w["id"] in STARTER_LOOK:
         outfit = STARTER_LOOK[w["id"]]
     else:

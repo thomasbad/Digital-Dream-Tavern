@@ -23,10 +23,12 @@ UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) "
       "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1")
 
 files = [f for f in sorted(IMG_DIR.glob("*.webp")) if f.stem != "logo-emblem"]
+ONLY = [x.strip() for x in sys.argv[3].split(",")] if len(sys.argv) > 3 and sys.argv[3] else None
+if ONLY: files = [f for f in files if f.stem in ONLY]
 if not files:
     sys.exit("no webp images found; run scripts/gen-world-images.py first")
 # Portal artwork rides the same one-run upload (served at /img/portal/:name).
-extra = [(f"portal-{n}", ROOT / "portal" / "assets" / f"{n}.webp")
+extra = [] if ONLY else [(f"portal-{n}", ROOT / "portal" / "assets" / f"{n}.webp")
          for n in ["hero", "logo-full", "worlds", "bg"]]
 uploads = [(ID_PREFIX + f.stem, f) for f in files] + extra
 print(f"{len(uploads)} images, {sum(f.stat().st_size for _, f in uploads)//1024}KB total")

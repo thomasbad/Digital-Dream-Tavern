@@ -45,9 +45,9 @@ for (const w of WORLDS) {
 const byGenre = {};
 for (const w of WORLDS) if (!byGenre[w.genre]) byGenre[w.genre] = getWorldBible(w).characters.map(c => c.name);
 const nameChecks = [
-  ['科幻機甲', n => /（代號[A-Z]-\d\d）/.test(n), 15],
-  ['賽博末世', n => n.includes('·'), 15],
-  ['全息困境', n => n.includes('·'), 15],
+  ['科幻機甲', n => !n.includes('·') && !n.includes('代號'), 20], // 名不要稱號/代號
+  ['賽博末世', n => !n.includes('·'), 20], // 名不要 callsign 稱號
+  ['全息困境', n => !n.includes('·'), 20], // 名不要暱稱稱號
   ['西方奇幻', n => n.includes('·'), 15],
   ['神秘恐怖', n => n.includes('·'), 15],
   ['海洋奇幻', n => /^[潮汐浪濤珊瑚珠貝鯨海瀾漪沫]/.test(n), 15],

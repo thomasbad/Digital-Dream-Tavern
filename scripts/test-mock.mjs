@@ -9,8 +9,10 @@ function stmt(sql, args = []) {
   return {
     bind(...a) { return stmt(sql, a); },
     async run() { const changes = exec(sql, args); return { success: true, meta: { changes: changes ?? 1 } }; },
-    async first() { if (/^INSERT INTO (rate_limits|usage)/.test(sql.replace(/\s+/g,' ').trim())) { exec(sql, args);
-        const t = sql.includes('rate_limits') ? tables.rate_limits.find(x => x.k === args[0]) : tables.usage.find(x => x.day === args[0]);
+    async first() { if (/^INSERT INTO (rate_limits|usage|login_attempts)/.test(sql.replace(/\s+/g,' ').trim())) { exec(sql, args);
+        const t = sql.includes('rate_limits') ? tables.rate_limits.find(x => x.k === args[0])
+          : sql.includes('login_attempts') ? tables.login_attempts.find(x => x.ip === args[0])
+          : tables.usage.find(x => x.day === args[0]);
         return t || null; } return query(sql, args)[0] || null; },
     async all() { return { results: query(sql, args) }; },
   };
@@ -28,8 +30,11 @@ function exec(sql, args) {
   if (/^(CREATE|ALTER)/.test(sql)) return;
   if (sql.startsWith('INSERT INTO usage')) {
     const r = tables.usage.find(x => x.day === args[0]);
-    if (r) { r.neurons += args[1]; r.calls += 1; } else tables.usage.push({ day: args[0], neurons: args[1], calls: 1 });
+    if (r) { r.neurons += args[1]; r.calls += (args[2] ?? 1); } else tables.usage.push({ day: args[0], neurons: args[1], calls: args[2] ?? 1 });
     return;
+  }
+  if (sql.startsWith('DELETE FROM rate_limits WHERE k')) {
+    tables.rate_limits = tables.rate_limits.filter(x => !args.includes(x.k)); return 1;
   }
   if (sql.startsWith('INSERT INTO profile')) {
     const { row } = parseInsert(sql, args);
@@ -38,10 +43,21 @@ function exec(sql, args) {
     return;
   }
   if (sql.startsWith('INSERT INTO login_attempts')) {
+    // 原子遞增版：args=[ip, nowMs]，鎖定期滿衰減重置
     const ex = tables.login_attempts.find(x => x.ip === args[0]);
-    if (ex) { ex.fails = args[3]; ex.locked_until = args[4]; }
-    else tables.login_attempts.push({ ip: args[0], fails: args[1], locked_until: args[2] });
-    return;
+    if (ex) ex.fails = (ex.locked_until > 0 && ex.locked_until <= args[1]) ? 1 : ex.fails + 1;
+    else tables.login_attempts.push({ ip: args[0], fails: 1, locked_until: 0 });
+    return 1;
+  }
+  if (sql.startsWith('UPDATE login_attempts SET locked_until')) {
+    const ex = tables.login_attempts.find(x => x.ip === args[1]);
+    if (ex && ex.locked_until < args[2]) { ex.locked_until = args[0]; return 1; }
+    return 0;
+  }
+  if (sql.startsWith('DELETE FROM rate_limits WHERE window_start')) {
+    const n = tables.rate_limits.length;
+    tables.rate_limits = tables.rate_limits.filter(x => x.window_start >= args[0]);
+    return n - tables.rate_limits.length;
   }
   if (sql.startsWith('INSERT INTO idempotency_keys')) {
     if (tables.idempotency_keys.some(x => x.scope === args[0] && x.k === args[1]))
@@ -49,6 +65,11 @@ function exec(sql, args) {
     tables.idempotency_keys.push({ scope: args[0], k: args[1], request_hash: args[2],
       status: 'pending', response_json: '', created_at: args[3], updated_at: args[4], expires_at: args[5] });
     return 1;
+  }
+  if (sql.startsWith('UPDATE idempotency_keys SET request_hash=')) {
+    const r = tables.idempotency_keys.find(x => x.scope === args[3] && x.k === args[4] && x.expires_at === args[5]);
+    if (r) Object.assign(r, { request_hash: args[0], status: 'pending', response_json: '', updated_at: args[1], expires_at: args[2] });
+    return r ? 1 : 0;
   }
   if (sql.startsWith('UPDATE idempotency_keys SET status=')) {
     const r = tables.idempotency_keys.find(x => x.scope === args[3] && x.k === args[4]);
@@ -76,14 +97,26 @@ function exec(sql, args) {
     else tables.rate_limits.push({ k: args[0], window_start: args[1], count: 1 });
     return 1;
   }
+  if (sql.startsWith('INSERT INTO turns') && sql.includes('WHERE EXISTS')) {
+    // recordTurn 樂觀併發：args 尾三 = save_id, expected turn_count, expected updated_at
+    const sv = tables.saves.find(x => x.id === args[9]);
+    if (!sv || sv.turn_count !== args[10] || sv.updated_at !== args[11]) return 0;
+    tables.turns.push({ id: ++turnSeq, save_id: args[0], n: args[1], action: args[2],
+      narrative: args[3], options_json: args[4], check_json: args[5],
+      consequences_json: args[6], state_json: args[7], created_at: args[8] });
+    return 1;
+  }
   if (sql.startsWith('INSERT INTO')) {
     const { table, row } = parseInsert(sql, args);
     if (table === 'turns') row.id = ++turnSeq;
-    tables[table].push(row); return;
+    tables[table].push(row); return 1;
   }
   if (sql.startsWith('UPDATE saves SET state_json=?, summary=?, turn_count=?')) {
     const s = tables.saves.find(x => x.id === args[4]);
-    Object.assign(s, { state_json: args[0], summary: args[1], turn_count: args[2], updated_at: args[3] }); return;
+    if (!s) return 0;
+    // recordTurn 版帶樂觀併發條件；undo/rewind 版無條件
+    if (sql.includes('AND turn_count=?') && (s.turn_count !== args[5] || s.updated_at !== args[6])) return 0;
+    Object.assign(s, { state_json: args[0], summary: args[1], turn_count: args[2], updated_at: args[3] }); return 1;
   }
   if (sql.startsWith('UPDATE saves SET state_json=?, updated_at=?')) {
     const s = tables.saves.find(x => x.id === args[2]);
@@ -163,12 +196,18 @@ function query(sql, args) {
   if (sql.includes('FROM idempotency_keys')) return tables.idempotency_keys.filter(x => x.scope === args[0] && x.k === args[1]);
   if (sql.includes('FROM rate_limits')) return tables.rate_limits.filter(x => x.k === args[0]);
   if (sql.includes('FROM profile')) return tables.profile;
+  if (sql.includes('FROM saves') && sql.includes('custom_world_id=?'))
+    return [{ n: tables.saves.filter(x => x.custom_world_id === args[0]).length }];
+  if (sql.includes('LEFT JOIN custom_worlds')) return [...tables.saves].sort((a, b) => b.updated_at - a.updated_at)
+    .map(x => { let wid = null; try { wid = JSON.parse(x.state_json || '{}').worldId || null; } catch {}
+      return { ...x, state_world_id: wid,
+        custom_name: tables.custom_worlds.find(c => c.id === x.custom_world_id)?.name || null }; });
   if (sql.startsWith('SELECT id FROM saves')) return [...tables.saves].sort((a, b) => b.updated_at - a.updated_at);
-  if (sql.startsWith('SELECT * FROM saves')) return tables.saves.filter(x => x.id === args[0]);
+  if (sql.startsWith('SELECT * FROM saves')) return tables.saves.filter(x => x.id === args[0]).map(x => ({ ...x })); // copy，唔好同 DB row alias
   if (sql.startsWith('SELECT name FROM custom_worlds')) return tables.custom_worlds.filter(x => x.id === args[0]);
   if (sql.startsWith('SELECT * FROM custom_worlds WHERE seed')) return tables.custom_worlds.filter(x => x.seed === args[0]);
   if (sql.startsWith('SELECT * FROM custom_worlds WHERE')) return tables.custom_worlds.filter(x => x.id === args[0]);
-  if (sql.startsWith('SELECT * FROM custom_worlds')) return tables.custom_worlds;
+  if (sql.includes('FROM custom_worlds')) return tables.custom_worlds;
   if (sql.includes('FROM turns') && sql.includes('n<>?'))
     return tables.turns.filter(x => x.save_id === args[0] && x.n !== args[1]).sort((a, b) => b.n - a.n).slice(0, 3);
   if (sql.includes('FROM turns') && sql.includes('AND n=?'))
@@ -179,13 +218,19 @@ function query(sql, args) {
     return tables.turns.filter(x => x.save_id === args[0]).sort((a, b) => b.n - a.n).slice(0, 30);
   if (sql.includes('FROM turns') && sql.includes('LIMIT ?'))
     return tables.turns.filter(x => x.save_id === args[0]).sort((a, b) => b.n - a.n).slice(0, args[1]);
+  if (sql.includes('json_extract')) return tables.turns.filter(x => x.save_id === args[0])
+    .sort((a, b) => a.n - b.n).map(t => { let st = {}; try { st = JSON.parse(t.state_json || '{}'); } catch {}
+      return { n: t.n, action: t.action, narrative: String(t.narrative || '').slice(0, 240),
+        chapter_world_id: st.chapter?.worldId || null, state_world_id: st.worldId || null,
+        chapter_idx: st.chapter?.idx || null }; });
   if (sql.includes('FROM turns')) return tables.turns.filter(x => x.save_id === args[0]).sort((a, b) => a.n - b.n);
   if (sql.includes('FROM bookmarks') && sql.includes('WHERE id=?'))
     return tables.bookmarks.filter(x => x.id === args[0] && x.save_id === args[1]);
   if (sql.includes('FROM bookmarks')) return tables.bookmarks.filter(x => x.save_id === args[0]);
   throw new Error('mock query unhandled: ' + sql);
 }
-const DB = { prepare: sql => stmt(sql), batch: async ss => { for (const s of ss) await s.run(); } };
+let prepareCount = 0;
+const DB = { prepare: sql => { prepareCount++; return stmt(sql); }, batch: async ss => { const r = []; for (const s of ss) r.push(await s.run()); return r; } };
 
 function aiResult(action) {
   const base = { narrative: '你按計劃行事，局勢起了變化，旁人目光跟住你移動，下一幕已經逼近。'.repeat(3),
@@ -214,6 +259,20 @@ function aiResult(action) {
       ledger_resolve: [], persona: '重情守諾', chapter_note: '' };
   }
   if (action.includes('FATAL')) base.deltas.hp = -40;
+  if (action.includes('MEMWIPE')) {
+    base.memory_delta = { ledger_add: [], ledger_resolve: ['', ' '], persona: '', chapter_note: '' };
+  }
+  if (action.includes('OBJNAMES')) {
+    const o = { x: 1 };
+    base.skills_add = [{ name: o, source: '學藝' }];
+    base.skills_used = [{ name: o }]; base.skills_up = [{ name: o }];
+    base.items_add = [{ name: o, qty: 1, source: '拾取' }];
+    base.items_remove = [{ name: o, qty: 1 }];
+    base.relations = [{ name: o, delta: 5 }];
+    base.characters_met = [{ name: o }];
+    base.companions_add = [{ name: o }];
+    base.quests = [{ title: o, status: '進行中' }];
+  }
   if (action.includes('MEMRESOLVE')) {
     base.memory_delta = { ledger_add: [], ledger_resolve: ['霧港'], persona: '', chapter_note: '' };
   }
@@ -225,7 +284,7 @@ const env = { DB, GAME_PIN: '000000', SESSION_SECRET: 'mock-secret', MODEL: 'moc
     globalThis.__lastMaxTokens = opts.max_tokens;
     const user = opts.messages[opts.messages.length - 1].content;
     const action = (user.match(/【玩家行動開始[^】]*】\n([\s\S]*?)\n【玩家行動結束】/) || [])[1] || '';
-    return { response: JSON.stringify(aiResult(action)), usage: { neurons: 35, prompt_tokens: 2000, completion_tokens: 600 } };
+    return { response: JSON.stringify(aiResult(action)) + (action.includes('TRAILJUNK') ? '\n補充說明：{唔係JSON} 完' : ''), usage: { neurons: 35, prompt_tokens: 2000, completion_tokens: 600 } };
   } } };
 
 let cookie = '';
@@ -756,8 +815,19 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
           kvMap.set(payload.params[0], payload.params[1]);
         } else { kv = payload.params[0]; kvMap.set('db', kv); }
       }
-      if (payload.sql.startsWith('UPDATE kv')) kvMap.set(payload.params[1], payload.params[0]);
-      if (payload.sql.startsWith('DELETE FROM kv')) kvMap.delete(payload.params[0]);
+      if (payload.sql.startsWith('UPDATE kv')) {
+        if (payload.sql.includes('AND v=?')) {
+          if (kvMap.get(payload.params[1]) !== payload.params[2])
+            return reply(200, { success: true, result: [{ results: [] }] });
+          kvMap.set(payload.params[1], payload.params[0]);
+          return reply(200, { success: true, result: [{ results: [{ k: payload.params[1] }] }] });
+        }
+        kvMap.set(payload.params[1], payload.params[0]);
+      }
+      if (payload.sql.startsWith('DELETE FROM kv') && payload.sql.includes('json_extract')) {
+        for (const [k, v] of [...kvMap]) { try { const rec = JSON.parse(v);
+          if (k.startsWith('idem:') && rec.exp < payload.params[0]) kvMap.delete(k); } catch {} }
+      } else if (payload.sql.startsWith('DELETE FROM kv')) kvMap.delete(payload.params[0]);
       if (payload.sql.startsWith('SELECT v FROM kv')) {
         const v = kvMap.get(payload.params[0] || 'db');
         return reply(200, { success: true, result: [{ results: v ? [{ v }] : [] }] });
@@ -821,6 +891,10 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
   const oi3 = await worker.fetch(new Request('https://play.dreamtavern.party/api/oauth/turn',
     { method: 'POST', headers: authH2, body: JSON.stringify({ ...oauthIdemBody, action: '另一行動' }) }), envOauth);
   ok(oi3.status === 409, 'OAuth同冪等鍵唔同請求409');
+  kvMap.set('idem:expired-old', JSON.stringify({ h: 'x', st: 'done', exp: 1, resp: {} }));
+  const oi4 = await worker.fetch(new Request('https://play.dreamtavern.party/api/oauth/turn',
+    { method: 'POST', headers: authH2, body: JSON.stringify({ ...oauthIdemBody, action: '再行一步', idempotency_key: 'oauth-idem-key-002' }) }), envOauth);
+  ok(oi4.status === 200 && !kvMap.has('idem:expired-old'), 'OAuth過期冪等列自動清理唔累積');
   const sealForTest = async obj => {
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('mock-secret:oauth-cookie'));
     const key = await crypto.subtle.importKey('raw', digest, 'AES-GCM', false, ['encrypt']);
@@ -900,6 +974,175 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
      && seqGet.j.turns[seqGet.j.turns.length - 1].n === s2.j.turn_count,
      '兩回合各有獨立回合號，最後回合為新回合');
 }
+// 第一輪優化/debug 回歸：畸形輸入唔500、平行回合、列表瘦身、ETag
+{
+  const acct = 'a'.repeat(32);
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ success: true,
+    result: { response: JSON.stringify({ narrative: '故事繼續推進，人物作出反應，局勢出現新的變化與懸念，等待下一步抉擇，命運的齒輪緩緩轉動。',
+      options: '唔係陣列', consequences: '唔係陣列', skills_add: {}, items_add: 'x',
+      deltas: 'x', check: 'x', stats_delta: [], memory_delta: 'x' }),
+      usage: { neurons: 35, prompt_tokens: 2000, completion_tokens: 600 } } }) });
+  const badState = await worker.fetch(new Request('https://x/api/byok/turn', { method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ account_id: acct, token: 'fake-token-12345678901',
+      save: { id: 'bad1', char_name: '旅人', gender: '不透露', world_id: 's01', turn_count: 0,
+        state: { money: 'x', skills: {}, items: 'x', chapterSummaries: 'x', stats: 'x',
+          chapter: 'x', memory: { ledger: 'x' }, options: 'x' } },
+      action: '觀察', recent: [], profile: {} }) }), env);
+  ok(badState.status === 200, '畸形存檔state+畸形模型回傳唔500');
+  delete globalThis.fetch;
+  const aiB = globalThis.__aiCalls;
+  const [p1, p2] = await Promise.all([
+    call(`/api/saves/${saveId}/turn`, 'POST', { action: '平行行動一', idempotency_key: 'pin-par-key-000001' }),
+    call(`/api/saves/${saveId}/turn`, 'POST', { action: '平行行動二', idempotency_key: 'pin-par-key-000002' })]);
+  ok([p1.status, p2.status].sort().join() === '200,409' && globalThis.__aiCalls === aiB + 1,
+     'PIN同槽平行回合一成一409，AI只call一次');
+  const list = await call('/api/saves');
+  ok(list.j.saves.length > 0 && list.j.saves.every(x => !('state' in x) && x.id && x.char_name),
+     '存檔列表只回metadata唔回完整state');
+  const hist = await call(`/api/saves/${saveId}/history`);
+  ok(hist.j.entries.length > 0 && hist.j.entries[0].world_id && hist.j.entries[0].snippet.length <= 240,
+     '歷史目錄snippet+世界+章節正確');
+  const jsRes = await worker.fetch(new Request('https://x/assets/app.js'), env);
+  const etag = jsRes.headers.get('etag');
+  const js304 = await worker.fetch(new Request('https://x/assets/app.js',
+    { headers: { 'if-none-match': etag } }), env);
+  ok(!!etag && js304.status === 304, 'app.js ETag 304');
+  const badImport = await call('/api/saves/import', 'POST', { save: { char_name: '旅人',
+    world_id: 'nope', state: {} }, profile: { completed_worlds: 'x' } });
+  ok(badImport.status === 400, '匯入無效世界400唔建立壞槽');
+}
+
+// 第二輪：新面 debug/資安/優化回歸
+{
+  // 用量 calls 只計真 AI call 一次（預留+結算唔好 double count）
+  const uBefore = (await call('/api/usage')).j;
+  const aiB2 = globalThis.__aiCalls;
+  await call(`/api/saves/${saveId}/turn`, 'POST', { action: '用量計數檢查' });
+  const uAfter = (await call('/api/usage')).j;
+  ok(uAfter.calls - uBefore.calls === 1 && globalThis.__aiCalls === aiB2 + 1,
+     '用量calls每回合只計一次（唔double count）');
+  // ledger_resolve 空字串唔可以清空帳本
+  await call(`/api/saves/${saveId}/turn`, 'POST', { action: 'MEMFACT 再記一條承諾' });
+  await call(`/api/saves/${saveId}/turn`, 'POST', { action: 'MEMWIPE 模型亂俾空resolve' });
+  const mem2 = (await call(`/api/saves/${saveId}/memory`)).j;
+  ok(mem2.memory.ledger.some(e => e.text.includes('霧港')), 'ledger_resolve空字串唔清空帳本');
+  // 自訂世界俾存檔引用緊唔可以刪（刪咗存檔變孤兒）
+  const delRef = await call(`/api/custom-worlds/${imp1.j.id}`, 'DELETE');
+  ok(delRef.status === 409 && tables.custom_worlds.some(c => c.id === imp1.j.id),
+     '引用中自訂世界刪除被拒409唔做孤兒存檔');
+  // 回合進行中（pin-lock 未過期）其他變異操作要409，唔好令回合燒完額度先失敗
+  tables.idempotency_keys.push({ scope: 'pin-lock', k: saveId, request_hash: 'lock',
+    status: 'pending', response_json: '', created_at: Date.now(),
+    updated_at: Date.now(), expires_at: Date.now() + 86400000 });
+  const mutDuring = await call(`/api/saves/${saveId}/memory/add`, 'POST', { text: '回合中加備忘' });
+  tables.idempotency_keys = tables.idempotency_keys.filter(x => x.scope !== 'pin-lock');
+  ok(mutDuring.status === 409, '回合進行中其他變異操作409');
+  // 畸形 DB JSON 唔拖冧成個列表/存檔
+  tables.saves.push({ id: 'corrupt1', note: '', world_id: 's01', custom_world_id: null,
+    char_name: '壞檔旅人', gender: '不透露', background: '', opening: '', summary: '',
+    turn_count: 3, created_at: 1, updated_at: 9999999999999, state_json: '{bad json' });
+  const list2 = await call('/api/saves');
+  ok(list2.status === 200 && list2.j.saves.some(x => x.id === 'corrupt1'), '壞state_json唔拖冧存檔列表');
+  const corruptGet = await call('/api/saves/corrupt1');
+  ok(corruptGet.status === 200 && corruptGet.j.save.state, '壞state_json存檔讀取唔500');
+  tables.saves = tables.saves.filter(x => x.id !== 'corrupt1');
+  // 存檔列表查詢數封頂（唔好 N+1）
+  prepareCount = 0;
+  await call('/api/saves');
+  ok(prepareCount <= 4, '存檔列表查詢數封頂唔N+1 (prepare=' + prepareCount + ')');
+  // 匯入回合去重+唔超 turn_count，書籤 turn_n 封頂
+  const dupPayload = { format: 'ddt-save', version: 1, profile: { completed_worlds: [] },
+    save: { char_name: '去重旅人', gender: '不透露', world_id: 's01', custom_world: null,
+      turn_count: 5, summary: '', state: { worldId: 's01', options: ['繼續'],
+        chapter: { worldId: 's01', idx: 1, turnsInWorld: 5, turnsInChapter: 1, done: false, version: 12 } } },
+    recent_turns: [{ n: 5, action: 'a', narrative: '舊版第五回合敘事內容。' },
+      { n: 5, action: 'b', narrative: '新版第五回合敘事內容。' },
+      { n: 99, action: 'future', narrative: '未來回合唔應該入。' },
+      { n: 4, action: 'c', narrative: '第四回合敘事內容。' }],
+    bookmarks: [{ label: '未來籤', turn_n: 99, state: { worldId: 's01' }, summary: '' }] };
+  const dupImp = await call('/api/saves/import', 'POST', { payload: dupPayload });
+  const dupTurns = tables.turns.filter(t => t.save_id === dupImp.j.id);
+  const dupNs = dupTurns.map(t => t.n);
+  ok(dupImp.status === 200 && new Set(dupNs).size === dupNs.length && Math.max(...dupNs) <= 5
+     && dupTurns.find(t => t.n === 5).action === 'b',
+     '匯入回合去重保留最新+唔超turn_count');
+  const dupMarks = tables.bookmarks.filter(b => b.save_id === dupImp.j.id);
+  ok(dupMarks.length === 1 && dupMarks[0].turn_n <= 5, '匯入書籤turn_n封頂turn_count');
+  // 模型 usage 中毒 + response 物件形態
+  const origAi = env.AI.run;
+  env.AI.run = async () => ({ response: { narrative: '故事繼續推進，人物作出反應，局勢出現新的變化與懸念，等待下一步抉擇。',
+    options: ['前進', '交涉', '迂迴', '撤退'] }, usage: { neurons: 1e9, prompt_tokens: 1e12 } });
+  const uB3 = (await call('/api/usage')).j;
+  const poison = await call(`/api/saves/${saveId}/turn`, 'POST', { action: 'usage中毒檢查' });
+  const uA3 = (await call('/api/usage')).j;
+  env.AI.run = origAi;
+  ok(poison.status === 200 && uA3.neurons - uB3.neurons <= 2000,
+     '模型usage中毒clamp+response物件形態唔500');
+  // 公開世界列表 ETag/快取
+  const pub1 = await worker.fetch(new Request('https://x/api/public/worlds'), env);
+  const pubEtag = pub1.headers.get('etag');
+  const pub304 = await worker.fetch(new Request('https://x/api/public/worlds',
+    { headers: { 'if-none-match': pubEtag || 'x' } }), env);
+  ok(!!pubEtag && pub304.status === 304
+     && (pub1.headers.get('cache-control') || '').includes('public'),
+     '公開世界列表ETag 304+public快取');
+  // HEAD：資產回 header 無 body，API 405
+  const headJs = await worker.fetch(new Request('https://x/assets/app.js', { method: 'HEAD' }), env);
+  ok(headJs.status === 200 && (await headJs.text()) === ''
+     && (headJs.headers.get('content-type') || '').includes('javascript'), 'HEAD資產200無body');
+  const headApi = await worker.fetch(new Request('https://x/api/profile', { method: 'HEAD', headers: { cookie } }), env);
+  ok(headApi.status === 405, 'HEAD API 405');
+}
+
+// 第三輪：boot 聚合、turn/regen 回應帶 save+turn、物件名污染、尾隨雜訊、
+// 匯入先驗證後合併、冪等過期唔回放
+{
+  prepareCount = 0;
+  const boot = await call('/api/boot');
+  ok(boot.status === 200 && boot.j.count === 95 && Array.isArray(boot.j.saves)
+     && Array.isArray(boot.j.customs) && boot.j.usage && boot.j.profile
+     && prepareCount <= 6, 'boot聚合一次拎齊+查詢封頂 (prepare=' + prepareCount + ')');
+  ok((await call('/api/boot', 'POST', {})).status === 405, 'boot非GET 405');
+  const beforeNames = JSON.stringify((await call(`/api/saves/${saveId}`)).j.save.state);
+  const objTurn = await call(`/api/saves/${saveId}/turn`, 'POST', { action: 'OBJNAMES 物件名檢查' });
+  const stObj = objTurn.j.save.state;
+  ok(objTurn.status === 200 && objTurn.j.turn && objTurn.j.turn.n === objTurn.j.turn_count
+     && stObj.skills.every(x => x.name) && stObj.items.every(x => x.name)
+     && stObj.relations.every(x => x.name) && stObj.companions.every(x => x.name)
+     && stObj.quests.every(x => x.title) && (stObj.knownChars || []).every(x => x),
+     'turn回應帶save+turn，物件型名唔污染state');
+  const callsBefore = globalThis.__aiCalls;
+  const trail = await call(`/api/saves/${saveId}/turn`, 'POST', { action: 'TRAILJUNK 尾隨雜訊' });
+  ok(trail.status === 200 && globalThis.__aiCalls - callsBefore === 1,
+     '模型JSON尾隨雜訊一次解析成功唔重試燒額度');
+  const regen = await call(`/api/saves/${saveId}/regenerate`, 'POST', {});
+  ok(regen.status === 200 && regen.j.save && regen.j.turn && regen.j.turn.n === regen.j.turn_count,
+     'regen回應帶save+turn');
+  const profBefore = (await call('/api/profile')).j.profile;
+  const savesBefore = tables.saves.length;
+  const badImp = await call('/api/saves/import', 'POST', { payload: {
+    format: 'ddt-save', version: 1,
+    profile: { completed_worlds: ['w81'], custom_unlocked: true },
+    save: { char_name: '壞匯入', gender: '不透露', world_id: 'x99', custom_world: null,
+      turn_count: 0, summary: '', state: { worldId: 'x99', options: ['繼續'] } },
+    recent_turns: [], bookmarks: [] } });
+  const profAfter = (await call('/api/profile')).j.profile;
+  ok(badImp.status === 400 && tables.saves.length === savesBefore
+     && JSON.stringify(profAfter.completed_worlds) === JSON.stringify(profBefore.completed_worlds),
+     '無效匯入400且唔合併完成世界/唔建槽');
+  // 冪等過期：預置過期done列，同key同行動唔應回放舊回應
+  const idemKey = 'r3-expired-key';
+  tables.idempotency_keys.push({ scope: 'pin:' + saveId, k: idemKey, request_hash: 'stale',
+    status: 'done', response_json: JSON.stringify({ ok: true, stale: true }),
+    created_at: 1, updated_at: 1, expires_at: Date.now() - 1000 });
+  const callsB2 = globalThis.__aiCalls;
+  const fresh = await call(`/api/saves/${saveId}/turn`, 'POST',
+    { action: '過期冪等檢查', idempotency_key: idemKey });
+  ok(fresh.status === 200 && !fresh.j.stale && !fresh.j.idempotent_replay
+     && globalThis.__aiCalls > callsB2, '過期冪等列唔回放，重新執行');
+}
+
 const worlds = await call('/api/worlds');
 ok(worlds.j.count === 95 && worlds.j.advanced_unlocked, '95界+解鎖狀態');
 console.log(fail ? `mock FAIL (${fail})` : 'mock ALL PASS');

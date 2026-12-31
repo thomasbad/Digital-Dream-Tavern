@@ -73,6 +73,17 @@ if (custom.bible.charCount < 10000 || custom.bible.characters.length !== 20 || c
 __clearBibleCache();
 const custom2 = getCustomBible({ id: 'other-id', name: '霧海燈塔鎮', genre: '恐怖', brief: BRIEF });
 if (custom.bible.fullText !== custom2.bible.fullText) { console.error('FAIL 自訂世界 deterministic'); fail++; }
+// 第三輪：已知角色再多，章節關鍵角色唔可以俾 slice 切走
+for (const w of WORLDS) {
+  const b = getWorldBible(w);
+  const allKnown = b.characters.map(c => c.name);
+  for (let idx = 1; idx <= 12; idx++) {
+    const ctx = bibleContext(w, { chapterIdx: idx, knownNames: allKnown });
+    for (const n of b.mainline[idx - 1].keyCharacters)
+      if (!ctx.includes(n)) { console.error(`FAIL ${w.id} ch${idx} 關鍵角色 ${n} 唔喺context`); fail++; }
+  }
+}
+
 counts.sort((a, b) => a - b);
 const avg = Math.round(counts.reduce((a, b) => a + b, 0) / counts.length);
 console.log(`worlds=${WORLDS.length} charCount min=${counts[0]} avg=${avg} max=${counts[counts.length - 1]}`);

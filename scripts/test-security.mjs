@@ -16,9 +16,17 @@ function stmt(sql, args = []) {
     async run() {
       if (s.startsWith('INSERT INTO login_attempts')) {
         const ex = loginAttempts.get(args[0]);
-        if (ex) { ex.fails = args[3]; ex.locked_until = args[4]; }
-        else loginAttempts.set(args[0], { ip: args[0], fails: args[1], locked_until: args[2] });
+        if (ex) ex.fails = (ex.locked_until > 0 && ex.locked_until <= args[1]) ? 1 : ex.fails + 1;
+        else loginAttempts.set(args[0], { ip: args[0], fails: 1, locked_until: 0 });
+      } else if (s.startsWith('UPDATE login_attempts SET locked_until')) {
+        const ex = loginAttempts.get(args[1]);
+        if (ex && ex.locked_until < args[2]) ex.locked_until = args[0];
       } else if (s.startsWith('DELETE FROM login_attempts')) loginAttempts.delete(args[0]);
+      else if (s.startsWith('DELETE FROM rate_limits WHERE k')) {
+        for (const k of args) rateLimits.delete(k);
+      } else if (s.startsWith('DELETE FROM rate_limits')) {
+        for (const [k, v] of [...rateLimits]) if (v.window_start < args[0]) rateLimits.delete(k);
+      }
       else if (s.startsWith('INSERT INTO rate_limits')) {
         const ex = rateLimits.get(args[0]);
         if (ex && ex.window_start === args[1]) ex.count += 1;
@@ -28,7 +36,8 @@ function stmt(sql, args = []) {
     },
     async first() {
       if (s.startsWith('INSERT INTO rate_limits')) { await this.run(); return rateLimits.get(args[0]) || null; }
-      if (s.startsWith('INSERT INTO usage')) { usageRow.neurons += args[1]; usageRow.calls += 1; return { ...usageRow }; }
+      if (s.startsWith('INSERT INTO login_attempts')) { await this.run(); return loginAttempts.get(args[0]) || null; }
+      if (s.startsWith('INSERT INTO usage')) { usageRow.neurons += args[1]; usageRow.calls += (args[2] ?? 1); return { ...usageRow }; }
       if (s.includes('FROM login_attempts')) return loginAttempts.get(args[0]) || null;
       if (s.includes('FROM rate_limits')) return rateLimits.get(args[0]) || null;
       if (s.includes('FROM usage')) return { ...usageRow };
@@ -168,6 +177,70 @@ ok(!deploySrc.includes('"pin": pin') && !deploySrc.includes('"secret": session_s
   ok(idxSrc.includes("sha256Hex(creds.accountId + ':' + creds.token)"), 'BYOK 冪等 scope 綁 token');
   ok(idxSrc.includes("'pin-turn', 60, 60000"), '館主回合限流');
   ok(idxSrc.includes('RETURNING count') && idxSrc.includes('fail-closed：限流表故障時拒絕'), '限流原子計數+fail-closed');
+}
+
+
+// 13. 第二輪新面：平行爆破閘、null body、cookie 影子、prototype 路徑、OAuth 限流先行
+{
+  loginAttempts.clear(); rateLimits.clear();
+  const burst = await Promise.all(Array.from({ length: 80 }, (_, i) =>
+    post('/api/login', { pin: 'wrong-' + i }, { 'cf-connecting-ip': '10.0.0.' + i })));
+  const n401 = burst.filter(r => r.status === 401).length;
+  const n429 = burst.filter(r => r.status === 429).length;
+  ok(n401 <= 60 && n429 >= 20, 'PIN平行爆破burst俾原子閘封頂 (401=' + n401 + ' 429=' + n429 + ')');
+  loginAttempts.clear(); rateLimits.clear();
+  const nullLogin = await req('/api/login', { method: 'POST',
+    headers: { 'content-type': 'application/json', 'cf-connecting-ip': '5.6.7.20' }, body: 'null' });
+  ok(nullLogin.status === 401, 'null body登入401唔500');
+  const nullByok = await req('/api/byok/propose', { method: 'POST',
+    headers: { 'content-type': 'application/json', 'cf-connecting-ip': '5.6.7.21' }, body: 'null' });
+  ok(nullByok.status === 200, 'null body byok propose唔500');
+  const objPin = await post('/api/login', { pin: { toString: 'x' } }, { 'cf-connecting-ip': '5.6.7.22' });
+  ok(objPin.status === 401, '物件型PIN 401唔500');
+  loginAttempts.clear(); rateLimits.clear();
+  const okLogin = await post('/api/login', { pin: '123456' }, { 'cf-connecting-ip': '5.6.7.23' });
+  const goodCookie = (okLogin.headers.get('set-cookie') || '').split(';')[0];
+  const shadow = await req('/api/profile', { headers: {
+    cookie: 'foo=__Host-qj_session=9999999999999.' + 'a'.repeat(64) + '; ' + goodCookie } });
+  ok(shadow.status === 200, '前置cookie值含session字樣唔遮蔽真session');
+  const proto = await req('/__proto__');
+  ok((proto.headers.get('content-type') || '').includes('text/html')
+     && (await proto.text()).includes('電子幻夢館'), 'prototype鍵路徑回shell唔回空資產');
+  let oauthLast;
+  for (let i = 0; i < 65; i++)
+    oauthLast = await req('/api/oauth/save', { headers: { 'cf-connecting-ip': '6.6.6.6' } });
+  ok(oauthLast.status === 429, 'OAuth GET save限流（限流喺session/上游之前）');
+  ok(/ai\/models\/search[^)]*signal:\s*fetchTimeout/.test(idxSrc.replace(/\s+/g, ' ')),
+     'BYOK verify第二fetch有逾時');
+}
+
+// 14. 第三輪：畸形 cookie 唔500、資產版本 immutable、入口同源圖代理
+{
+  const badState = await req('/oauth/callback?code=a&state=b',
+    { headers: { cookie: '__Host-qj_oauth_state=%' } });
+  ok(badState.status === 400, '畸形OAuth state cookie 400唔500');
+  const badOauth = await req('/api/oauth/me', { headers: { cookie: 'qj_oauth=%' } });
+  ok(badOauth.status === 401, '畸形qj_oauth cookie 401唔500');
+  const shell = await req('/');
+  const shellHtml = await shell.text();
+  const mJs = shellHtml.match(/\/assets\/app\.js\?v=([0-9a-f]{16})/);
+  const mCss = shellHtml.match(/\/assets\/app\.css\?v=([0-9a-f]{16})/);
+  ok(!!mJs && !!mCss, 'shell資產URL帶內容hash版本');
+  const goodAsset = await req('/assets/app.js?v=' + mJs[1]);
+  ok((goodAsset.headers.get('cache-control') || '').includes('immutable'),
+     '啱版本資產immutable長快取');
+  const badAsset = await req('/assets/app.js?v=deadbeefdeadbeef');
+  ok((badAsset.headers.get('cache-control') || '').includes('must-revalidate')
+     && !(badAsset.headers.get('cache-control') || '').includes('immutable'),
+     '錯版本資產must-revalidate唔immutable');
+  const tpl = readFileSync(new URL('../portal/template.html', import.meta.url), 'utf8');
+  ok(!tpl.includes('play.dreamtavern.party/img/') && tpl.includes('/img/npc/'),
+     '入口立繪同源路徑唔跨子域');
+  ok(portalSrc.includes("img-src 'self' data:;")
+     && portalSrc.includes('play.dreamtavern.party') && portalSrc.includes('/img/'),
+     '入口CSP img-src self+同源代理白名單');
+  const buildSrc = readFileSync(new URL('../scripts/build-portal.py', import.meta.url), 'utf8');
+  ok(buildSrc.includes('<\\/') || buildSrc.includes('</'), 'build-portal有script跳脫處理');
 }
 
 console.log(fail ? `\n${fail} FAIL` : '\nALL PASS');

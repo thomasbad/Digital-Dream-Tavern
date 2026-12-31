@@ -230,8 +230,16 @@ function showEntering(step){
  var s=document.getElementById('enterStep');if(s)s.textContent=step||'正在確認授權…';
  o.style.display='flex'}
 function hideEntering(){var o=document.getElementById('enterOverlay');if(o)o.style.display='none'}
+function oauthPendingSet(){try{sessionStorage.setItem('hm_oauth_pending',String(Date.now()))}catch(e){
+ try{localStorage.setItem('hm_oauth_pending',String(Date.now()))}catch(e2){}}}
+function oauthPendingTake(){
+ var v=null;try{v=sessionStorage.getItem('hm_oauth_pending');
+  sessionStorage.removeItem('hm_oauth_pending')}catch(e){}
+ if(!v){try{v=localStorage.getItem('hm_oauth_pending');
+  localStorage.removeItem('hm_oauth_pending')}catch(e){}}
+ return !!v&&Date.now()-Number(v)<900000}
 function startOAuth(btn){
- if(oauthBusy)return;oauthBusy=true;
+ if(oauthBusy)return;oauthBusy=true;oauthPendingSet();
  if(btn){btn.disabled=true;btn.textContent='正在前往授權…'}
  showEntering('正在前往 Cloudflare 授權…');
  location.href='/oauth/login?t='+Date.now()}
@@ -309,18 +317,34 @@ function dispatchAct(act,arg,arg2,elx){
    if(fn)fn();
  }
 }
+var MUTATING_ACTS={undoTurn:1,regen:1,rewind:1,delMark:1,addMark:1,delSave:1,delCustom:1,
+ forgetSkill:1,dropItem:1,deleteMemo:1,addMemo:1,createSave:1,doReset:1,resetToWorld:1,
+ travel:1,travelCustom:1,enterGate:1,proFinish:1,importSaveFile:1,importCustomWorld:1,
+ saveCustom:1,login:1,logout:1,resolveConflict:1,noteSave:1};
+function guardMutating(t,act){
+ if(!t||!MUTATING_ACTS[act])return false;
+ t.disabled=true;
+ setTimeout(function(){t.disabled=false},4000);
+ return true}
+function pendingGuard(act){return !!(S.pendingTurn&&MUTATING_ACTS[act])}
 document.addEventListener('click',function(ev){
  var t=ev.target&&ev.target.closest?ev.target.closest('[data-act]'):null;
  if(!t||t.disabled)return;
- dispatchAct(t.getAttribute('data-act'),t.getAttribute('data-arg')||'',t.getAttribute('data-arg2')||'',t);
+ var act=t.getAttribute('data-act');
+ if(pendingGuard(act)){alert(conv('這一回合正在生成，請等完成後再操作，免得進度被覆寫。'));return}
+ guardMutating(t,act);
+ dispatchAct(act,t.getAttribute('data-arg')||'',t.getAttribute('data-arg2')||'',t);
 });
 document.addEventListener('input',function(ev){
  var t=ev.target;if(!t||!t.getAttribute)return;
  var kind=t.getAttribute('data-input');if(!kind)return;
  if(kind==='autoGrow')autoGrow(t);
- else if(kind==='histSearch')histSearch(t.value);
- else if(kind==='worldSearch'){S.q=t.value;render();var i=document.querySelector('input[data-input="worldSearch"]');
-  if(i){i.focus();try{i.setSelectionRange(i.value.length,i.value.length)}catch(e){}}}
+ else if(kind==='histSearch'){var hv=t.value;clearTimeout(S.histTimer);
+  S.histTimer=setTimeout(function(){histSearch(hv)},120)}
+ else if(kind==='worldSearch'){S.q=t.value;clearTimeout(S.searchTimer);
+  S.searchTimer=setTimeout(function(){render();
+   var i=document.querySelector('input[data-input="worldSearch"]');
+   if(i){i.focus();try{i.setSelectionRange(i.value.length,i.value.length)}catch(e){}}},150)}
 });
 document.addEventListener('error',function(ev){
  var t=ev.target;
@@ -412,16 +436,32 @@ function setFont(k){fontKey=k;localStorage.setItem('hm_font',k);applyPrefs();ren
 function setLh(k){lhKey=k;localStorage.setItem('hm_lh',k);applyPrefs();render()}
 function disp(s){return String(s==null?'':s).replace(/夢氣/g,'血量').replace(/夢識/g,'氣脈').replace(/仁德/g,'正義').replace(/戾氣/g,'暴力').replace(/隱秘/g,'隱密')}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
-function jsq(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/\\\\/g,'\\\\\\\\').replace(/'/g,"\\\\'").replace(/[\\r\\n\\u2028\\u2029]/g,' ')}
+var richNamesCache={state:null,hero:'',skills:null,items:null,names:[]};
+var richOutCache={names:null,map:new Map()};
 function rich(text){
  var raw=disp(text);
  var names=[];
  if(S.save&&S.save.state){
-  (S.save.state.skills||[]).forEach(function(k){if(k.name&&k.name.length>=2)names.push([k.name,'skillName'])});
-  (S.save.state.items||[]).forEach(function(i){if(i.name&&i.name.length>=2)names.push([i.name,'itemName'])});
-  if(S.save.char_name&&S.save.char_name.length>=2)names.push([S.save.char_name,'heroName']);
+  // 名錄按 state 物件快取：唔好每段每回合重掃 150 個技能/道具名
+  if(richNamesCache.state!==S.save.state||richNamesCache.hero!==S.save.char_name
+   ||richNamesCache.skills!==S.save.state.skills||richNamesCache.items!==S.save.state.items){
+   var all=[],seenName=Object.create(null);
+   var addName=function(n,cls){if(n&&n.length>=2&&!seenName[n]&&
+    ['span','class','skillName','itemName','heroName','dlg','strong'].indexOf(n)<0){
+    seenName[n]=1;all.push([n,cls])}};
+   (S.save.state.skills||[]).forEach(function(k){addName(k.name,'skillName')});
+   (S.save.state.items||[]).forEach(function(i){addName(i.name,'itemName')});
+   addName(S.save.char_name,'heroName');
+   all.sort(function(a,b){return b[0].length-a[0].length});
+   richNamesCache={state:S.save.state,hero:S.save.char_name,skills:S.save.state.skills,items:S.save.state.items,names:all};
+  }
+  names=richNamesCache.names.filter(function(pair){return raw.indexOf(pair[0])>=0});
  }
- names.sort(function(a,b){return b[0].length-a[0].length});
+ // reveal 逐段重渲染成個 flow：同一段文字+同一名錄直接用快取，唔好每 520ms 重掃
+ if(richOutCache.names!==richNamesCache.names)richOutCache={names:richNamesCache.names,map:new Map()};
+ var cacheKey=names.map(function(pair){return pair[0]}).join('\u0001')+'\u0002'+raw;
+ var hit=richOutCache.map.get(cacheKey);
+ if(hit!==undefined)return hit;
  function markNames(seg){
   var out=esc(seg);
   names.forEach(function(pair){
@@ -432,15 +472,28 @@ function rich(text){
  }
  // 先切粗體，再切對白，其餘片段先標技能/道具/主角名，避免誤染標籤
  var parts=raw.split(/(\\*\\*[^*]+\\*\\*)/g);
- return parts.map(function(part){
+ var out=parts.map(function(part){
   if(/^\\*\\*[^*]+\\*\\*$/.test(part))return '<strong>'+markNames(part.slice(2,-2))+'</strong>';
   return part.split(/(「[^」]*」|『[^』]*』)/g).map(function(seg){
    if(/^(「[^」]*」|『[^』]*』)$/.test(seg))return '<span class="dlg">'+markNames(seg)+'</span>';
    return markNames(seg);
   }).join('');
  }).join('');
+ if(richOutCache.map.size>=300)richOutCache.map.clear();
+ richOutCache.map.set(cacheKey,out);
+ return out;
 }
-function api(p,m,b){if(S.mode==='byok'||S.mode==='oauth')return byokApi(p,m,b);return fetch(p,{method:m||'GET',headers:{'content-type':'application/json'},body:b?JSON.stringify(b):undefined}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j})})}
+function fetchTimeout(p,opts,ms){
+ if(typeof AbortController==='undefined')return fetch(p,opts);
+ var ctl=new AbortController();opts=opts||{};opts.signal=ctl.signal;
+ var timer=setTimeout(function(){ctl.abort()},ms||30000);
+ return fetch(p,opts).then(function(r){clearTimeout(timer);return r},
+  function(e){clearTimeout(timer);
+   if(e&&e.name==='AbortError')throw new Error('連線逾時，請檢查網絡後再試（未推進嘅回合可以原句重送，唔會重複消耗）。');
+   throw e})}
+function api(p,m,b){if(S.mode==='byok'||S.mode==='oauth')return byokApi(p,m,b);
+ var slow=/\\/(turn|regenerate)$/.test(p);
+ return fetchTimeout(p,{method:m||'GET',headers:{'content-type':'application/json'},body:b?JSON.stringify(b):undefined},slow?180000:30000).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j})})}
 function el(id){return document.getElementById(id)}
 function unlocked(){return !!(S.profile&&S.profile.advanced_unlocked)}
 function customUnlocked(){return !!(S.profile&&S.profile.custom_unlocked)}
@@ -493,7 +546,7 @@ function render(){renderTop();var a=el('app');
   +'<details class="u4"><summary class="mut u5">館主入口</summary>'
   +'<label>請念開門咒語</label><input id="pin" class="pin" type="password" autocomplete="off"><div class="err" id="err"></div>'
   +'<button class="btn-sm" data-act="login">入館</button></details>'
-  +'</div></div>';renderLayers();applyScript(document.body);return}
+  +'</div></div>';renderLayers();applyScript(el('topbar'));applyScript(a);return}
  if(S.view==='byok'){var sv=byokCredsStored();
   a.innerHTML=head()+'<div class="card"><h3 class="u6">使用自己的 Cloudflare API</h3>'
   +'<div class="byokNote">故事生成會使用你自己 Cloudflare 帳戶的每日免費額度，不消耗館主額度。所有存檔只存這部裝置的瀏覽器，不會上傳；換裝置前請先在存檔管理匯出。Account ID 與 Token 只存這部裝置，登出時會清除 Token。</div>'
@@ -503,7 +556,7 @@ function render(){renderTop();var a=el('app');
   +'<button class="btn-gold u7" id="byokGo" data-act="submitByok">驗證並入館</button>'
   +'<div class="loginAlt"><button data-act="tutorial">如何取得 API Key</button>'
   +'<button data-act="viewLogin">返回 PIN 登入</button></div></div>';
-  renderLayers();applyScript(document.body);return}
+  renderLayers();applyScript(el('topbar'));applyScript(a);return}
  var h='';
  if(S.view==='prologue')h=viewPrologue();
  else if(S.view==='gate')h=viewGate();
@@ -529,7 +582,7 @@ function render(){renderTop();var a=el('app');
   else if(S.stickBottom){S.stickBottom=false;setTimeout(function(){scrollBottom(true)},30)}
   S.atBottom=nearBottom();updatePill();
  }
- applyScript(document.body);
+ applyScript(el('topbar'));applyScript(a);
 }
 function renderLayers(){var h='';
  if(S.aaOpen){h+='<div class="overlay" data-act="closeAa"></div><div class="aaPop">'
@@ -541,7 +594,7 @@ function renderLayers(){var h='';
  if(S.optSheet&&S.save){h+='<div class="overlay" data-act="closeOpt"></div><div class="sheet"><div class="in"><div class="optHead">點選一項即送出</div>'
   +(st().options||[]).map(function(o,i){return '<button class="opt" data-act="doOption" data-arg="'+i+'"><b>'+(i+1)+'</b>'+esc(o)+'</button>'}).join('')
   +'<div class="mut">或者關閉選項，在下方自行寫下行動。</div></div></div>'}
- el('layers').innerHTML=h;applyScript(document.body)}
+ el('layers').innerHTML=h;applyScript(el('layers'))}
 function viewDrawer(){function item(panel,label){return '<button class="item" data-act="openPanel" data-arg="'+esc(panel)+'"><span>'+label+'</span><span class="mut">◇</span></button>'}
  function navItem(view,label){return '<button class="item" data-act="go" data-arg="'+esc(view)+'"><span>'+label+'</span><span class="mut">◇</span></button>'}
  var inGame=!!S.save;
@@ -582,8 +635,8 @@ function viewStorySettings(){
   return '<button class="card storyOpt'+(on?' storyOptOn':'')+'" data-act="setStoryLen" data-arg="'+esc(v)+'">'
   +'<b class="gold u9">'+title+(on?' ✓':'')+'</b><div class="mut">'+desc+'</div></button>'}
  return '<div class="card"><b>每回合故事長度</b><div class="mut">選擇每回合故事的長度。</div></div>'
- +opt('short','短篇 · 約 500 字','450–550 字，4–6 段，節奏明快。')
- +opt('long','長篇 · 約 1000 字','900–1100 字，7–10 段，場景、對話與心理寫得更完整。')
+ +opt('short','短篇 · 約 500 字','450–550 字，6–8 段，節奏明快。')
+ +opt('long','長篇 · 約 1000 字','900–1100 字，8–12 段，場景、對話與心理寫得更完整。')
 }
 function viewMemory(){
  var d=S.memoryData;
@@ -624,7 +677,8 @@ function openByok(){S.byokErr='';S.view='byok';render()}
 function clearByokCreds(){if(!confirm(conv('清除已儲存的 API Token？本地存檔會保留，之後要重新貼上 Token 才可入館。')))return;
  localStorage.removeItem('hm_byok');render()}
 function rawApi(p,b){var h={'content-type':'application/json'};if(p.indexOf('/api/oauth/')===0)oauthHeaders(h);
- return fetch(p,{method:'POST',cache:'no-store',headers:h,body:JSON.stringify(b||{})})
+ return fetchTimeout(p,{method:'POST',cache:'no-store',headers:h,body:JSON.stringify(b||{})},
+  /\\/turn$/.test(p)?180000:60000)
  .then(function(r){return r.json().then(function(j){oauthStore(j);if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j})})}
 function submitByok(){var saved=byokCredsStored();
  var account=(el('byokAccount').value||'').trim().toLowerCase();
@@ -637,7 +691,7 @@ function submitByok(){var saved=byokCredsStored();
   S.mode='byok';S.byokErr='';return bootByok();
  }).catch(function(e){go.disabled=false;go.textContent=conv('驗證並入館');errEl.textContent=conv(e.message)})}
 function bootByok(){return byokDb().then(function(db){
- return fetch('/api/public/worlds').then(function(r){return r.json()}).then(function(w){
+ return fetchTimeout('/api/public/worlds',{},30000).then(function(r){return r.json()}).then(function(w){
   S.worlds=w.worlds;S.saves=db.saves.map(byokPublic);S.customs=db.customs;
   S.profile=db.profile;S.usage={byok:true};syncStoryLen();
   if(!S.profile.prologue_done_at)startPrologue(false);else{S.view='shelf';render()}
@@ -646,24 +700,23 @@ function logout(){
  if(S.mode==='oauth'){
   if(!confirm(conv('確定登出？存檔已存入你的 Cloudflare 帳戶，本地副本會保留。')))return;
   var logoutHeaders=oauthHeaders();
-  return fetch('/api/oauth/logout',{method:'POST',headers:logoutHeaders}).catch(function(){}).then(function(){
-   localStorage.removeItem('hm_oauth');oauthMemBlob='';try{localStorage.removeItem('hm_oauth_diag')}catch(e){}
+  return fetchTimeout('/api/oauth/logout',{method:'POST',headers:logoutHeaders},30000).catch(function(){}).then(function(){
+   localStorage.removeItem('hm_oauth');oauthMemBlob='';try{localStorage.removeItem('hm_oauth_diag');localStorage.setItem('hm_oauth_checked','1')}catch(e){}
    S.mode='pin';S.view='login';S.loginErr='';S.showDiag=false;S.save=null;S.drawer=false;S.panel=null;S.usage=null;BYOKDB=null;render()})}
  if(S.mode==='byok'){
   if(!confirm(conv('確定登出並清除已儲存的 API Token？本地存檔會保留。')))return;
   localStorage.removeItem('hm_byok');S.mode='pin';S.view='login';S.save=null;S.drawer=false;S.panel=null;S.usage=null;render();return}
  if(!confirm(conv('確定登出？本地存檔會保留。')))return;
  return api('/api/logout','POST',{}).then(function(){S.view='login';S.save=null;S.drawer=false;S.panel=null;render()})}
-function boot(){return Promise.all([api('/api/saves'),api('/api/worlds'),api('/api/custom-worlds'),api('/api/usage'),api('/api/profile')]).then(function(r){
- S.saves=r[0].saves;S.worlds=r[1].worlds;S.customs=r[2].worlds;S.usage=r[3];S.profile=r[4].profile;
- S.profile.completed_worlds=r[1].completed_worlds||S.profile.completed_worlds||[];
- S.profile.advanced_unlocked=r[1].advanced_unlocked;S.profile.custom_unlocked=r[1].custom_unlocked;
- syncStoryLen();
+function applyBoot(r){
+ S.saves=r.saves;S.worlds=r.worlds;S.customs=r.customs;S.usage=r.usage;S.profile=r.profile;
+ S.profile.completed_worlds=r.completed_worlds||S.profile.completed_worlds||[];
+ S.profile.advanced_unlocked=r.advanced_unlocked;S.profile.custom_unlocked=r.custom_unlocked;
+ syncStoryLen()}
+function boot(){return api('/api/boot').then(function(r){applyBoot(r);
  if(!S.profile.prologue_done_at){startPrologue(false)}else{S.view='shelf';render()}
  }).catch(function(){S.view='login';render()})}
-function refreshLists(){return Promise.all([api('/api/saves'),api('/api/custom-worlds'),api('/api/usage'),api('/api/worlds'),api('/api/profile')]).then(function(r){
- S.saves=r[0].saves;S.customs=r[1].worlds;S.usage=r[2];S.worlds=r[3].worlds;S.profile=r[4].profile;
- S.profile.completed_worlds=r[3].completed_worlds||[];S.profile.advanced_unlocked=r[3].advanced_unlocked;S.profile.custom_unlocked=r[3].custom_unlocked;syncStoryLen();render()})}
+function refreshLists(){return api('/api/boot').then(function(r){applyBoot(r);render()})}
 /* ---------- 序章（捲動揭示，約1500字） ---------- */
 var PROLOGUE=[
 '凌晨三點十七分，你還沒有睡。你順著一串早就失效的連結往下點，繞過三個跳轉頁，點到一個連搜尋引擎都找不到的地方。那是一個沒有名字的論壇，版面黑得像一口井，只有白字一行一行往上爬。沒有廣告，沒有註冊按鈕，訪客欄永遠顯示：一個人正在閱讀。你想退出，手指卻比理智慢了一拍。',
@@ -773,8 +826,8 @@ function viewShelf(){var h='<h3>存檔書架</h3>';
  h+='<div class="row"><button data-act="go" data-arg="atlas">諸界圖鑑</button><button data-act="go" data-arg="custom">自訂世界</button></div>'
   +'<div class="mut u22"></div>';
  return h}
-function noteSave(id){var n=prompt(conv('存檔備註（30字內）'));if(n==null)return;api('/api/saves/'+id+'/note','POST',{note:n}).then(refreshLists)}
-function delSave(id){if(!confirm(conv('確定刪除這個存檔？刪除後無法復原。')))return;api('/api/saves/'+id,'DELETE').then(function(){if(S.save&&S.save.id===id)S.save=null;refreshLists()})}
+function noteSave(id){var n=prompt(conv('存檔備註（30字內）'));if(n==null)return;api('/api/saves/'+id+'/note','POST',{note:n}).then(refreshLists).catch(function(e){alert(conv(e.message))})}
+function delSave(id){if(!confirm(conv('確定刪除這個存檔？刪除後無法復原。')))return;api('/api/saves/'+id,'DELETE').then(function(){if(S.save&&S.save.id===id)S.save=null;refreshLists()}).catch(function(e){alert(conv(e.message))})}
 function resetSheet(id){S.resetFor=id;S.panel='reset';renderLayers()}
 function viewReset(){
  return '<div class="card"><h4>重置遊戲</h4>'
@@ -892,7 +945,7 @@ function travelCustom(id){if(!S.save){alert(conv('先開啟一個存檔，或者
  if(!confirm(conv('帶現有角色跨界前往這個自訂世界？技能、背包、同伴、恩怨保留，需付船資。')))return;
  api('/api/saves/'+S.save.id+'/travel-custom','POST',{custom_world_id:id})
  .then(function(){openSave(S.save.id,{reveal:true})}).catch(function(e){alert(conv(e.message))})}
-function delCustom(id){if(!confirm(conv('刪除這個自訂世界？進行中的存檔不會被刪，但之後無法再進入此界。')))return;api('/api/custom-worlds/'+id,'DELETE').then(refreshLists)}
+function delCustom(id){if(!confirm(conv('刪除這個自訂世界？仍有存檔在該界進行中時會被拒絕，唔會整出孤兒存檔。')))return;api('/api/custom-worlds/'+id,'DELETE').then(refreshLists).catch(function(e){alert(conv(e.message))})}
 function saveCustom(){var body={name:el('wname').value,genre:el('wgenre').value,brief:el('wbrief').value};
  api('/api/custom-worlds','POST',body).then(function(r){
   alert(conv('自訂世界「'+r.name+'」已生成。'));
@@ -935,7 +988,7 @@ function openSave(id,opts){opts=opts||{};
   S.save=r.save;S.turns=r.turns;S.bookmarks=r.bookmarks;
   S.hasMore=r.has_more;S.oldestN=r.oldest_n;
   S.view='game';S.panel=null;S.pendingTurn=false;
-  if(S.mode==='byok'){S.localConflict=null}
+  if(S.mode==='byok'||S.mode==='oauth'){S.localConflict=null}
   else localGet('save:'+id).then(function(local){
    if(local&&local.payload&&local.payload.save){
     var lt=local.payload.save.turn_count||0,st=S.save.turn_count||0;
@@ -1050,17 +1103,26 @@ function doAct(){var v=el('act').value.trim();if(!v){el('actErr').textContent=co
 function submitAct(action){if(S.pendingTurn)return;
  if(!S.pendingIdem||S.pendingIdem.saveId!==S.save.id||S.pendingIdem.action!==action)
   S.pendingIdem={saveId:S.save.id,action:action,key:newIdemKey()};
- var idemKey=S.pendingIdem.key;
+ var idemKey=S.pendingIdem.key,turnSaveId=S.save.id;
  S.pendingTurn=true;S.optSheet=false;S.clearInput=true;
  var optimistic={n:S.save.turn_count+1,action:action,narrative:'',pending:true,check:{},consequences:[]};
  S.turns.push(optimistic);S.anchorTurn=optimistic.n;S.stickBottom=false;render();
- api('/api/saves/'+S.save.id+'/turn','POST',{action:action,idempotency_key:idemKey}).then(function(r){
+ api('/api/saves/'+turnSaveId+'/turn','POST',{action:action,idempotency_key:idemKey}).then(function(r){
   S.pendingIdem=null;S.usage=r.usage;S.pendingTurn=false;
   var realN=(r.turn_count!=null?r.turn_count:(r.turn&&r.turn.n!=null?r.turn.n:optimistic.n));
-  if(S.save&&realN>S.save.turn_count)S.save.turn_count=realN;
+  if(!S.save||S.save.id!==turnSaveId){refreshLists();return}
+  // 回應帶 save+turn 就直接套用，唔再 refetch 成個存檔；對唔上先 fallback openSave
+  var applied=false;
+  if(r.save&&r.turn&&r.turn.n===realN&&realN===optimistic.n){
+   S.turns=S.turns.filter(function(t){return t!==optimistic});
+   if(!S.turns.some(function(t){return t.n===realN}))S.turns.push(r.turn);
+   S.save=r.save;S.anchorTurn=realN;S.stickBottom=false;applied=true;
+   startReveal(realN);render();saveLocalSnapshot();
+  }
   if(r.completed){S.completedMsg='完成「'+r.completed.world_name+'」主線十二章！'+(r.completed.custom_unlocked?'自訂世界已經開啟。':r.completed.advanced_unlocked?'進階幻夢世界已經開啟；完成進階世界後再開啟自訂世界。':'');
-   refreshLists().then(function(){openSave(S.save.id,{reveal:true,anchor:realN})})}
-  else openSave(S.save.id,{reveal:true,anchor:realN});
+   if(applied)refreshLists().catch(function(){render()});
+   else refreshLists().then(function(){openSave(turnSaveId,{reveal:true,anchor:realN})})}
+  else if(!applied)openSave(turnSaveId,{reveal:true,anchor:realN});
  }).catch(function(e){
   S.pendingTurn=false;S.clearInput=false;
   S.turns=S.turns.filter(function(t){return t!==optimistic});
@@ -1071,9 +1133,14 @@ function undoTurn(){if(!confirm(conv('回滾上一回合？狀態會還原，原
 function regen(){if(S.pendingTurn)return;if(!confirm(conv('以同一個行動重新生成上一回合？')))return;
  if(!S.regenIdem||S.regenIdem.saveId!==S.save.id||S.regenIdem.turn!==S.save.turn_count)
   S.regenIdem={saveId:S.save.id,turn:S.save.turn_count,key:newIdemKey()};
- S.pendingTurn=true;
- api('/api/saves/'+S.save.id+'/regenerate','POST',{idempotency_key:S.regenIdem.key})
-  .then(function(r){S.regenIdem=null;S.pendingTurn=false;S.usage=r.usage;openSave(S.save.id,{reveal:true})})
+ S.pendingTurn=true;var regenSaveId=S.save.id;
+ api('/api/saves/'+regenSaveId+'/regenerate','POST',{idempotency_key:S.regenIdem.key})
+  .then(function(r){S.regenIdem=null;S.pendingTurn=false;S.usage=r.usage;
+   if(S.save&&S.save.id===regenSaveId&&r.save&&r.turn){
+    S.turns=S.turns.filter(function(t){return t.n!==r.turn.n});S.turns.push(r.turn);
+    S.save=r.save;startReveal(r.turn.n);render();saveLocalSnapshot();
+    if(r.completed)refreshLists().catch(function(){});
+   }else if(S.save&&S.save.id===regenSaveId)openSave(regenSaveId,{reveal:true});else refreshLists()})
   .catch(function(e){S.pendingTurn=false;render();alert(conv(e.message))})}
 function travel(id){api('/api/saves/'+S.save.id+'/travel','POST',{world_id:id}).then(function(){openSave(S.save.id,{reveal:true})}).catch(function(e){alert(conv(e.message))})}
 
@@ -1173,7 +1240,7 @@ function histListHtml(){
 function viewHistory(){
  return '<input id="histQ" placeholder="搜尋紀事（行動、世界或關鍵詞）" data-input="histSearch">'
   +'<div id="histList">'+histListHtml()+'</div>'}
-function refreshHistList(){var elx=el('histList');if(elx){elx.innerHTML=histListHtml();applyScript(document.body)}}
+function refreshHistList(){var elx=el('histList');if(elx){elx.innerHTML=histListHtml();applyScript(elx)}}
 function toggleHistGroup(gi){if(!S.hist)return;S.hist.open[gi]=!S.hist.open[gi];refreshHistList()}
 function histMore(gi){if(!S.hist)return;S.hist.shown[gi]=(S.hist.shown[gi]||50)+50;refreshHistList()}
 function histSearchMore(){if(!S.hist)return;S.hist.searchShown=(S.hist.searchShown||50)+50;refreshHistList()}
@@ -1191,7 +1258,7 @@ function viewQuest(){var x=st();var h='<div class="card">';
  x.quests.forEach(function(q){h+='<div class="stat"><span>'+esc(q.title)+'</span><span class="tag">'+esc(q.status)+'</span></div>'});
  h+='</div><div class="card"><h4>匯出紀錄</h4><label>最近幾回合（1–50）</label><input id="expn" type="number" value="20" min="1" max="50"><button data-act="exportTxt">下載 txt</button></div>';return h}
 function exportTxt(){var n=parseInt(el('expn').value)||20;
- if(S.mode==='byok'){byokDb().then(function(db){var s=byokFind(db,S.save.id);if(!s)return;
+ if(S.mode==='byok'||S.mode==='oauth'){byokDb().then(function(db){var s=byokFind(db,S.save.id);if(!s)return;
   var turns=s.turns.slice(-n);
   var text='《電子幻夢館》'+s.char_name+' · '+s.world_name+'\\n\\n'+turns.map(function(t){
    return '【第'+t.n+'回合】'+(t.action?'\\n你：'+t.action:'')+'\\n'+t.narrative}).join('\\n\\n');
@@ -1200,38 +1267,203 @@ function exportTxt(){var n=parseInt(el('expn').value)||20;
 function viewMark(){var h='<div class="card"><button class="btn-gold" data-act="addMark">存書籤（此刻）</button>';
  (S.bookmarks||[]).forEach(function(b){h+='<div class="stat"><span>'+esc(b.label)+'（第 '+b.turn_n+' 回合）</span><span><button class="btn-sm" data-act="rewind" data-arg="'+esc(b.id)+'">回溯</button> <button class="btn-sm btn-red" data-act="delMark" data-arg="'+esc(b.id)+'">刪</button></span></div>'});
  return h+'</div>'}
-function addMark(){var l=prompt(conv('書籤名'),conv('岔路口'));if(l==null)return;api('/api/saves/'+S.save.id+'/bookmarks','POST',{label:l}).then(function(){openSave(S.save.id).then(function(){S.panel='mark';renderLayers()})})}
-function rewind(id){if(!confirm(conv('回溯到書籤？之後的回合會消失，狀態還原。')))return;api('/api/saves/'+S.save.id+'/bookmarks/'+id+'/rewind','POST',{}).then(function(){S.panel=null;openSave(S.save.id)})}
-function delMark(id){api('/api/saves/'+S.save.id+'/bookmarks/'+id,'DELETE').then(function(){openSave(S.save.id).then(function(){S.panel='mark';renderLayers()})})}
+function addMark(){var l=prompt(conv('書籤名'),conv('岔路口'));if(l==null)return;api('/api/saves/'+S.save.id+'/bookmarks','POST',{label:l}).then(function(){openSave(S.save.id).then(function(){S.panel='mark';renderLayers()})}).catch(function(e){alert(conv(e.message))})}
+function rewind(id){if(!confirm(conv('回溯到書籤？之後的回合會消失，狀態還原。')))return;api('/api/saves/'+S.save.id+'/bookmarks/'+id+'/rewind','POST',{}).then(function(){S.panel=null;openSave(S.save.id)}).catch(function(e){alert(conv(e.message))})}
+function delMark(id){api('/api/saves/'+S.save.id+'/bookmarks/'+id,'DELETE').then(function(){openSave(S.save.id).then(function(){S.panel='mark';renderLayers()})}).catch(function(e){alert(conv(e.message))})}
 /* ---------- 自定 Cloudflare API 模式：存檔全本地，Worker 只做無狀態 proxy ---------- */
 function byokDefaultProfile(){return {name:'',gender:'',prologue_done_at:0,completed_worlds:[],
  advanced_unlocked:false,custom_unlocked:false,last_world_id:'',story_length:storyLen}}
 function sanitizeLocalIds(db){
- // 匯入檔與 OAuth 雲端存檔的 id 不可信：不合格式便換新 id，防 onclick/URL 注入（XSS）
+ // 匯入檔與 OAuth 雲端存檔不可信：id 唔合格式換新（防 URL/屬性注入）；
+ // 數值欄位會直接入 HTML，必須強制轉數字；陣列/字串型別逐一淨化，
+ // 唔好俾分享存檔做 HTML 注入或令介面崩潰。
  var safe=function(id){return /^[A-Za-z0-9_-]{1,64}$/.test(String(id||''))};
  var fresh=function(p){return p+'-'+Date.now().toString(36)+Math.random().toString(36).slice(2,10)};
- (db.saves||[]).forEach(function(sv){
+ var num=function(v,d,lo,hi){var n=Number(v);if(!isFinite(n))n=d;
+  return Math.max(lo,Math.min(hi,Math.round(n)))};
+ var str=function(v,max){return String(v==null?'':v).slice(0,max)};
+ var arr=function(v){return Array.isArray(v)?v:[]};
+ var obj=function(v){return v&&typeof v==='object'&&!Array.isArray(v)?v:{}};
+ function cleanState(st){
+  st=obj(st);
+  st.money=num(st.money,0,0,999999);
+  st.maxhp=num(st.maxhp,50,1,500);st.hp=num(st.hp,st.maxhp,0,st.maxhp);
+  st.maxmp=num(st.maxmp,50,1,500);st.mp=num(st.mp,st.maxmp,0,st.maxmp);
+  st.stats=obj(st.stats);st.virtues=obj(st.virtues);
+  ['body','mind','luck','charm'].forEach(function(k){st.stats[k]=num(st.stats[k],k==='luck'?0:10,0,40)});
+  ['benevolence','wrath','fame','secrecy'].forEach(function(k){st.virtues[k]=num(st.virtues[k],0,-100,100)});
+  st.skills=arr(st.skills).slice(0,50).map(function(k){k=obj(k);return{name:str(k.name,30),
+   level:num(k.level,1,1,12),proficiency:num(k.proficiency,0,0,99),source:str(k.source,20),
+   rarity:str(k.rarity||'普通',10),mpCost:num(k.mpCost,5,0,30)}}).filter(function(k){return k.name});
+  st.items=arr(st.items).slice(0,100).map(function(i){i=obj(i);return{name:str(i.name,40),
+   qty:num(i.qty,1,1,999999),slot:str(i.slot,10),rarity:str(i.rarity||'普通',10),
+   source:str(i.source,20)}}).filter(function(i){return i.name});
+  st.companions=arr(st.companions).slice(0,20).map(function(c){c=obj(c);
+   return{name:str(c.name,30),note:str(c.note,80)}}).filter(function(c){return c.name});
+  st.relations=arr(st.relations).slice(0,60).map(function(r){r=obj(r);
+   return{name:str(r.name,30),stance:str(r.stance,10),score:num(r.score,0,-100,100)}})
+   .filter(function(r){return r.name});
+  st.quests=arr(st.quests).slice(0,40).map(function(q){q=obj(q);
+   return{title:str(q.title,60),status:str(q.status,10)}}).filter(function(q){return q.title});
+  var rep={};Object.keys(obj(st.reputation)).slice(0,12).forEach(function(k){
+   if(k!=='__proto__'&&k!=='constructor'&&k!=='prototype')rep[str(k,20)]=num(st.reputation[k],0,-100,100)});
+  st.reputation=rep;
+  st.knownChars=arr(st.knownChars).slice(0,80).map(function(n){return str(n,30)}).filter(Boolean);
+  st.completedWorlds=arr(st.completedWorlds).slice(0,120).map(function(n){return str(n,40)});
+  st.options=arr(st.options).slice(0,5).map(function(o){return str(o,120)}).filter(Boolean);
+  st.location=str(st.location,60);st.time=str(st.time,40);st.injury=str(st.injury,60);
+  st.chapterSummaries=arr(st.chapterSummaries).slice(-12).map(function(x){return str(x,200)});
+  var ch=obj(st.chapter);
+  st.chapter={worldId:ch.worldId?str(ch.worldId,64):null,idx:num(ch.idx,1,1,12),
+   turnsInWorld:num(ch.turnsInWorld,0,0,100000),turnsInChapter:num(ch.turnsInChapter,0,0,100000),
+   done:!!ch.done,version:12};
+  if(st.worldId!=null)st.worldId=str(st.worldId,64)||null;
+  var mem=obj(st.memory);
+  mem.ledger=arr(mem.ledger).slice(0,120).map(function(e){e=obj(e);return{
+   id:safe(e.id)?e.id:fresh('m'),text:str(e.text,60),
+   tags:arr(e.tags).slice(0,4).map(function(t){return str(t,16)}),
+   kind:str(e.kind||'事實',10),turn:num(e.turn,0,0,100000),imp:num(e.imp,2,1,5),
+   player:!!e.player}}).filter(function(e){return e.text});
+  mem.segmentSummaries=arr(mem.segmentSummaries).slice(-12).map(function(x){return str(x,220)});
+  mem.pastWorlds=arr(mem.pastWorlds).slice(-20).map(function(w){w=obj(w);
+   return{id:str(w.id,40),name:str(w.name,40),line:str(w.line,80)}}).filter(function(w){return w.name});
+  mem.persona=str(mem.persona,80);
+  mem.pendingNotes=arr(mem.pendingNotes).slice(-12).map(function(x){return str(x,120)});
+  st.memory=mem;
+  return st}
+ db.profile=obj(db.profile);
+ db.profile.name=str(db.profile.name,20);
+ db.profile.gender=['男','女','不透露'].indexOf(db.profile.gender)>=0?db.profile.gender:'';
+ db.profile.prologue_done_at=num(db.profile.prologue_done_at,0,0,4102444800000);
+ db.profile.completed_worlds=arr(db.profile.completed_worlds).slice(0,120)
+  .map(function(id){return str(id,20)}).filter(function(id){return /^[sw][0-9]{2}$/.test(id)});
+ db.profile.custom_unlocked=!!db.profile.custom_unlocked;
+ db.profile.last_world_id=str(db.profile.last_world_id,20);
+ db.saves=arr(db.saves).slice(0,200);
+ db.saves.forEach(function(sv){
   if(!safe(sv.id))sv.id=fresh('local');
   if(sv.custom_world_id&&!safe(sv.custom_world_id))sv.custom_world_id=fresh('cw');
-  (sv.bookmarks||[]).forEach(function(bm){if(!safe(bm.id))bm.id=fresh('bm')});
-  var led=sv.state&&sv.state.memory&&sv.state.memory.ledger;
-  if(Array.isArray(led))led.forEach(function(e){if(!safe(e.id))e.id=fresh('m')});
+  sv.note=str(sv.note,30);sv.char_name=str(sv.char_name,20)||'旅人';
+  sv.gender=['男','女','不透露'].indexOf(sv.gender)>=0?sv.gender:'不透露';
+  sv.world_name=str(sv.world_name,40);
+  if(sv.world_id!=null)sv.world_id=str(sv.world_id,20)||null;
+  sv.turn_count=num(sv.turn_count,0,0,100000);
+  sv.realm=num(sv.realm,1,1,9);sv.realm_name=str(sv.realm_name,10);
+  sv.summary=str(sv.summary,1600);
+  sv.created_at=num(sv.created_at,Date.now(),0,4102444800000);
+  sv.updated_at=num(sv.updated_at,sv.created_at,0,4102444800000);
+  sv.state=cleanState(sv.state);
+  var turnByN={};
+  arr(sv.turns).slice(-2000).forEach(function(t){t=obj(t);
+   var tn=num(t.n,0,0,100000);
+   if(tn>sv.turn_count)return;
+   turnByN[tn]={n:tn,action:str(t.action,500),narrative:str(t.narrative,8000),
+    check:obj(t.check),consequences:arr(t.consequences).slice(0,10).map(function(c){return str(c,160)}),
+    state:t.state?cleanState(t.state):sv.state}});
+  sv.turns=Object.keys(turnByN).map(function(k){return turnByN[k]})
+   .sort(function(a,b){return a.n-b.n});
+  sv.bookmarks=arr(sv.bookmarks).slice(0,100).map(function(bm){bm=obj(bm);return{
+   id:safe(bm.id)?bm.id:fresh('bm'),label:str(bm.label,30),
+   turn_n:num(bm.turn_n,0,0,sv.turn_count),state:cleanState(bm.state),
+   summary:str(bm.summary,1600),created_at:num(bm.created_at,Date.now(),0,4102444800000)}});
+  if(sv.custom_world){var cw=obj(sv.custom_world);
+   sv.custom_world={format:'ddt-dreamworld',version:1,name:str(cw.name,40),
+    genre:str(cw.genre||'其他',20),brief:str(cw.brief,500),seed:str(cw.seed,32),
+    author:str(cw.author,30)}}
  });
- (db.customs||[]).forEach(function(c){if(!safe(c.id))c.id=fresh('cw')});
+ var cleanTombs=function(list){var byId=Object.create(null);
+  arr(list).slice(-400).forEach(function(t){t=obj(t);
+   if(safe(t.id))byId[t.id]=Math.max(byId[t.id]||0,num(t.at,0,0,4102444800000))});
+  return Object.keys(byId).map(function(id){return{id:id,at:byId[id]}}).slice(-200)};
+ db.deleted_saves=cleanTombs(db.deleted_saves);
+ db.deleted_customs=cleanTombs(db.deleted_customs);
+ db.customs=arr(db.customs).slice(0,200).map(function(c){c=obj(c);return{
+  id:safe(c.id)?c.id:fresh('cw'),name:str(c.name,40),genre:str(c.genre||'其他',20),
+  brief:str(c.brief,500),intro:str(c.intro,200),seed:str(c.seed,32),author:str(c.author,30),
+  created_at:num(c.created_at,Date.now(),0,4102444800000),
+  updated_at:num(c.updated_at,Date.now(),0,4102444800000)}});
  return db}
+function mergeLocalDb(local,cloud){
+ // OAuth 登入時合併雲端與本地：逐槽取較新，唔好成份覆寫冇咗未同步進度。
+ // 回傳 {db,dirty}，dirty=本地有較新資料要回寫雲端。
+ if(!cloud||typeof cloud!=='object')return{db:local,dirty:false};
+ if(!local||typeof local!=='object')return{db:cloud,dirty:false};
+ var dirty=false;
+ function mergeTombs(a,b){
+  var byId=Object.create(null);
+  (Array.isArray(b)?b:[]).concat(Array.isArray(a)?a:[]).forEach(function(t){
+   if(t&&t.id){var at=t.at||0;
+    if(!(t.id in byId)||at>byId[t.id])byId[t.id]=at}});
+  return Object.keys(byId).map(function(id){return{id:id,at:byId[id]}})}
+ var delSaves=mergeTombs(local.deleted_saves,cloud.deleted_saves);
+ var delCustoms=mergeTombs(local.deleted_customs,cloud.deleted_customs);
+ function dropTombed(list,tombs){
+  var map=Object.create(null);
+  tombs.forEach(function(t){map[t.id]=t.at});
+  return list.filter(function(x){
+   if(x&&x.id in map&&(x.updated_at||0)<=map[x.id]){dirty=true;return false}
+   return true})}
+ function mergeById(a,b){
+  var byId=Object.create(null),out=[];
+  (Array.isArray(b)?b:[]).forEach(function(x){if(x&&x.id)byId[x.id]=x});
+  (Array.isArray(a)?a:[]).forEach(function(x){
+   if(!x||!x.id)return;
+   var c=byId[x.id];
+   if(!c||(x.updated_at||0)>=(c.updated_at||0)){byId[x.id]=x;if(c&&(x.updated_at||0)>(c.updated_at||0))dirty=true;if(!c)dirty=true}
+  });
+  Object.keys(byId).forEach(function(k){out.push(byId[k])});
+  return out}
+ var saves=dropTombed(mergeById(local.saves,cloud.saves),delSaves);
+ var customs=dropTombed(mergeById(local.customs,cloud.customs),delCustoms);
+ if(delSaves.length!==(cloud.deleted_saves||[]).length
+    ||delCustoms.length!==(cloud.deleted_customs||[]).length)dirty=true;
+ var lp=local.profile||{},cp=cloud.profile||{};
+ var base=(cp.prologue_done_at||0)>=(lp.prologue_done_at||0)?cp:lp;
+ var completed=(cp.completed_worlds||[]).slice();
+ (lp.completed_worlds||[]).forEach(function(id){
+  if(completed.indexOf(id)<0){completed.push(id);dirty=true}});
+ var profile=Object.assign({},base,{completed_worlds:completed,
+  custom_unlocked:!!(lp.custom_unlocked||cp.custom_unlocked),
+  last_world_id:base.last_world_id||lp.last_world_id||cp.last_world_id||''});
+ return{db:{profile:profile,saves:saves,customs:customs,deleted_saves:delSaves,deleted_customs:delCustoms},dirty:dirty}}
 function byokDb(){if(BYOKDB)return Promise.resolve(BYOKDB);
  return localGet('byok:db').then(function(db){
   if(!db||typeof db!=='object')db={};
   db.profile=Object.assign(byokDefaultProfile(),db.profile||{});
   db.saves=Array.isArray(db.saves)?db.saves:[];
   db.customs=Array.isArray(db.customs)?db.customs:[];
+  db.deleted_saves=Array.isArray(db.deleted_saves)?db.deleted_saves:[];
+  db.deleted_customs=Array.isArray(db.deleted_customs)?db.deleted_customs:[];
   BYOKDB=sanitizeLocalIds(db);return BYOKDB})}
+var persistChain=Promise.resolve(),persistQueued=null;
 function byokPersist(){if(!BYOKDB)return Promise.resolve(false);
- var local=localSet('byok:db',BYOKDB);
- if(S.mode==='oauth'){var snap=JSON.stringify(BYOKDB);
-  fetch('/api/oauth/save',{method:'POST',cache:'no-store',headers:oauthHeaders({'content-type':'application/json'}),body:JSON.stringify({db:JSON.parse(snap)})})
-   .then(function(r){return r.json()}).then(oauthStore).catch(function(){})}
- return local}
+ // 串行化+合併寫入：排隊未開始嘅舊 snapshot 俾最新取代，唔好逐個 snapshot 上傳雲端；
+ // 所有等待者喺最新一份寫完先 resolve，舊 snapshot 永遠唔會後到覆寫。
+ var snap=JSON.stringify(BYOKDB);
+ if(persistQueued){persistQueued.snap=snap;
+  return new Promise(function(res){persistQueued.waiters.push(res)})}
+ var job={snap:snap,waiters:[]};persistQueued=job;
+ var run=function(){
+  if(persistQueued===job)persistQueued=null;
+  var local=localSet('byok:db',JSON.parse(job.snap));
+  var done;
+  if(S.mode==='oauth'){
+   done=fetchTimeout('/api/oauth/save',{method:'POST',cache:'no-store',
+    headers:oauthHeaders({'content-type':'application/json'}),body:'{"db":'+job.snap+'}'},60000)
+    .then(function(r){return r.json().then(function(j){
+     if(!r.ok||(j&&j.error))throw new Error((j&&j.error)||('HTTP '+r.status));
+     oauthStore(j);S.syncErr=false})})
+    .catch(function(e){
+     // 雲端同步失敗唔可以靜默：本地副本保留，但要話俾玩家知換裝置會唔見新進度
+     S.syncErr=true;
+     if(!S.syncErrShown){S.syncErrShown=true;
+      alert(conv('存檔未能同步到你的 Cloudflare 帳戶，本地副本仍然保留。請檢查網絡，稍後再玩一回合會自動重試同步；同步成功前請勿清除瀏覽器資料。'))}})
+    .then(function(){return local});
+  }else done=local;
+  return done.then(function(v){job.waiters.forEach(function(w){w(v)});return v},
+   function(e){job.waiters.forEach(function(w){w(false)});throw e})};
+ persistChain=persistChain.then(run,run);
+ return persistChain}
 function byokUnlocks(db){var done=db.profile.completed_worlds||[];
  db.profile.advanced_unlocked=done.some(function(id){var w=S.worlds.filter(function(x){return x.id===id})[0];return w&&w.starter});
  if(done.some(function(id){var w=S.worlds.filter(function(x){return x.id===id})[0];return w&&!w.starter}))
@@ -1263,10 +1495,11 @@ function byokTurn(db,s,action,idemKey){
   return rawApi('/api/oauth/turn',{save:byokSavePayload(s),action:action,recent:byokRecent(s),idempotency_key:idemKey||'',
    story_length:storyLen,profile:db.profile}).then(function(r){
    if(r.profile)db.profile=Object.assign(db.profile,r.profile);
-   byokUnlocks(db);byokApplyServerSave(db,s,r.save,r.turn);
+   byokUnlocks(db);var mergedO=byokApplyServerSave(db,s,r.save,r.turn);
    return byokPersist().then(function(){
     return {ok:true,usage:{oauth:true},turn_count:r.turn?r.turn.n:null,completed:r.completed||null,
-     story_length:r.story_length,narrative_chars:r.narrative_chars}})});
+     story_length:r.story_length,narrative_chars:r.narrative_chars,
+     save:byokPublic(mergedO),turn:r.turn}})});
  var creds=byokCredsStored();
  if(!creds)return byokErr('未儲存 API Token，請登出後重新貼上。');
  return rawApi('/api/byok/turn',{account_id:creds.account_id,token:creds.token,
@@ -1274,17 +1507,25 @@ function byokTurn(db,s,action,idemKey){
   story_length:storyLen,profile:db.profile}).then(function(r){
   if(r.profile)db.profile=Object.assign(db.profile,r.profile);
   byokUnlocks(db);
-  byokApplyServerSave(db,s,r.save,r.turn);
+  var mergedB=byokApplyServerSave(db,s,r.save,r.turn);
   return byokPersist().then(function(){
    return {ok:true,usage:{byok:true},turn_count:r.turn?r.turn.n:null,completed:r.completed||null,
-    story_length:r.story_length,narrative_chars:r.narrative_chars}})})}
+    story_length:r.story_length,narrative_chars:r.narrative_chars,
+    save:byokPublic(mergedB),turn:r.turn}})})}
 function byokApi(p,m,b){m=m||'GET';b=b||{};
  return byokDb().then(function(db){
   var prof=byokUnlocks(db);
+  if(p==='/api/boot')
+   return fetchTimeout('/api/public/worlds',{},30000).then(function(r){return r.json()}).then(function(w){
+    S.worlds=w.worlds;byokUnlocks(db);
+    return {saves:db.saves.slice().sort(function(a,c){return c.updated_at-a.updated_at}).map(byokPublic),
+     worlds:w.worlds,count:w.count,customs:db.customs,usage:{byok:true,neurons:0,cap:0},
+     profile:prof,completed_worlds:prof.completed_worlds,
+     advanced_unlocked:prof.advanced_unlocked,custom_unlocked:prof.custom_unlocked}});
   if(p==='/api/saves'&&m==='GET')
    return {saves:db.saves.slice().sort(function(a,c){return c.updated_at-a.updated_at}).map(byokPublic)};
   if(p==='/api/worlds')
-   return fetch('/api/public/worlds').then(function(r){return r.json()}).then(function(w){
+   return fetchTimeout('/api/public/worlds',{},30000).then(function(r){return r.json()}).then(function(w){
     S.worlds=w.worlds;byokUnlocks(db);
     return {worlds:w.worlds,count:w.count,completed_worlds:prof.completed_worlds,
      advanced_unlocked:prof.advanced_unlocked,custom_unlocked:prof.custom_unlocked}});
@@ -1320,8 +1561,15 @@ function byokApi(p,m,b){m=m||'GET';b=b||{};
    var pl=b.payload;
    if(!pl||pl.format!=='ddt-save'||pl.version!==1||!pl.save||!pl.save.state)
     return byokErr('存檔格式不正確：需要 .ddt-save 檔。');
-   (pl.profile&&pl.profile.completed_worlds||[]).forEach(function(id){
-    if(prof.completed_worlds.indexOf(id)<0)prof.completed_worlds.push(id)});
+   // 先驗證世界先好郁 profile/存檔：無效世界唔建立壞槽、唔順手派解鎖
+   if(pl.save.custom_world){
+    var cw0=pl.save.custom_world;
+    if(!String(cw0.name||'').trim()||String(cw0.brief||'').trim().length<20)
+     return byokErr('存檔的自訂世界資料不完整，無法匯入。');
+   }else if(!S.worlds.some(function(x){return x.id===pl.save.world_id}))
+    return byokErr('存檔的世界不存在，無法匯入。');
+   (Array.isArray(pl.profile&&pl.profile.completed_worlds)?pl.profile.completed_worlds:[]).forEach(function(id){
+    if(/^[sw][0-9]{2}$/.test(id)&&prof.completed_worlds.indexOf(id)<0)prof.completed_worlds.push(id)});
    if(pl.profile&&pl.profile.custom_unlocked)prof.custom_unlocked=true;
    var cw=null;
    if(pl.save.custom_world){cw=pl.save.custom_world;
@@ -1329,7 +1577,7 @@ function byokApi(p,m,b){m=m||'GET';b=b||{};
      db.customs.push({id:'cw-'+(cw.seed||Date.now()),name:cw.name,genre:cw.genre||'其他',
       brief:cw.brief||'',intro:(cw.brief||'').slice(0,200),seed:cw.seed||'',author:cw.author||'',
       created_at:Date.now(),updated_at:Date.now()})}
-   var turns=(pl.recent_turns||[]).map(function(t){return {n:t.n||0,action:t.action||'',
+   var turns=(Array.isArray(pl.recent_turns)?pl.recent_turns:[]).slice(-30).map(function(t){t=t&&typeof t==='object'?t:{};return {n:t.n||0,action:t.action||'',
     narrative:t.narrative||'',check:t.check||{},consequences:t.consequences||[],
     state:t.state||pl.save.state}});
    if(!turns.length)turns=[{n:pl.save.turn_count||0,action:'',narrative:'（由匯入存檔繼續）',
@@ -1343,11 +1591,12 @@ function byokApi(p,m,b){m=m||'GET';b=b||{};
     custom_world_id:cw?('cw-'+(cw.seed||'')):null,custom_world:cw,world_name:wname,
     summary:pl.save.summary||'',turn_count:pl.save.turn_count||0,state:pl.save.state,
     realm:Math.min(9,1+Math.floor((pl.save.turn_count||0)/15)),realm_name:'入夢',
-    turns:turns,bookmarks:(pl.bookmarks||[]).slice(0,5).map(function(mk,i){
+    turns:turns,bookmarks:(Array.isArray(pl.bookmarks)?pl.bookmarks:[]).slice(0,5).map(function(mk,i){mk=mk&&typeof mk==='object'?mk:{};
      return {id:'bm-'+Date.now()+'-'+i,label:mk.label||'書籤',turn_n:mk.turn_n||0,
       state:mk.state||pl.save.state,summary:mk.summary||'',created_at:Date.now()}}),
     created_at:target?target.created_at:Date.now(),updated_at:Date.now()};
    if(target)db.saves[db.saves.indexOf(target)]=rec;else db.saves.push(rec);
+   sanitizeLocalIds(db);
    byokUnlocks(db);
    return byokPersist().then(function(){return {ok:true,id:rec.id,save:byokPublic(rec)}})}
   if(p==='/api/custom-worlds'&&m==='GET')
@@ -1367,7 +1616,11 @@ function byokApi(p,m,b){m=m||'GET';b=b||{};
    var code=btoa(String.fromCharCode.apply(null,Array.from(bin)))
     .replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');
    return {ok:true,payload:payload,code:code}}
-  if(mc&&m==='DELETE'){db.customs=db.customs.filter(function(x){return x.id!==mc[1]});
+  if(mc&&m==='DELETE'){
+   if(db.saves.some(function(x){return x.custom_world_id===mc[1]}))
+    return byokErr('仍有存檔在這個自訂世界進行中，先重置或刪除那些存檔，才可刪除此界。');
+   db.customs=db.customs.filter(function(x){return x.id!==mc[1]});
+   db.deleted_customs=(db.deleted_customs||[]).concat([{id:mc[1],at:Date.now()}]).slice(-200);
    return byokPersist().then(function(){return {ok:true}})}
   var ms=p.match(/^\\/api\\/saves\\/([^/?]+)(\\/[^?]*)?(\\?.*)?$/);
   if(ms){
@@ -1396,6 +1649,7 @@ function byokApi(p,m,b){m=m||'GET';b=b||{};
     if(!ht)return byokErr('找不到這一回合。');
     return {ok:true,turn:{n:ht.n,action:ht.action,narrative:ht.narrative}}}
    if(sub===''&&m==='DELETE'){db.saves=db.saves.filter(function(x){return x.id!==s.id});
+    db.deleted_saves=(db.deleted_saves||[]).concat([{id:s.id,at:Date.now()}]).slice(-200);
     return byokPersist().then(function(){return {ok:true}})}
    if(sub==='/note'){s.note=String(b.note||'').slice(0,30);s.updated_at=Date.now();
     return byokPersist().then(function(){return {ok:true}})}
@@ -1430,7 +1684,11 @@ function byokApi(p,m,b){m=m||'GET';b=b||{};
     var text=String(b.text||'').trim().slice(0,60);
     if(!text)return byokErr('備忘不可空白（60字內）。');
     s.state.memory=s.state.memory||{v:1,ledger:[],segmentSummaries:[],pastWorlds:[],persona:'',pendingNotes:[]};
-    s.state.memory.ledger.push({id:'m'+Date.now().toString(36),text:text,tags:[],kind:'備忘',
+    if(s.state.memory.ledger.length>=120){
+     var dropIdx=s.state.memory.ledger.findIndex(function(e){return !e.player});
+     if(dropIdx<0)return byokErr('記憶帳本已滿（120 條玩家備忘），請先刪去舊備忘。');
+     s.state.memory.ledger.splice(dropIdx,1)}
+    s.state.memory.ledger.push({id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),text:text,tags:[],kind:'備忘',
      turn:s.turn_count,imp:5,player:true});
     s.updated_at=Date.now();
     return byokPersist().then(function(){return {ok:true,memory:s.state.memory}})}
@@ -1448,7 +1706,7 @@ function byokApi(p,m,b){m=m||'GET';b=b||{};
     if(s.turn_count<1||s.turns.length<2)return byokErr('未有回合可以回滾。');
     var last=s.turns.pop();
     var prev=s.turns[s.turns.length-1];
-    s.state=prev.state;s.turn_count=Math.max(0,s.turn_count-1);s.updated_at=Date.now();
+    s.state=JSON.parse(JSON.stringify(prev.state));s.turn_count=Math.max(0,s.turn_count-1);s.updated_at=Date.now();
     return byokPersist().then(function(){return {ok:true,action:last.action||''}})}
    if(sub==='/regenerate'){
     if(s.turn_count<1||s.turns.length<2)return byokErr('未有回合可以重新生成。');
@@ -1512,15 +1770,25 @@ function byokAddCustom(db,r){
   created_at:Date.now(),updated_at:Date.now()});
  return byokPersist().then(function(){return {ok:true,id:r.id,name:r.name,generated:r.generated}})}
 /* ---------- 本地存檔（IndexedDB 優先，localStorage fallback） ---------- */
-function idb(){return new Promise(function(res,rej){
- if(!window.indexedDB)return rej(new Error('no idb'));
- var rq=indexedDB.open('ddt-local',1);
- rq.onupgradeneeded=function(){rq.result.createObjectStore('kv')};
- rq.onsuccess=function(){res(rq.result)};rq.onerror=function(){rej(rq.error)}})}
-function localSet(key,val){return Promise.race([idb(),new Promise(function(res,rej){setTimeout(function(){rej(new Error('idb timeout'))},2500)})]).then(function(db){return new Promise(function(res,rej){
- var tx=db.transaction('kv','readwrite');tx.objectStore('kv').put(val,key);
- tx.oncomplete=function(){res(true)};tx.onerror=function(){rej(tx.error)}})})
- .catch(function(){try{localStorage.setItem('ddt:'+key,JSON.stringify(val));return true}catch(e){return false}})}
+var idbPromise=null;
+function idb(){if(idbPromise)return idbPromise;
+ idbPromise=new Promise(function(res,rej){
+  if(!window.indexedDB)return rej(new Error('no idb'));
+  var rq=indexedDB.open('ddt-local',1);
+  rq.onupgradeneeded=function(){rq.result.createObjectStore('kv')};
+  rq.onsuccess=function(){var db=rq.result;
+   db.onclose=function(){idbPromise=null};db.onversionchange=function(){idbPromise=null;db.close()};
+   res(db)};
+  rq.onerror=function(){idbPromise=null;rej(rq.error)}});
+ return idbPromise}
+var localSetChain=Promise.resolve();
+function localSet(key,val){
+ var run=function(){return Promise.race([idb(),new Promise(function(res,rej){setTimeout(function(){rej(new Error('idb timeout'))},2500)})]).then(function(db){return new Promise(function(res,rej){
+  var tx=db.transaction('kv','readwrite');tx.objectStore('kv').put(val,key);
+  tx.oncomplete=function(){res(true)};tx.onerror=function(){rej(tx.error)}})})
+  .catch(function(){try{localStorage.setItem('ddt:'+key,JSON.stringify(val));return true}catch(e){return false}})};
+ localSetChain=localSetChain.then(run,run);
+ return localSetChain}
 function localGet(key){return Promise.race([idb(),new Promise(function(res,rej){setTimeout(function(){rej(new Error('idb timeout'))},2500)})]).then(function(db){return new Promise(function(res,rej){
  var rq=db.transaction('kv').objectStore('kv').get(key);
  rq.onsuccess=function(){res(rq.result||null)};rq.onerror=function(){rej(rq.error)}})})
@@ -1544,11 +1812,11 @@ function localPayload(){
   bookmarks:(S.bookmarks||[]).slice(0,5).map(function(m){return {label:m.label,turn_n:m.turn_n,state:S.save.state,summary:''}})};
 }
 function saveLocalSnapshot(){
- if(S.mode==='byok')return Promise.resolve(false);
+ if(S.mode==='byok'||S.mode==='oauth')return Promise.resolve(false);
  var payload=localPayload();if(!payload)return Promise.resolve(false);
  var rec={saved_at:Date.now(),save_id:S.save.id,turn_count:S.save.turn_count,payload:payload};
  S.localMeta={saved_at:rec.saved_at,turn_count:rec.turn_count};
- return localSet('save:'+S.save.id,rec).then(function(){return localSet('latest',rec)});
+ return localSet('save:'+S.save.id,rec);
 }
 function resolveConflict(useLocal){
  var local=S.localConflict;S.localConflict=null;
@@ -1564,10 +1832,23 @@ function gzipBlob(text){
 }
 function gunzipText(buf){
  var bytes=new Uint8Array(buf);
- if(bytes[0]!==0x1f||bytes[1]!==0x8b)return Promise.resolve(new TextDecoder().decode(buf));
+ var CAP=3000000;
+ if(bytes[0]!==0x1f||bytes[1]!==0x8b){
+  if(buf.byteLength>CAP)return Promise.reject(new Error('存檔檔案太大。'));
+  return Promise.resolve(new TextDecoder().decode(buf))}
  if(!window.DecompressionStream)return Promise.reject(new Error('此瀏覽器無法開啟這個存檔檔，請改用較新的瀏覽器。'));
  var stream=new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
- return new Response(stream).text();
+ if(!stream.getReader)return new Response(stream).text().then(function(t){
+  if(t.length>CAP)throw new Error('存檔檔案太大。');return t});
+ var reader=stream.getReader(),chunks=[],total=0;
+ function pump(){return reader.read().then(function(r){
+  if(r.done){var out=new Uint8Array(total),off=0;
+   chunks.forEach(function(c){out.set(c,off);off+=c.length});
+   return new TextDecoder().decode(out)}
+  total+=r.value.length;
+  if(total>CAP){try{reader.cancel()}catch(e){}throw new Error('存檔檔案太大。')}
+  chunks.push(r.value);return pump()})}
+ return pump();
 }
 function exportSaveFile(){
  if(!S.save){alert(conv('先進入一個存檔。'));return}
@@ -1588,6 +1869,7 @@ function importSaveFile(){
   if(f.size>2*1024*1024){alert(conv('存檔檔案太大。'));return}
   getText=f.arrayBuffer().then(gunzipText);
  }else if(code){
+  if(code.length>4000000){alert(conv('存檔碼太大。'));return}
   getText=Promise.resolve().then(function(){
    var b64=code.replace(/-/g,'+').replace(/_/g,'/');
    var bin=atob(b64.padEnd(Math.ceil(b64.length/4)*4,'='));
@@ -1606,8 +1888,8 @@ function importSaveFile(){
  }).catch(function(e){alert(conv('匯入失敗：'+e.message))});
 }
 function viewSaveMgr(){
- var h='<div class="card"><b>'+(S.mode==='byok'?'存檔只存這部裝置':'本地自動存檔')+'</b><div class="mut">'
- +(S.mode==='byok'?'自定 API 模式下，所有存檔只存這部裝置的瀏覽器，不會上傳。換裝置或清除瀏覽器資料前，請先匯出存檔。':'每次行動完成後，這部裝置都會自動留下一份本地存檔。')
+ var h='<div class="card"><b>'+(S.mode==='byok'?'存檔只存這部裝置':S.mode==='oauth'?'存檔存入你的 Cloudflare':'本地自動存檔')+'</b><div class="mut">'
+ +(S.mode==='byok'?'自定 API 模式下，所有存檔只存這部裝置的瀏覽器，不會上傳。換裝置或清除瀏覽器資料前，請先匯出存檔。':S.mode==='oauth'?'存檔會同步到你自己 Cloudflare 帳戶的專用資料庫，這部裝置亦保留副本。':'每次行動完成後，這部裝置都會自動留下一份本地存檔。')
  +(S.localMeta?'<br>上次本地存檔：'+new Date(S.localMeta.saved_at).toLocaleString('zh-HK')+'（第 '+S.localMeta.turn_count+' 回合）':'<br>尚無本地存檔紀錄，進入存檔玩一回合便會自動留下。')
  +'</div></div>';
  if(S.save)h+='<div class="card"><b>匯出當前存檔</b><div class="mut">匯出檔案包含角色紀錄、技能背包、同伴恩怨、當前進度、最近 30 回合與書籤。</div>'
@@ -1624,15 +1906,21 @@ applyPrefs();render();
  var m=(typeof location!=='undefined'?(location.hash||''):'').match(/oauth=([^&]+)/);
  var blob='';
  if(m){
-  try{blob=decodeURIComponent(m[1])}catch(e){blob=''}
-  oauthMemBlob=blob;
-  try{localStorage.setItem('hm_oauth',blob)}catch(e){}
+  // 只接受本分頁啱啱發起登入嘅 fragment：唔好俾人用連結將你固定入佢嘅帳戶
+  if(oauthPendingTake()){
+   try{blob=decodeURIComponent(m[1])}catch(e){blob=''}
+   oauthMemBlob=blob;
+   try{localStorage.setItem('hm_oauth',blob)}catch(e){}
+  }else m=null;
   history.replaceState(null,'',location.pathname+(location.search||''));
  }
  var storedLen=0;try{storedLen=(localStorage.getItem('hm_oauth')||'').length}catch(e){}
  oauthDiagSet({frag:m?1:0,blobLen:blob.length,storedLen:storedLen,meStatus:'',meCode:'',saveStatus:'',boot:''});
  if(m||oauthBlob())showEntering('正在確認授權…');
- fetch('/api/oauth/me',{cache:'no-store',headers:oauthHeaders()}).then(function(r){
+ // 無 blob 又已確認過無舊版 cookie：唔使每 load 打一次 me（PIN/訪客直接 boot）
+ var oauthChecked=false;try{oauthChecked=localStorage.getItem('hm_oauth_checked')==='1'}catch(e){}
+ if(!m&&!oauthBlob()&&oauthChecked){boot();return}
+ fetchTimeout('/api/oauth/me',{cache:'no-store',headers:oauthHeaders()},30000).then(function(r){
   return r.json().catch(function(){return {}}).then(function(j){
    oauthDiagSet({meStatus:r.status,meCode:j.code||''});
    if(!r.ok)throw new Error(j.code||('OAUTH-ME-'+r.status));
@@ -1641,12 +1929,17 @@ applyPrefs();render();
   if(!j||j.mode!=='oauth')throw new Error('OAUTH-ME-MODE');
   S.mode='oauth';S.loginErr='';S.showDiag=false;
   showEntering('正在讀取你的存檔…');
-  return fetch('/api/oauth/save',{cache:'no-store',headers:oauthHeaders()})
+  return fetchTimeout('/api/oauth/save',{cache:'no-store',headers:oauthHeaders()},60000)
    .then(function(r){oauthDiagSet({saveStatus:r.status});return r.json()}).then(function(j){
     oauthStore(j);
-    if(j&&j.db&&typeof j.db==='object')return localSet('byok:db',j.db);
+    if(j&&j.db&&typeof j.db==='object')
+     return localGet('byok:db').then(function(local){
+      var merged=mergeLocalDb(local,j.db);
+      S.oauthMergeDirty=merged.dirty;
+      return localSet('byok:db',merged.db)});
    }).catch(function(e){oauthDiagSet({saveStatus:'err'})})
    .then(function(){showEntering('正在推開夢門…');return bootByok()})
+   .then(function(){if(S.oauthMergeDirty){S.oauthMergeDirty=false;byokPersist()}})
    .then(function(){oauthDiagSet({boot:'ok'});hideEntering()})
    .catch(function(e){
     oauthDiagSet({boot:'err'});hideEntering();
@@ -1658,7 +1951,11 @@ applyPrefs();render();
   oauthDiagSet({boot:'me-fail'});hideEntering();
   if(m||oauthBlob()){S.view='login';
    S.loginErr='Cloudflare 登入交接失敗（'+(e.message||'未知')+'），請重新登入。';S.showDiag=true;render()}
-  else boot();
+  else{
+   if(e&&e.message==='OAUTH-NOCOOKIE')
+    try{localStorage.setItem('hm_oauth_checked','1')}catch(e2){}
+   boot();
+  }
  });
 })();
 `;

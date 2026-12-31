@@ -313,7 +313,8 @@ function genderedRole(role, gender) {
 
 export function getWorldBible(world) {
   const cacheKey = world.id + '|' + world.name + '|' + (world.hook || '');
-  if (cache.has(cacheKey)) return cache.get(cacheKey);
+  if (cache.has(cacheKey)) { const hit = cache.get(cacheKey);
+    cache.delete(cacheKey); cache.set(cacheKey, hit); return hit; } // LRU 刷新
   const r = rng(hashSeed(world.id + '|' + world.name));
   const arch = ARCH[world.genre] || ARCH['跨界冒險'];
   const nPlaces = world.starter ? 12 : 9;
@@ -434,9 +435,13 @@ export function getWorldBible(world) {
   const summary = (`${world.name}（${world.domain}·${world.genre}，危險度${world.danger}/9）：${world.hook}` +
     `力量規則：${world.rule}代價：${world.cost}` +
     `主要勢力：${factions.map(f => f.name).join('、')}。主線共十二章：${mainline.map(c => c.phase).join(' → ')}。`).slice(0, 700);
-  const bible = { worldId: world.id, summary, chapters, characters, places, factions, mainline, charCount,
-    fullText: chapters.map(c => '【' + c.title + '】\n' + c.text).join('\n\n') };
+  const bible = { worldId: world.id, summary, chapters, characters, places, factions, mainline, charCount };
+  // fullText 懶計：唔好喺 cache 入面同 chapters 重複存一份 ~12k 字（128 界慳 ~1.5M 字元）
+  Object.defineProperty(bible, 'fullText', { enumerable: true,
+    get: () => chapters.map(c => '【' + c.title + '】\n' + c.text).join('\n\n') });
   cache.set(cacheKey, bible);
+  // 自訂世界 seed 無限，cache 要封頂（95 官方界 + 最近自訂），唔好俾人灌爆 isolate 記憶體
+  while (cache.size > 128) cache.delete(cache.keys().next().value);
   return bible;
 }
 
@@ -448,11 +453,11 @@ export function bibleContext(world, opts = {}) {
   const place = b.places.find(p => hay.includes(p.name)) ||
     b.places.find(p => p.name === ch.place) || b.places[0];
   const known = opts.knownNames || [];
-  let chars = b.characters.filter(c => hay.includes(c.name) || known.includes(c.name));
-  for (const n of ch.keyCharacters) {
-    const c = b.characters.find(x => x.name === n);
-    if (c && !chars.includes(c)) chars.push(c);
-  }
+  // 章節關鍵角色排先：已知角色多時 slice(0,4) 唔可以將主線引路人切走
+  let chars = ch.keyCharacters
+    .map(n => b.characters.find(x => x.name === n)).filter(Boolean);
+  for (const c of b.characters)
+    if ((hay.includes(c.name) || known.includes(c.name)) && !chars.includes(c)) chars.push(c);
   chars = chars.slice(0, 4);
   const parts = [
     `世界：${world.name}（${world.domain}·${world.genre}，危險度${world.danger}/9）`,
@@ -508,11 +513,14 @@ export function customWorldObject(c) {
 export function getCustomBible(c) {
   const world = customWorldObject(c);
   const bible = getWorldBible(world);
-  // 玩家簡短世界觀原文入概覽，保證生成文本承載玩家設定
-  if (world.brief && !bible.fullText.includes(world.brief.slice(0, 40))) {
-    bible.chapters[0].text = '創世者寫下的世界觀：' + world.brief + '\n\n' + bible.chapters[0].text;
-    bible.charCount = bible.chapters.reduce((a, ch) => a + ch.text.replace(/\s/g, '').length, 0);
-    bible.fullText = bible.chapters.map(ch => '【' + ch.title + '】\n' + ch.text).join('\n\n');
+  // 玩家簡短世界觀原文入概覽，保證生成文本承載玩家設定。判斷只做一次並標記，
+  // 之後每回合唔好再 scan/join 成份 ~12k 字（行為同舊版一致：brief 開頭已在文本就唔 prepend）
+  if (world.brief && !bible.__briefChecked) {
+    bible.__briefChecked = true;
+    if (!bible.chapters.some(c => c.text.includes(world.brief.slice(0, 40)))) {
+      bible.chapters[0].text = '創世者寫下的世界觀：' + world.brief + '\n\n' + bible.chapters[0].text;
+      bible.charCount += ('創世者寫下的世界觀：' + world.brief).replace(/\s/g, '').length;
+    }
   }
   return { world, bible };
 }

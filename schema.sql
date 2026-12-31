@@ -50,3 +50,8 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
 DROP TABLE IF EXISTS oauth_states;
 DROP TABLE IF EXISTS oauth_sessions;
 DROP TABLE IF EXISTS oauth_handoffs;
+
+CREATE INDEX IF NOT EXISTS idx_idem_expires ON idempotency_keys(expires_at);
+CREATE INDEX IF NOT EXISTS idx_bookmarks_save ON bookmarks(save_id);
+CREATE INDEX IF NOT EXISTS idx_custom_worlds_seed ON custom_worlds(seed);
+CREATE INDEX IF NOT EXISTS idx_rate_window ON rate_limits(window_start);

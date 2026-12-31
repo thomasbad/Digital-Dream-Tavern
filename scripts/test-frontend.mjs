@@ -6,7 +6,8 @@ const els = {};
 const mkEl = () => ({ innerHTML: '', textContent: '', value: '', style: { setProperty() {} },
   setAttribute() {}, focus() {}, setSelectionRange() {}, scrollHeight: 60, offsetTop: 0 });
 const fetchStub = async url => {
-  const data = url.includes('/api/saves') ? { saves: [] }
+  const data = url.includes('/api/boot') ? { saves: [], worlds: [], count: 95, customs: [], usage: { neurons: 0, cap: 8000 }, profile: { name: '', gender: '', prologue_done_at: 0, completed_worlds: [], advanced_unlocked: false }, completed_worlds: [], advanced_unlocked: false, custom_unlocked: false }
+    : url.includes('/api/saves') ? { saves: [] }
     : url.includes('/api/worlds') ? { worlds: [], count: 95, completed_worlds: [], advanced_unlocked: false }
     : url.includes('/api/custom') ? { worlds: [] }
     : url.includes('/api/usage') ? { neurons: 0, cap: 8000 }
@@ -16,6 +17,7 @@ const fetchStub = async url => {
 const ctx = {
   console, setTimeout, setInterval, clearInterval, Promise, JSON, Math, Date,
   localStorage: { store: {}, getItem(k) { return this.store[k] ?? null; }, setItem(k, v) { this.store[k] = v; }, removeItem(k) { delete this.store[k]; } },
+  sessionStorage: { store: {}, getItem(k) { return this.store[k] ?? null; }, setItem(k, v) { this.store[k] = v; }, removeItem(k) { delete this.store[k]; } },
   document: { documentElement: { ...mkEl(), scrollHeight: 2000 },
     getElementById: id => (els[id] ||= mkEl()),
     addEventListener() {}, querySelector: () => mkEl(), querySelectorAll: () => [] },
@@ -353,5 +355,121 @@ ok(script.includes('function startOAuth') && script.includes('oauthBusy')
    && script.includes("btn.disabled=true") && script.includes('正在前往授權…')
    && script.includes('ev.persisted'),
    '登入掣按下disabled防重複+bfcache返回回復');
+// 第一輪優化/debug 回歸：本地淨化、OAuth合併、雙擊防護、段數文案
+{
+  const evilDb = { profile: { name: '<b>x</b>', completed_worlds: 'x' }, saves: [{
+    id: 'evil1', char_name: '旅人', world_name: '潮汐港', world_id: 's01', turn_count: '9',
+    state: { money: '<img src=x onerror=alert(1)>', hp: 'x', skills: {}, items: 'x',
+      stats: { body: '<svg>' }, chapter: 'x', options: 'x' },
+    turns: 'x', bookmarks: [{ id: 'bm1', label: 'x', turn_n: '<b>1</b>', state: { money: 'y' } }] }],
+    customs: 'x' };
+  ctx.sanitizeLocalIds(evilDb);
+  const es = evilDb.saves[0];
+  ok(es.state.money === 0 && typeof es.state.stats.body === 'number' && Array.isArray(es.state.skills)
+     && Array.isArray(es.turns) && es.bookmarks[0].turn_n === 0 && Array.isArray(evilDb.customs)
+     && Array.isArray(evilDb.profile.completed_worlds),
+     '惡意存檔數值/型別淨化，唔入HTML注入');
+  const merged = ctx.mergeLocalDb(
+    { profile: { completed_worlds: ['s01'], custom_unlocked: true },
+      saves: [{ id: 'a', updated_at: 200 }, { id: 'local-only', updated_at: 100 }], customs: [] },
+    { profile: { completed_worlds: ['s02'] },
+      saves: [{ id: 'a', updated_at: 100 }, { id: 'cloud-only', updated_at: 100 }], customs: [] });
+  const ids = merged.db.saves.map(x => x.id).sort().join();
+  ok(ids === 'a,cloud-only,local-only' && merged.db.saves.find(x => x.id === 'a').updated_at === 200
+     && merged.db.profile.completed_worlds.length === 2 && merged.dirty,
+     'OAuth雲端本地合併取較新+獨有保留+完成清單union');
+  const fakeBtn = { disabled: false };
+  ok(ctx.guardMutating(fakeBtn, 'undoTurn') && fakeBtn.disabled
+     && !ctx.guardMutating({ disabled: false }, 'openSave'),
+     '變異操作雙擊防護disable');
+  ok(script.includes('6–8 段') && script.includes('8–12 段'), '故事長度段數文案同prompt一致');
+  ok(script.includes("S.mode==='byok'||S.mode==='oauth'"), 'OAuth模式本地存檔路徑同BYOK一致');
+}
+
+// 第二輪：fragment固定防護、回合中變異守衛、刪除墓碑、引用中自訂世界、逾時
+{
+  ok(typeof ctx.oauthPendingSet === 'function' && typeof ctx.oauthPendingTake === 'function',
+     'OAuth登入意圖標記函數存在');
+  if (typeof ctx.oauthPendingSet === 'function') {
+    ctx.oauthPendingSet();
+    ok(ctx.oauthPendingTake() === true && ctx.oauthPendingTake() === false,
+       'OAuth fragment只喺本分頁發起登入後先接受（一次性）');
+  }
+  ok(script.includes('oauthPendingTake()'), 'fragment ingest檢查登入意圖唔俾連結固定session');
+  ctx.S.pendingTurn = true;
+  ok(typeof ctx.pendingGuard === 'function' && ctx.pendingGuard('delSave')
+     && ctx.pendingGuard('forgetSkill') && !ctx.pendingGuard('go'),
+     '回合生成中變異操作守衛（導航放行）');
+  ctx.S.pendingTurn = false;
+  const tomb = ctx.mergeLocalDb(
+    { profile: { completed_worlds: [] }, saves: [], customs: [],
+      deleted_saves: [{ id: 'gone', at: 500 }], deleted_customs: [{ id: 'cw-gone', at: 500 }] },
+    { profile: { completed_worlds: [] },
+      saves: [{ id: 'gone', updated_at: 100 }, { id: '__proto__', updated_at: 100 }],
+      customs: [{ id: 'cw-gone', updated_at: 100 }] });
+  ok(!tomb.db.saves.some(x => x.id === 'gone') && !tomb.db.customs.length
+     && tomb.db.saves.some(x => x.id === '__proto__') && tomb.dirty,
+     '刪除墓碑合併唔復活+__proto__ id唔遺失');
+  ctx.BYOKDB = { profile: { name: '', gender: '', prologue_done_at: 1, completed_worlds: [],
+      advanced_unlocked: true, custom_unlocked: true, last_world_id: '', story_length: 'short' },
+    saves: [{ id: 's1', custom_world_id: 'cw1', updated_at: 1, state: {}, turns: [], bookmarks: [] }],
+    customs: [{ id: 'cw1', name: '引用界', genre: '其他', brief: 'x'.repeat(30), seed: 'abc' }],
+    deleted_saves: [], deleted_customs: [] };
+  ctx.S.mode = 'byok';
+  let delErr = '';
+  try { await ctx.byokApi('/api/custom-worlds/cw1', 'DELETE', {}); } catch (e) { delErr = e.message; }
+  ok(!!delErr && ctx.BYOKDB.customs.length === 1, 'BYOK引用中自訂世界刪除被拒唔做孤兒');
+  ok(script.includes('AbortController') && script.includes('連線逾時'), '前端fetch逾時唔無限pending');
+}
+
+// 第三輪：boot一請求、turn套用回應唔refetch、BYOK壞匯入、OAuth同步失敗提示
+{
+  ok(script.includes("api('/api/boot')") && !script.includes("api('/api/saves')"),
+     'boot/refresh改用/api/boot聚合');
+  ok(!script.includes("localSet('latest'"), '本地快照唔再寫無人讀嘅latest副本');
+  ctx.S.mode = 'pin'; ctx.S.view = 'game'; ctx.S.pendingTurn = false; ctx.S.reveal = null;
+  ctx.S.save = { id: 'x', char_name: '測試旅人', gender: '不透露', world_name: '潮汐港',
+    turn_count: 3, realm: 1, realm_name: '入夢',
+    state: { money: 10, hp: 42, maxhp: 50, mp: 35, maxmp: 50, injury: '', location: '碼頭', time: '黃昏',
+      stats: { body: 10, mind: 11, luck: 1, charm: 10 },
+      virtues: { benevolence: 0, wrath: 0, fame: 0, secrecy: 0 },
+      skills: [], items: [], companions: [], relations: [], quests: [], reputation: {}, knownChars: [],
+      chapter: { worldId: 's01', idx: 1, turnsInWorld: 3, done: false },
+      options: ['繼續', '觀察', '交涉', '撤退'], arena: null } };
+  ctx.S.turns = [{ n: 3, action: '舊行動', narrative: '舊敘事。', check: {}, consequences: [] }];
+  const urls = [];
+  const newSave = JSON.parse(JSON.stringify(ctx.S.save)); newSave.turn_count = 4;
+  ctx.fetch = async url => { urls.push(String(url));
+    return { ok: true, json: async () => ({ ok: true, turn_count: 4, usage: { neurons: 1, cap: 8000 },
+      save: newSave, turn: { n: 4, action: '新行動', narrative: '新敘事第一段。', check: {}, consequences: [] } }) }; };
+  ctx.submitAct('新行動');
+  await new Promise(r => setTimeout(r, 80));
+  ok(urls.length === 1 && urls[0].includes('/turn')
+     && ctx.S.turns.filter(t => t.n === 4).length === 1 && ctx.S.save.turn_count === 4,
+     'turn成功直接套用save+turn，唔再GET存檔 (urls=' + urls.join(',') + ')');
+  ctx.revealAll();
+  // BYOK壞匯入唔建槽唔派解鎖
+  ctx.S.mode = 'byok'; ctx.S.worlds = [{ id: 's01', starter: true }];
+  ctx.BYOKDB = { profile: { name: '旅人', gender: '', prologue_done_at: 1, completed_worlds: [],
+      advanced_unlocked: false, custom_unlocked: false, last_world_id: '', story_length: 'short' },
+    saves: [], customs: [], deleted_saves: [], deleted_customs: [] };
+  let impErr = '';
+  try { await ctx.byokApi('/api/saves/import', 'POST', { payload: {
+    format: 'ddt-save', version: 1, profile: { completed_worlds: ['w81'], custom_unlocked: true },
+    save: { char_name: '壞', world_id: 'x99', custom_world: null, turn_count: 0,
+      state: { worldId: 'x99', options: ['繼續'] } }, recent_turns: [], bookmarks: [] } });
+  } catch (e) { impErr = e.message; }
+  ok(!!impErr && ctx.BYOKDB.saves.length === 0
+     && ctx.BYOKDB.profile.completed_worlds.length === 0,
+     'BYOK無效世界匯入被拒，唔建壞槽唔派解鎖');
+  // OAuth雲端同步失敗唔靜默（提示一次）
+  const alerts = []; ctx.alert = m => alerts.push(m);
+  ctx.S.mode = 'oauth'; ctx.S.syncErr = false; ctx.S.syncErrShown = false;
+  ctx.fetch = async () => ({ ok: false, status: 413, json: async () => ({ error: '存檔太大' }) });
+  await ctx.byokPersist(); await ctx.byokPersist();
+  ok(ctx.S.syncErr === true && alerts.length === 1, 'OAuth同步失敗有提示且只提示一次');
+  ctx.S.mode = 'pin';
+}
+
 console.log(fail ? `frontend FAIL (${fail})` : 'frontend ALL PASS');
 process.exit(fail ? 1 : 0);

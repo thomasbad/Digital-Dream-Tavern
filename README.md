@@ -59,7 +59,7 @@
 
 ## 入口網站
 
-`portal/` 是獨立的入口網站（Cyberpunk 霓虹加九龍風水風格）：`template.html` 為頁面源碼，`worlds-data.json` 為 95 界卡片數據（由 `scripts/export-portal-worlds.mjs` 從世界資料與世界觀生成：世界觀簡介與該界最標誌性 NPC 的名字、身份與介紹；簡介與 NPC 介紹各有多種句式結構輪換生成，相鄰世界不同款，不用固定套語，進階界通用 hook 改以該界地點與勢力合成場景句），`scripts/build-portal.py` 把數據注入模板生成 `index.html`；`assets/` 為主視覺（窗邊床上戴電子儀器入睡、窗外雨夜香港式霓虹城市）、含「電子幻夢館」標題的完整 logo、全站雨夜霓虹背景與星海諸界圖（WebP 為部署用，JPG/PNG 為原圖），四張圖經上傳腳本同批存入遊戲 D1，由 `/img/portal/:name` 供應，`deploy.py` 只部署頁面 HTML 為獨立 Worker（單次呼叫）；玩法與特色各六項，按「體驗電子幻夢」跳轉遊戲入口。「星海諸界」段落為電子全息電路風格，95 界逐界卡片（世界觀簡介、標誌性 NPC 與半身立繪），可按起步十四界／星海八十一界／全部九十五界分頁與搜尋，卡片分批渲染、立繪 lazy load。NPC 名字只用人名本身，不加稱號、綽號、callsign、代號或道號神號前後綴（生成時統一剝除、去重保同界唯一，西式名·姓全名保留），新出場角色命名指示同步。NPC 性別一致性：角色帶性別欄（明顯男女名跟名、中性名定性、標誌性 NPC 跟立繪性別、名與立繪不合者改名不重生圖），入口介紹代詞與敘事角色卡跟性別走，性別化身份稱呼（神父／修女等）同步調整。95 張 NPC 半身立繪由 `scripts/gen-npc-portraits-v2.py` 以 Modal Z-Image 生成（832×1024 WebP、逐界按 NPC 身份與世界觀設計各異服裝造型、頭後不加光環或圓環、年齡以青年中年為主老人只佔約一成（身份本身為長輩者除外）、背景為該界場景、checkpoint manifest 與用量上限保護、`--contact-sheets` 出對照圖），不在 GitHub 倉庫內，經 `scripts/upload-world-images.py npc-portraits-v2 npc-` 上傳入遊戲 D1 `world_images` 表（id 為 `npc-<世界id>`），由遊戲 Worker 的 `/img/npc/:id` 長快取供應，入口網站卡片直接引用。正式域名為 dreamtavern.party（入口網站），遊戲入口為 play.dreamtavern.party，「體驗電子幻夢」按鈕與入口圖片均指向遊戲子域名；workers.dev 子網域已停用，只經自訂域名存取。
+`portal/` 是獨立的入口網站（Cyberpunk 霓虹加九龍風水風格）：`template.html` 為頁面源碼，`worlds-data.json` 為 95 界卡片數據（由 `scripts/export-portal-worlds.mjs` 從世界資料與世界觀生成：世界觀簡介與該界最標誌性 NPC 的名字、身份與介紹；簡介與 NPC 介紹各有多種句式結構輪換生成，相鄰世界不同款，不用固定套語，進階界通用 hook 改以該界地點與勢力合成場景句），`scripts/build-portal.py` 把數據注入模板生成 `index.html`；`assets/` 為主視覺（窗邊床上戴電子儀器入睡、窗外雨夜香港式霓虹城市）、含「電子幻夢館」標題的完整 logo、全站雨夜霓虹背景與星海諸界圖（WebP 為部署用，JPG/PNG 為原圖），四張圖經上傳腳本同批存入遊戲 D1，由 `/img/portal/:name` 供應，`deploy.py` 只部署頁面 HTML 為獨立 Worker（單次呼叫）；玩法與特色各六項，按「體驗電子幻夢」跳轉遊戲入口。「星海諸界」段落為電子全息電路風格，95 界逐界卡片（世界觀簡介、標誌性 NPC 與半身立繪），可按起步十四界／星海八十一界／全部九十五界分頁與搜尋，卡片分批渲染、立繪 lazy load。NPC 名字只用人名本身，不加稱號、綽號、callsign、代號或道號神號前後綴（生成時統一剝除、去重保同界唯一，西式名·姓全名保留），新出場角色命名指示同步。NPC 性別一致性：角色帶性別欄（明顯男女名跟名、中性名定性、標誌性 NPC 跟立繪性別、名與立繪不合者改名不重生圖），入口介紹代詞與敘事角色卡跟性別走，性別化身份稱呼（神父／修女等）同步調整。95 張 NPC 半身立繪由 `scripts/gen-npc-portraits-v2.py` 以 Modal Z-Image 生成（832×1024 WebP、逐界按 NPC 身份與世界觀設計各異服裝造型、頭後不加光環或圓環、年齡以青年中年為主老人只佔約一成（身份本身為長輩者除外）、背景為該界場景、checkpoint manifest 與用量上限保護、`--contact-sheets` 出對照圖），不在 GitHub 倉庫內，經 `scripts/upload-world-images.py npc-portraits-v2 npc-` 上傳入遊戲 D1 `world_images` 表（id 為 `npc-<世界id>`），由遊戲 Worker 的 `/img/npc/:id` 長快取供應，入口網站卡片直接引用。正式域名為 dreamtavern.party（入口網站），遊戲入口為 play.dreamtavern.party，「體驗電子幻夢」按鈕指向遊戲子域名，入口圖片改由入口網站同源代理供應（`/img/...`，不跨子域載入）；workers.dev 子網域已停用，只經自訂域名存取。
 
 ## 說明
 
@@ -70,3 +70,28 @@
 ## Cloudflare OAuth 登入
 
 登入頁主按鈕為「使用 Cloudflare 登入」（Authorization Code + PKCE S256，callback 為 `https://play.dreamtavern.party/oauth/callback`，權限 Workers AI Read/Edit、D1 Read/Edit、User Details Read、Memberships Read（`memberships.read`，讀取玩家帳戶列表必需，OAuth client 須勾選此權限））；登入頁不再顯示自定 API 與教學入口（後端 BYOK 路由保留），PIN 收在「館主入口」摺疊內作後備。OAuth state 只存玩家瀏覽器 cookie（加密、15 分鐘）；授權端回傳錯誤（如 client 未勾選所請求權限）時顯示 OAUTH-AUTH 錯誤碼，不會誤報 state 失敗；登入狀態只存玩家瀏覽器：加密 session blob 存 localStorage，請求以 Authorization header 帶上，伺服器 stateless 解密驗證，不寫館主資料庫、不記錄明文，登入有 30 日絕對到期（refresh 不延長，舊登入由首次見到起計 30 日），登出即向 Cloudflare 撤銷 refresh／access token 並清除本地狀態，換裝置或清除瀏覽器資料後需重新登入；按下登入後按鈕即停用並顯示處理中，授權返回後即顯示全屏「正在入館…」載入畫面與階段提示（確認授權、讀取存檔、推開夢門），進入序章或書架才消失，避免誤以為登入失敗而重複嘗試；平時、登出後與未登入時登入頁不顯示診斷字串；只有剛授權失敗時才顯示錯誤與非敏感診斷行（fragment 有無、blob 長度、me 狀態碼／錯誤碼，不含 token），或在網址加 `?debug=1` 主動顯示，callback 跳轉帶版本參數避免手機快取舊頁；故事生成消耗玩家自己帳戶額度，存檔存入玩家自己帳戶內的專用 D1 資料庫（`dreamtavern-saves`，首次同步時自動建立），本地亦保留副本。部署者須在 Worker 設定 secret `OAUTH_CLIENT_SECRET`（Cloudflare 後台 Workers & Pages → qianjie-mengxing → Settings → Variables and Secrets → Add → Secret），未設定時 OAuth 登入會顯示友善錯誤頁，其餘登入方式照常。OAuth client 在公開給其他帳戶使用前，須在 Manage Account → OAuth clients 完成域名驗證並改為 public。入口網站另設 `/privacy` 私隱政策與 `/terms` 使用條款頁，footer 有連結。
+
+## 第一輪優化與修復（2026-12-31）
+
+- 併發保護：館主存檔同一槽同時進行的回合（雙分頁／雙裝置）只容許一個執行，另一個回 409，不會重複消耗 AI 額度或覆寫進度；回合寫入改樂觀併發，存檔已被重置／刪除／推進時拒絕寫入。變異操作按鈕加雙擊防護。
+- OAuth 同步：登入時雲端與本地存檔逐槽合併（較新者勝、兩邊獨有保留、完成世界清單合併），不再成份覆寫未同步進度；寫入串行化，舊 snapshot 不會後到覆寫新進度。OAuth 模式的匯出、存檔管理文案與 BYOK 路徑一致。
+- 存檔防護：匯入檔、雲端存檔與模型回傳逐欄型別淨化，畸形資料不再令回合 500 或做 HTML 注入；無效世界匯入回 400；存檔檔解壓設 3MB 上限。
+- 效能：存檔列表只回 metadata、歷史目錄以 SQL 擷取摘要、圖片與靜態資產 ETag 304（入口網站資產同樣支援）、世界觀快取封頂 128、資料庫索引補齊、過期冪等／限流列定期清理。
+- 資安：CSRF 改完整 Origin 比對、PIN 失敗計數原子遞增（平行猜測不能繞過鎖定）、OAuth me／logout／callback 加限流、上游請求加逾時。
+
+## 第二輪優化與修復（2026-12-31）
+
+- 登入防護：PIN 比對前加原子閘（全域 60 次／10 分鐘、每 IP 12 次／10 分鐘，成功登入即清閘），平行 burst 不能在鎖定生效前無限猜測；session cookie 解析錨定 cookie 名，前置 cookie 值含 session 字樣不能遮蔽真 session。
+- OAuth 防護：所有 OAuth API（包括讀取存檔）限流先行，未限流請求不能觸發 token refresh 或玩家 D1 上游呼叫；登入 fragment 只接受本分頁剛發起登入的交接（一次性意圖標記，15 分鐘），他人連結不能把你固定入其帳戶；冪等記錄過期／卡死回收改條件更新，平行回收只准一個執行；首次建立玩家資料庫撞名時自動再尋找。
+- 併發與孤兒防護：回合生成期間，其他變異操作（回溯、重置、刪除、忘記技能、記憶卷、匯入覆蓋等）在前後端均回 409／被守衛攔下，不會令回合燒完額度才失敗或被覆寫；仍有存檔進行中的自訂世界不能刪除（館主、BYOK、OAuth 模式一致），不產生孤兒存檔；OAuth／BYOK 刪除存檔與自訂世界留下墓碑記錄，跨裝置合併不會復活已刪項目。
+- 畸形輸入：非物件 JSON body、物件型欄位、壞掉的資料庫 JSON、模型回傳中毒 usage 數字與物件形態 response 均安全處理，不再 500 或燒爆每日額度；模型空字串 `ledger_resolve` 不能清空記憶帳本；匯入回合去重、未來回合號丟棄、書籤回合號封頂。
+- 用量計數：每日用量 `calls` 只計真 AI 呼叫次數（預留與結算不再重複計），結算入回預留當日，跨 UTC 午夜不產生負數額度；結算／冪等記錄寫入失敗不令已生成回合變 500。
+- 效能：存檔列表由逐槽查詢（N 槽約 1+2N 條 query）改單條 JOIN metadata 查詢；公開世界列表預先序列化加 ETag／5 分鐘快取（約 20KB，304 不傳 body）；存檔匯出只取最後一回合 state；回合分頁以多取一列判斷 has_more，省一條 query；冷啟動 schema 只跑一次（平行請求共用）；世界觀 fullText 改懶計算，cache 不再與 chapters 重複存約 12k 字／界（128 界約省 160 萬字元）；前端存檔寫入合併排隊 snapshot（雲端只上傳最新一份）、IndexedDB 連線重用、敘事名錄按狀態快取；前端請求加逾時（一般 30–60 秒、回合 180 秒），逾時可原句重送並靠冪等鍵防重複消耗。HEAD 請求資產／圖片只回 header，API 回 405。
+
+## 第三輪優化與修復（2026-12-31）
+
+- 入口立繪：入口網站圖片（NPC 立繪、主視覺、logo、背景）改同源路徑，由入口 Worker 白名單代理遊戲圖片並轉發 ETag 條件請求，CSP `img-src` 收緊為 `'self' data:`，不再跨子域載入；圖片版本升至 `v=3` 清走舊快取。
+- 效能：前端開機／刷新由 5 個請求改 1 個 `/api/boot` 聚合（D1 查詢 6 條減至 4 條）；回合／重新生成回應直接帶存檔與該回合，前端套用後不再重取整個存檔（省 1 個請求與約 3 條查詢）；遊戲與入口的 JS／CSS 改內容 hash 版本 URL，正確版本回一年 immutable 快取，HTML ETag 含資產版本，改版自動換 URL；入口頁面加 ETag／304 與 HEAD 支援；本地快照不再重複寫無人讀取的副本；敘事分色渲染加結果快取，搜尋輸入加防抖，繁簡轉換只掃描更新中的區塊；已確認無 OAuth cookie 的裝置不再每次載入查詢登入狀態。
+- 畸形輸入與模型輸出：畸形百分比編碼 cookie 不再令 OAuth callback／me 回 500；模型回傳 JSON 後附帶雜訊文字可一次解析，不再重試多燒一次額度；模型回傳物件型技能／道具／人物／任務名稱不再產生空名記錄污染存檔；章節關鍵角色在世界觀 context 中優先保留，已知角色再多也不會被切走。
+- 匯入與同步：存檔匯入先驗證世界才合併完成進度與建立存檔，無效匯入不再順手派解鎖；BYOK／OAuth 本地匯入同樣先驗證，不建立壞槽；OAuth 雲端同步失敗不再靜默，會提示本地副本保留與重試方式。
+- 一致性與清理：開新存檔、跨界、匯入的相關寫入改同一批原子完成，中途失敗不留孤兒或世界欄位不一致；冪等記錄過期後明確不回放（清理失敗也不例外），限流／冪等表定期清理防無限增長，清理頻率節流減少每回合多餘刪除查詢。

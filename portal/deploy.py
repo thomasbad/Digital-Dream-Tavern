@@ -6,7 +6,7 @@ Portal artwork is served from the game Worker's D1 at /img/portal/:name
 portraits), so this deploy is a single Cloudflare execute call.
 Never touches the game worker, its D1, PIN or secrets.
 """
-import base64, gzip, json, re, subprocess, sys
+import base64, gzip, hashlib, json, re, subprocess, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -61,42 +61,83 @@ PRIVACY = PRIVACY[:_lm.start()] + '<link rel="stylesheet" href="/assets/legal.cs
 _lm = re.search(r"<style>(.*?)</style>", TERMS, re.S)
 assert _lm, "terms style not found"
 TERMS = TERMS[:_lm.start()] + '<link rel="stylesheet" href="/assets/legal.css">' + TERMS[_lm.end():]
+ASSET_BODIES = {
+    '/assets/portal.css': (PORTAL_CSS, 'text/css; charset=utf-8'),
+    '/assets/portal.js': (PORTAL_JS, 'text/javascript; charset=utf-8'),
+    '/assets/legal.css': (LEGAL_CSS, 'text/css; charset=utf-8')}
+ASSET_VER = {path: hashlib.sha256(body.encode()).hexdigest()[:16]
+             for path, (body, _c) in ASSET_BODIES.items()}
+# 資產 URL 帶內容 hash 版本，Worker 對啱版本回 immutable 長快取；改版自動換 URL
+for _path, _ver in ASSET_VER.items():
+    html = html.replace('"' + _path + '"', '"' + _path + '?v=' + _ver + '"')
+    PRIVACY = PRIVACY.replace('"' + _path + '"', '"' + _path + '?v=' + _ver + '"')
+    TERMS = TERMS.replace('"' + _path + '"', '"' + _path + '?v=' + _ver + '"')
+PAGES = {}
+for _path, _body in {'/': html, '/index.html': html,
+                     '/privacy': PRIVACY, '/terms': TERMS}.items():
+    _etag = '"' + hashlib.sha256((_body + ''.join(ASSET_VER.values())).encode()).hexdigest()[:16] + '"'
+    PAGES[_path] = [_body, _etag]
 worker = """
-const HTML = %s;
-const PRIVACY = %s;
-const TERMS = %s;
+const PAGES = %s;
 const ASSETS = %s;
 export default {
   async fetch(req) {
     const url = new URL(req.url);
     const sec = {
-      'content-security-policy': "default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'; img-src 'self' data: https://play.dreamtavern.party; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; worker-src 'none'; manifest-src 'none'",
+      'content-security-policy': "default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; worker-src 'none'; manifest-src 'none'",
       'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY',
       'strict-transport-security': 'max-age=31536000; includeSubDomains',
       'referrer-policy': 'same-origin',
       'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
       'cross-origin-opener-policy': 'same-origin',
       'cross-origin-resource-policy': 'same-origin' };
-    const asset = ASSETS[url.pathname];
-    if (asset && req.method === 'GET')
-      return new Response(asset[0], { headers: { ...sec, 'content-type': asset[1],
-        'cache-control': 'public, max-age=0, must-revalidate' } });
-    const page = url.pathname === '/' || url.pathname === '/index.html' ? HTML
-      : url.pathname === '/privacy' ? PRIVACY
-      : url.pathname === '/terms' ? TERMS : null;
-    if (page)
-      return new Response(page, { headers: { ...sec,
-        'content-type': 'text/html; charset=utf-8',
-        'cache-control': 'public, max-age=300' } });
+    if (req.method !== 'GET' && req.method !== 'HEAD')
+      return new Response('Not found', { status: 404, headers: sec });
+    // 立繪/入口圖同源代理：唔靠跨子域載入（CSP/CORP/追蹤防護都唔會擋），
+    // 只代理白名單公開圖，轉發 ETag 條件請求俾上游回 304
+    if (/^\\/img\\/(npc\\/[a-z][0-9]{2}|portal\\/(hero|logo-full|worlds|bg))$/.test(url.pathname)) {
+      const up = await fetch('https://play.dreamtavern.party' + url.pathname,
+        { method: req.method,
+          headers: req.headers.get('if-none-match')
+            ? { 'if-none-match': req.headers.get('if-none-match') } : {} });
+      const h = { ...sec };
+      if (up.headers.get('etag')) h.etag = up.headers.get('etag');
+      if (up.status === 200) {
+        h['content-type'] = 'image/webp';
+        h['cache-control'] = 'public, max-age=604800, immutable';
+      } else if (up.status === 304) {
+        h['cache-control'] = 'public, max-age=604800, immutable';
+      }
+      return new Response(req.method === 'HEAD' || up.status === 304 ? null : up.body,
+        { status: up.status, headers: h });
+    }
+    const asset = Object.hasOwn(ASSETS, url.pathname) ? ASSETS[url.pathname] : null;
+    if (asset) {
+      const cacheControl = url.searchParams.get('v') === asset[2].slice(1, 17)
+        ? 'public, max-age=31536000, immutable' : 'public, max-age=0, must-revalidate';
+      if (req.headers.get('if-none-match') === asset[2])
+        return new Response(null, { status: 304, headers: { ...sec, etag: asset[2],
+          'cache-control': cacheControl } });
+      return new Response(req.method === 'HEAD' ? null : asset[0],
+        { headers: { ...sec, 'content-type': asset[1], etag: asset[2],
+          'cache-control': cacheControl } });
+    }
+    const page = Object.hasOwn(PAGES, url.pathname) ? PAGES[url.pathname] : null;
+    if (page) {
+      if (req.headers.get('if-none-match') === page[1])
+        return new Response(null, { status: 304, headers: { ...sec, etag: page[1],
+          'cache-control': 'public, max-age=300, must-revalidate' } });
+      return new Response(req.method === 'HEAD' ? null : page[0],
+        { headers: { ...sec, etag: page[1],
+          'content-type': 'text/html; charset=utf-8',
+          'cache-control': 'public, max-age=300, must-revalidate' } });
+    }
     return new Response('Not found', { status: 404, headers: sec });
   }
 };
-""" % (json.dumps(html, ensure_ascii=False),
-       json.dumps(PRIVACY, ensure_ascii=False),
-       json.dumps(TERMS, ensure_ascii=False),
-       json.dumps({'/assets/portal.css': [PORTAL_CSS, 'text/css; charset=utf-8'],
-                   '/assets/portal.js': [PORTAL_JS, 'text/javascript; charset=utf-8'],
-                   '/assets/legal.css': [LEGAL_CSS, 'text/css; charset=utf-8']},
+""" % (json.dumps(PAGES, ensure_ascii=False),
+       json.dumps({path: [body, ctype, '"' + ASSET_VER[path] + '"']
+                   for path, (body, ctype) in ASSET_BODIES.items()},
                   ensure_ascii=False))
 
 payload = base64.b64encode(gzip.compress(worker.encode(), 9)).decode()

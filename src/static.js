@@ -613,7 +613,7 @@ function viewDrawer(){function item(panel,label){return '<button class="item" da
  +'<button class="seg'+(scriptMode==='hans'?' on':'')+'" data-act="setScript" data-arg="hans">簡體</button></div>'
  +'<button class="item logoutItem" data-act="logout"><span>'+(S.mode==='byok'?'登出並清除 API Token':S.mode==='oauth'?'登出 Cloudflare':'登出')+'</span><span class="mut">◇</span></button>'
  +'<a class="kofiItem" href="https://ko-fi.com/mkaaa" target="_blank" rel="noopener"><span>☕ 請館主喝杯咖啡</span><span class="mut">◇</span></a>'
- +'<div class="verTag">v20261231.2</div>'
+ +'<div class="verTag">v20261231.3</div>'
  +'</div>'}
 function openPanel(p){S.panel=p;S.drawer=false;
  if(p==='history'&&S.save){S.hist={entries:null,open:{},shown:{},q:'',expanded:null,cache:{},searchShown:50};
@@ -857,6 +857,7 @@ function worldArt(w){var dh=DOMAIN_HUE[w.domain]||[36,30],hue=dh[0],sat=dh[1];
  +'<path d="M0,138 Q60,130 120,138 T240,138 T400,138 L400,150 L0,150 Z" fill="rgba(255,255,255,.10)"/>'
  +'</svg><img src="/img/world/'+w.id+'?v=3" alt="" loading="lazy" data-remove-on-error="1"></div>'}
 function worldLocked(w){return !w.starter&&!unlocked()}
+function endingsOf(id){var e=(S.profile&&S.profile.endings&&S.profile.endings[id])||[];return Array.isArray(e)?e:[]}
 function viewAtlas(){var q=(S.q||''),d=S.domain||'全部',tab=S.atlasTab;
  var domains=['全部','星塵商路','古神邊境','劍與王冠','霓虹廢土','山海異聞','深海王庭','時鐘塔群','無主之地'];
  var list=S.worlds.filter(function(w){return (tab==='starter'?w.starter:!w.starter)&&(d==='全部'||w.domain===d)&&(!q||(w.name+w.genre+w.hook).indexOf(q)>=0)});
@@ -873,7 +874,7 @@ function viewAtlas(){var q=(S.q||''),d=S.domain||'全部',tab=S.atlasTab;
  +(tab==='star'&&!unlocked()?' · <span class="gold">尚未開啟：先完成一個起始世界</span>':'')+'</div><div class="grid">';
  list.forEach(function(w){var locked=worldLocked(w);
   h+='<button class="card world" data-act="worldDetail" data-arg="'+esc(w.id)+'">'+worldArt(w)
-  +'<div class="meta"><b class="u9">'+esc(w.name)+'</b>'+(done.indexOf(w.id)>=0?' <span class="tag">已完成</span>':'')+'<br><span class="mut">'+esc(w.domain)+' · '+esc(w.genre)+' · 危險 '+w.danger+'/9'+(locked?' · 尚未開啟':'')+'</span>'
+  +'<div class="meta"><b class="u9">'+esc(w.name)+'</b>'+(done.indexOf(w.id)>=0?' <span class="tag">已完成</span>':'')+(endingsOf(w.id).length?' <span class="tag">結局 '+endingsOf(w.id).length+'/12</span>':'')+'<br><span class="mut">'+esc(w.domain)+' · '+esc(w.genre)+' · 危險 '+w.danger+'/9'+(locked?' · 尚未開啟':'')+'</span>'
   +'<div class="mut">'+esc(w.hook)+'</div></div></button>'});
  return h+'</div>'}
 function worldDetail(id){S.view='detail';S.detail=null;S.detailTab='lore';S.charOpen=null;render();
@@ -889,7 +890,9 @@ function viewDetail(){if(!S.detail)return '<div class="card">載入中…</div>'
  +(S.detail.completed?' <span class="tag">主線已完成</span>':'')
  +'<div class="mut">'+esc(w.domain)+' · '+esc(w.genre)+' · 危險 '+w.danger+'/9 · 主線共十二章</div>'
  +'<p>'+esc(w.hook)+'</p>'
- +'<div class="mut"></div></div></div>';
+ +'<div class="mut">結局收藏 '+(((S.detail.endings||endingsOf(w.id)).length))+'/12'
+ +(((S.detail.endings||endingsOf(w.id)).length)?'：'+(S.detail.endings||endingsOf(w.id)).map(function(e){return esc(e.name)}).join('、'):'（完成主線後按你的抉擇達成不同結局）')
+ +'</div></div></div>';
  if(locked)h+='<div class="card"><b class="gold">進階世界尚未開啟</b><div class="mut">先完成一個起始世界十二章主線（至少 24 回合），才可入界或跨界前來。</div></div>';
  if(S.resetFor&&canStart)h+='<div class="card"><button class="btn-gold u11" data-act="resetToWorld" data-arg="'+esc(w.id)+'">重置到此界（清零重開）</button>'
   +'<div class="mut">你已選定這個起始世界重置，舊進度清零，已開啟的世界保留。</div></div>';
@@ -1033,7 +1036,11 @@ function actionCard(t,isLast){var s=S.save,x=st();
   h+='<div class="loc">• '+esc(x.location||s.world_name)+' · '+esc(x.time||'')+(x.injury?' · 傷勢：'+esc(x.injury):'')
   +(ch.worldId?' · 主線第'+ch.idx+'/12章（此界 '+ch.turnsInWorld+' 回合'+(ch.done?'，已完成':'')+'）':'')+'</div>'
   +statGrid(x)
-  +'<div class="mut u34">電子幻夢館 · 界幣 '+x.money+'</div>';
+  var wp=(x.worldProgress&&x.worldProgress[ch.worldId])||null;
+  if(wp&&wp.playLabel){var topF='',topV=-101;Object.keys(wp.factionRep||{}).forEach(function(k){if(wp.factionRep[k]>topV){topV=wp.factionRep[k];topF=k}});
+   h+='<div class="mut u34">'+esc(wp.playType||'')+'玩法 · '+esc(wp.playLabel)+' '+wp.playMetric+'/100'
+   +(topF?' · '+esc(topF)+'聲望 '+topV:'')+'</div>'}
+  h+='<div class="mut u34">電子幻夢館 · 界幣 '+x.money+'</div>';
  }
  return h+'</div>'}
 function toggleCard(n,isLast){var cur=S.cardOpen[n];if(cur===undefined)cur=isLast;
@@ -1121,7 +1128,7 @@ function submitAct(action){if(S.pendingTurn)return;
    S.save=r.save;S.anchorTurn=realN;S.stickBottom=false;applied=true;
    startReveal(realN);render();saveLocalSnapshot();
   }
-  if(r.completed){S.completedMsg='完成「'+r.completed.world_name+'」主線十二章！'+(r.completed.custom_unlocked?'自訂世界已經開啟。':r.completed.advanced_unlocked?'進階幻夢世界已經開啟；完成進階世界後再開啟自訂世界。':'');
+  if(r.completed){S.completedMsg='完成「'+r.completed.world_name+'」主線十二章！'+(r.completed.ending?'達成結局「'+r.completed.ending.name+'」。':'')+(r.completed.custom_unlocked?'自訂世界已經開啟。':r.completed.advanced_unlocked?'進階幻夢世界已經開啟；完成進階世界後再開啟自訂世界。':'');
    if(applied)refreshLists().catch(function(){render()});
    else refreshLists().then(function(){openSave(turnSaveId,{reveal:true,anchor:realN})})}
   else if(!applied)openSave(turnSaveId,{reveal:true,anchor:realN});
@@ -1275,7 +1282,7 @@ function rewind(id){if(!confirm(conv('回溯到書籤？之後的回合會消失
 function delMark(id){api('/api/saves/'+S.save.id+'/bookmarks/'+id,'DELETE').then(function(){openSave(S.save.id).then(function(){S.panel='mark';renderLayers()})}).catch(function(e){alert(conv(e.message))})}
 /* ---------- 自定 Cloudflare API 模式：存檔全本地，Worker 只做無狀態 proxy ---------- */
 function byokDefaultProfile(){return {name:'',gender:'',prologue_done_at:0,completed_worlds:[],
- advanced_unlocked:false,custom_unlocked:false,last_world_id:'',story_length:storyLen}}
+ advanced_unlocked:false,custom_unlocked:false,last_world_id:'',story_length:storyLen,endings:{}}}
 function sanitizeLocalIds(db){
  // 匯入檔與 OAuth 雲端存檔不可信：id 唔合格式換新（防 URL/屬性注入）；
  // 數值欄位會直接入 HTML，必須強制轉數字；陣列/字串型別逐一淨化，
@@ -1287,6 +1294,12 @@ function sanitizeLocalIds(db){
  var str=function(v,max){return String(v==null?'':v).slice(0,max)};
  var arr=function(v){return Array.isArray(v)?v:[]};
  var obj=function(v){return v&&typeof v==='object'&&!Array.isArray(v)?v:{}};
+  var cleanEndings=function(src){var out={};Object.keys(obj(src)).slice(0,160).forEach(function(k){
+   if(k==='__proto__'||k==='constructor'||k==='prototype')return;
+   var seen={},list=[];arr(src[k]).slice(0,12).forEach(function(e){e=obj(e);
+    var id=str(e.id,40);if(!/^ending-[a-z0-9-]{1,32}$/.test(id)||seen[id]||!str(e.name,60))return;
+    seen[id]=1;list.push({id:id,name:str(e.name,60),category:str(e.category||'結局',10)})});
+   if(list.length)out[str(k,80)]=list});return out};
  function cleanState(st){
   st=obj(st);
   st.money=num(st.money,0,0,999999);
@@ -1338,6 +1351,16 @@ function sanitizeLocalIds(db){
   mem.persona=str(mem.persona,80);
   mem.pendingNotes=arr(mem.pendingNotes).slice(-12).map(function(x){return str(x,120)});
   st.memory=mem;
+  var wp2={};Object.keys(obj(st.worldProgress)).slice(0,120).forEach(function(k){
+   if(k==='__proto__'||k==='constructor'||k==='prototype')return;
+   var v=obj(st.worldProgress[k]),fr={},ct={};
+   Object.keys(obj(v.factionRep)).slice(0,8).forEach(function(x){if(x!=='__proto__')fr[str(x,40)]=num(v.factionRep[x],0,-100,100)});
+   Object.keys(obj(v.choiceTags)).slice(0,24).forEach(function(x){if(x!=='__proto__')ct[str(x,10)]=num(v.choiceTags[x],0,0,999)});
+   wp2[str(k,80)]={factionRep:fr,playMetric:num(v.playMetric,0,0,100),playType:str(v.playType,10),
+    playLabel:str(v.playLabel,20),choiceTags:ct,tabooBroken:num(v.tabooBroken,0,0,999),
+    eventsSeen:arr(v.eventsSeen).slice(0,24).map(function(x){return str(x,40)}),endingId:str(v.endingId,40)}});
+  st.worldProgress=wp2;
+  st.endingCollection=cleanEndings(st.endingCollection);
   return st}
  db.profile=obj(db.profile);
  db.profile.name=str(db.profile.name,20);
@@ -1346,6 +1369,7 @@ function sanitizeLocalIds(db){
  db.profile.completed_worlds=arr(db.profile.completed_worlds).slice(0,120)
   .map(function(id){return str(id,20)}).filter(function(id){return /^[sw][0-9]{2}$/.test(id)});
  db.profile.custom_unlocked=!!db.profile.custom_unlocked;
+ db.profile.endings=cleanEndings(db.profile.endings);
  db.profile.last_world_id=str(db.profile.last_world_id,20);
  db.saves=arr(db.saves).slice(0,200);
  db.saves.forEach(function(sv){
@@ -1430,7 +1454,10 @@ function mergeLocalDb(local,cloud){
  var completed=(cp.completed_worlds||[]).slice();
  (lp.completed_worlds||[]).forEach(function(id){
   if(completed.indexOf(id)<0){completed.push(id);dirty=true}});
- var profile=Object.assign({},base,{completed_worlds:completed,
+ var endings={};[cp.endings||{},lp.endings||{}].forEach(function(src){
+  Object.keys(src).forEach(function(k){var cur=endings[k]||(endings[k]=[]);
+   (src[k]||[]).forEach(function(e){if(e&&e.id&&!cur.some(function(x){return x.id===e.id})){cur.push(e);dirty=true}})} )});
+ var profile=Object.assign({},base,{completed_worlds:completed,endings:endings,
   custom_unlocked:!!(lp.custom_unlocked||cp.custom_unlocked),
   last_world_id:base.last_world_id||lp.last_world_id||cp.last_world_id||''});
  return{db:{profile:profile,saves:saves,customs:customs,deleted_saves:delSaves,deleted_customs:delCustoms},dirty:dirty}}
@@ -1540,7 +1567,7 @@ function byokApi(p,m,b){m=m||'GET';b=b||{};
   var mw=p.match(/^\\/api\\/worlds\\/([^/]+)$/);
   if(mw){var w=S.worlds.filter(function(x){return x.id===mw[1]})[0];
    if(!w)return byokErr('世界不存在。');
-   return {world:w,completed:prof.completed_worlds.indexOf(w.id)>=0,
+   return {world:w,completed:prof.completed_worlds.indexOf(w.id)>=0,endings:(prof.endings&&prof.endings[w.id])||[],endings_total:12,
     advanced_unlocked:prof.advanced_unlocked,custom_unlocked:prof.custom_unlocked}}
   if(p==='/api/usage')return {byok:true,neurons:0,cap:0};
   if(p==='/api/profile')return {profile:prof};
@@ -1579,6 +1606,13 @@ function byokApi(p,m,b){m=m||'GET';b=b||{};
    (Array.isArray(pl.profile&&pl.profile.completed_worlds)?pl.profile.completed_worlds:[]).forEach(function(id){
     if(/^[sw][0-9]{2}$/.test(id)&&prof.completed_worlds.indexOf(id)<0)prof.completed_worlds.push(id)});
    if(pl.profile&&pl.profile.custom_unlocked)prof.custom_unlocked=true;
+   prof.endings=prof.endings||{};
+   [pl.profile&&pl.profile.endings,pl.save.state&&pl.save.state.endingCollection].forEach(function(src){
+    if(!src||typeof src!=='object')return;
+    Object.keys(src).slice(0,160).forEach(function(k){var cur=prof.endings[k]||(prof.endings[k]=[]);
+     (Array.isArray(src[k])?src[k]:[]).slice(0,12).forEach(function(e){
+      if(e&&/^ending-[a-z0-9-]{1,32}$/.test(e.id||'')&&e.name&&!cur.some(function(x){return x.id===e.id}))
+       cur.push({id:e.id,name:String(e.name).slice(0,60),category:String(e.category||'結局').slice(0,10)})})})});
    var cw=null;
    if(pl.save.custom_world){cw=pl.save.custom_world;
     if(!db.customs.some(function(c){return c.seed===cw.seed}))
@@ -1756,7 +1790,7 @@ function byokApi(p,m,b){m=m||'GET';b=b||{};
    if(sub==='/export-save'){
     return {ok:true,payload:{format:'ddt-save',version:1,exported_at:Date.now(),
      profile:{name:prof.name,gender:prof.gender,completed_worlds:prof.completed_worlds,
-      advanced_unlocked:prof.advanced_unlocked,custom_unlocked:prof.custom_unlocked},
+      advanced_unlocked:prof.advanced_unlocked,custom_unlocked:prof.custom_unlocked,endings:prof.endings||{}},
      save:{char_name:s.char_name,gender:s.gender,note:s.note||'',world_id:s.world_id,
       custom_world:s.custom_world||null,turn_count:s.turn_count,summary:s.summary||'',
       state:s.state,memory:s.state.memory},
@@ -1812,7 +1846,7 @@ function localPayload(){
  return {format:'ddt-save',version:1,exported_at:Date.now(),
   profile:{name:(S.profile||{}).name||'',gender:(S.profile||{}).gender||'',
    completed_worlds:(S.profile||{}).completed_worlds||[],
-   advanced_unlocked:unlocked(),custom_unlocked:customUnlocked()},
+   advanced_unlocked:unlocked(),custom_unlocked:customUnlocked(),endings:(S.profile||{}).endings||{}},
   save:{char_name:S.save.char_name,gender:S.save.gender,note:S.save.note||'',
    world_id:S.save.world_id,custom_world:custom,turn_count:S.save.turn_count,
    summary:'',state:S.save.state},

@@ -1,7 +1,7 @@
 // 世界聖經 verifier：95界字數/50角色/deterministic/查重/context長度。
 import { createHash } from 'node:crypto';
 import { WORLDS } from '../src/worlds.js';
-import { getWorldBible, bibleContext, __clearBibleCache, getCustomBible, genderOfName } from '../src/bible.js';
+import { getWorldBible, bibleContext, __clearBibleCache, getCustomBible, genderOfName, judgeWorldEnding } from '../src/bible.js';
 
 let fail = 0;
 const counts = [], hashes = new Set();
@@ -46,8 +46,22 @@ for (const w of WORLDS) {
   if (ratio >= 0.02) { console.error(`FAIL ${w.id} 重複句比例 ${(ratio * 100).toFixed(2)}%`); fail++; }
   const ctx = bibleContext(w, { chapterIdx: 7, location: b.places[1].name, action: '去找' + b.characters[5].name, knownNames: [b.characters[6].name] });
   if (ctx.length > maxContext) maxContext = ctx.length;
-  if (ctx.length > 2200) { console.error(`FAIL ${w.id} context ${ctx.length} > 2200`); fail++; }
+  if (ctx.length > 2600) { console.error(`FAIL ${w.id} context ${ctx.length} > 2600`); fail++; }
   if (!ctx.includes('慾望：') || !ctx.includes('招牌：') || !ctx.includes('關係網：')) { console.error(`FAIL ${w.id} context 缺角色卡欄位`); fail++; }
+  const sys = b.systems;
+  if (!sys?.playStyle?.type || !sys.playStyle.metric || sys.taboos.length !== 3
+    || !sys.resourceCycle.valuable || !sys.timePressure.cycle
+    || sys.factions.length < 3 || sys.factions.length > 5
+    || sys.events.length !== 12 || sys.endings.length !== 12
+    || new Set(sys.endings.map(e => e.id)).size !== 12
+    || new Set(sys.endings.map(e => e.name)).size !== 12)
+    { console.error(`FAIL ${w.id} 世界系統欄位不齊`); fail++; }
+  for (const f of sys.factions)
+    if (!sys.factions.some(x => x.name === f.rival) || f.rival === f.name || !f.stance || !f.conflict)
+      { console.error(`FAIL ${w.id} 勢力 ${f.name} 動態無效`); fail++; }
+  if (!ctx.includes('此界玩法：') || !ctx.includes('禁忌：') || !ctx.includes('資源循環：')
+    || !ctx.includes('勢力動態：') || !ctx.includes('world_updates'))
+    { console.error(`FAIL ${w.id} context 缺世界系統注入`); fail++; }
 }
 
 // 命名合世界觀：逐 genre 抽查格式
@@ -78,7 +92,9 @@ if (JSON.stringify(before) !== JSON.stringify(after)) { console.error('FAIL dete
 const BRIEF = '一座被濃霧包圍的海邊小鎮，燈塔每晚只亮三次，第三次亮起時海裡會有人敲門。鎮民靠交換記憶維生，忘記越多活得越久，記得太多的人會被霧帶走。';
 const custom = getCustomBible({ id: 'verify', name: '霧海燈塔鎮', genre: '恐怖', brief: BRIEF });
 console.log(`custom charCount=${custom.bible.charCount} characters=${custom.bible.characters.length} chapters=${custom.bible.mainline.length}`);
-if (custom.bible.charCount < 10000 || custom.bible.characters.length !== 50 || custom.bible.mainline.length !== 12) { console.error('FAIL 自訂世界未達官方規格'); fail++; }
+if (custom.bible.charCount < 10000 || custom.bible.characters.length !== 50 || custom.bible.mainline.length !== 12
+  || custom.bible.systems.endings.length !== 12 || custom.bible.systems.events.length !== 12)
+  { console.error('FAIL 自訂世界未達官方規格'); fail++; }
 __clearBibleCache();
 const custom2 = getCustomBible({ id: 'other-id', name: '霧海燈塔鎮', genre: '恐怖', brief: BRIEF });
 if (custom.bible.fullText !== custom2.bible.fullText) { console.error('FAIL 自訂世界 deterministic'); fail++; }
@@ -103,6 +119,29 @@ if (elderRatio > 0.08) { console.error('FAIL 老人比例過高'); fail++; }
     charStates: { [target.name]: { attitude: 35, event: '救過他一命' } } });
   if (!ctx.includes(target.name) || !ctx.includes('對主角態度+35') || !ctx.includes('救過他一命'))
     { console.error('FAIL 態度/最近事件未注入context'); fail++; }
+}
+{ // 世界事件觸發 + 12結局判定
+  const w = WORLDS[0], b = getWorldBible(w), sys = b.systems;
+  const holder = {};
+  const ctx = bibleContext(w, { chapterIdx: 3, turnsInChapter: 5, turnsInWorld: 9,
+    worldProgress: { factionRep: { [sys.factions[0].name]: 20 }, playMetric: 40, eventsSeen: [] },
+    returnEvent: holder });
+  if (!holder.event || !ctx.includes('世界事件觸發') || !ctx.includes(holder.event.title)
+    || !ctx.includes('聲望20') || !ctx.includes('目前40/100'))
+    { console.error('FAIL 世界事件/勢力/玩法指標未注入'); fail++; }
+  const baseState = { virtues: {}, charStates: {}, companions: [] };
+  const factionEnding = judgeWorldEnding(sys, baseState,
+    { factionRep: { [sys.factions[1].name]: 45 }, playMetric: 0, choiceTags: {}, tabooBroken: 0 });
+  if (factionEnding.id !== 'ending-faction-2') { console.error('FAIL 勢力結局判定'); fail++; }
+  const balance = judgeWorldEnding(sys, baseState,
+    { factionRep: Object.fromEntries(sys.factions.map(f => [f.name, 15])), playMetric: 0, choiceTags: {}, tabooBroken: 0 });
+  if (balance.id !== 'ending-balance') { console.error('FAIL 隱藏四方皆安判定'); fail++; }
+  const taboo = judgeWorldEnding(sys, baseState,
+    { factionRep: {}, playMetric: 0, choiceTags: { '真相': 3 }, tabooBroken: 2 });
+  if (taboo.id !== 'ending-taboo') { console.error('FAIL 隱藏禁忌結局判定'); fail++; }
+  const mastery = judgeWorldEnding(sys, baseState,
+    { factionRep: {}, playMetric: 90, choiceTags: {}, tabooBroken: 0 });
+  if (mastery.id !== 'ending-mastery') { console.error('FAIL 玩法結局判定'); fail++; }
 }
 counts.sort((a, b) => a - b);
 const avg = Math.round(counts.reduce((a, b) => a + b, 0) / counts.length);

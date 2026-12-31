@@ -1,5 +1,7 @@
 // Mock 後端全流程驗證（假 D1 + 假 AI，零額度）。
 import worker from '../src/index.js';
+import { WORLDS } from '../src/worlds.js';
+import { getWorldBible } from '../src/bible.js';
 import { gzipSync } from 'node:zlib';
 
 const tables = { saves: [], turns: [], bookmarks: [], custom_worlds: [], usage: [], login_attempts: [], profile: [], world_images: [], oauth_states: [], oauth_sessions: [], oauth_handoffs: [], idempotency_keys: [], rate_limits: [] };
@@ -278,6 +280,13 @@ function aiResult(action) {
       { name: '__proto__', attitude_delta: 99, event: '污染' }];
     base.characters_met = ['測試角色甲'];
   }
+  if (action.includes('WORLDSYS')) {
+    const sys = getWorldBible(WORLDS[0]).systems;
+    base.world_updates = { taboo_broken: sys.taboos[0].rule,
+      faction_updates: [{ name: sys.factions[0].name, delta: 99, reason: '幫忙解圍' },
+        { name: '不存在勢力', delta: 99, reason: '偽造' }],
+      play_metric_delta: 99, choice_tags: ['守護', '真相', '亂填'], event_resolved: 'event-1' };
+  }
   if (action.includes('MEMRESOLVE')) {
     base.memory_delta = { ledger_add: [], ledger_resolve: ['霧港'], persona: '', chapter_note: '' };
   }
@@ -369,8 +378,18 @@ for (let i = 0; i < 34 && !completed; i++) {
 ok(!!completed && completed.world_id === 's01', '完成起始世界十二章');
 ok(st.chapter.turnsInWorld >= 24 && st.chapter.done, '完成門檻：該界>=24回合');
 ok(completed.advanced_unlocked === true && completed.custom_unlocked === false, '完成起始解鎖進階、未解鎖自訂');
+ok(!!completed.ending?.id && !!completed.ending?.name && st.endingCollection?.s01?.length === 1,
+  '完成第12章判定結局並入存檔收藏');
+ok((completed.endings?.s01 || []).length === 1, '結局入profile收藏');
 const prof = await call('/api/profile');
 ok(prof.j.profile.advanced_unlocked && prof.j.profile.completed_worlds.includes('s01'), 'profile completed_worlds');
+ok((prof.j.profile.endings?.s01 || []).length === 1, 'profile結局收藏持久');
+{
+  const d2 = await call('/api/worlds/s01');
+  ok(d2.j.endings_total === 12 && d2.j.endings.length === 1
+    && !JSON.stringify(d2.j).includes('ending-balance'),
+    '圖鑑只顯示已達成結局名+總數，未達成唔劇透');
+}
 
 const trav = await call(`/api/saves/${saveId}/travel`, 'POST', { world_id: 'w01' });
 ok(trav.status === 200, '解鎖後跨界進階成功');
@@ -1203,6 +1222,26 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
   const t3 = await call(`/api/saves/${saveId}/turn`, 'POST', { action: 'ATTITUDE 舊存檔' });
   const st4 = JSON.parse(tables.saves.find(x => x.id === saveId).state_json);
   ok(t3.status === 200 && st4.charStates['測試角色甲']?.attitude === 15, '舊存檔無charStates自動遷移');
+}
+{ // 世界豐富化：勢力記仇/玩法指標/禁忌代價/抉擇標籤/事件
+  const sys = getWorldBible(WORLDS[0]).systems;
+  const row = tables.saves.find(x => x.id === saveId);
+  const before = JSON.parse(row.state_json);
+  // 跨界後在 w01，改回 s01 狀態測 s01 系統（章節已完成唔影響 world_updates）
+  before.worldId = 's01'; before.chapter.worldId = 's01';
+  row.world_id = 's01'; row.custom_world_id = null;
+  row.state_json = JSON.stringify(before);
+  const t = await call(`/api/saves/${saveId}/turn`, 'POST', { action: 'WORLDSYS 幫勢力又犯禁忌' });
+  const after = JSON.parse(tables.saves.find(x => x.id === saveId).state_json);
+  const prog = after.worldProgress.s01;
+  ok(t.status === 200 && prog.factionRep[sys.factions[0].name] === 12
+    && prog.factionRep[sys.factions[0].rival] === -11
+    && prog.playMetric === 10 && prog.tabooBroken === 1
+    && prog.choiceTags['守護'] === 1 && !prog.choiceTags['亂填']
+    && prog.eventsSeen.includes('event-1'),
+    '勢力+15clamp後禁忌-3、宿敵記仇、玩法+15-5、標籤/事件入存檔');
+  ok(globalThis.__lastPrompt.includes('此界玩法：') && globalThis.__lastPrompt.includes('勢力動態：')
+    && globalThis.__lastPrompt.includes('world_updates'), 'prompt注入玩法/勢力/world_updates');
 }
 const worlds = await call('/api/worlds');
 ok(worlds.j.count === 95 && worlds.j.advanced_unlocked, '95界+解鎖狀態');

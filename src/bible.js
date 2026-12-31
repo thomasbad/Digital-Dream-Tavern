@@ -343,6 +343,130 @@ function enrichCharacters(world, characters, iconic) {
   });
 }
 
+// 世界豐富化（2026-12-31）：專屬規則/勢力動態/玩法差異/事件池/12結局。
+// 獨立種子生成，唔郁原有地點、勢力、角色生成序列；自訂世界經同一路徑生成。
+const PLAY_STYLES = {
+  '跨界冒險': ['探索', '航線圖鑑', '靠探路、認門道與交換情報推進；選項要寫明探查方向與風險'],
+  '仙俠': ['修行', '道基進境', '靠學藝、悟道、資源取捨推進；選項要分清閉關、歷練與人情'],
+  '武俠': ['江湖', '江湖聲望', '靠接鏢、拆招、守諾與恩怨推進；選項要有江湖規矩與代價'],
+  '江湖市井': ['經營', '街坊口碑', '靠做生意、幫街坊、經營人情推進；選項要算成本與口碑'],
+  '全息困境': ['攻略', '副本進度', '靠組隊、攻略、裝備取捨推進；選項要寫明分工與掉落風險'],
+  '灰霧神秘': ['推理', '線索拼圖', '靠查檔案、對口供、拼線索推進；選項要指出查證對象與理智代價'],
+  '跨界日常': ['社交', '同窗情誼', '靠上課、社團、試煉與同窗關係推進；選項要兼顧學分與情誼'],
+  '航海冒險': ['探索', '海圖完成度', '靠看風、探礁、補給與船員分工推進；選項要算航程與物資'],
+  '科幻機甲': ['戰術', '同步率', '靠維修、改裝、戰術配合推進；選項要寫明能源與機體損耗'],
+  '都市奇譚': ['推理', '夜談線索', '靠夜訪、聽傳聞、查舊事推進；選項要分清日常掩護與夜裡真相'],
+  '末世旅途': ['生存', '補給儲備', '靠找水、修車、選路線推進；選項必須計算水、燃料與信任'],
+  '宮廷權謀': ['權謀', '朝局籌碼', '靠站隊、遞話、留把柄推進；選項要寫明禮制風險與人心走向'],
+  '鄉土日常': ['經營', '村莊人情', '靠農事、教學、幫忙與時令推進；選項要合季節與街坊人情'],
+  '格鬥成長': ['修行', '拳路熟練', '靠訓練、陪練、實戰與養傷推進；選項要分清苦練與冒險上擂台'],
+  '星際貿易': ['經營', '商路信用', '靠看貨價、選航線、護航談判推進；選項要算成本、稅與風險'],
+  '神秘恐怖': ['生存', '理智清明', '靠守規矩、查舊宅、避開禁忌推進；選項要寫明恐懼與退路'],
+  '西方奇幻': ['探索', '冒險聲望', '靠接委託、探遺跡、守誓言推進；選項要分清榮譽與實際利益'],
+  '賽博末世': ['生存', '街頭信用', '靠接活、修義體、換情報推進；選項要算錢、義體負荷與公司注意'],
+  '東方神話': ['探索', '山海見聞', '靠祭祀、採藥、與異獸周旋推進；選項要守神凡禮數與因果'],
+  '海洋奇幻': ['探索', '潮汐親和', '靠聽鯨歌、探沉船、守海市規矩推進；選項要算潮汐與深海壓力'],
+  '時間奇幻': ['推理', '時刻錨點', '靠對曆法、查舊站、守記憶推進；選項要寫明回溯代價與錨點'],
+  '混沌邊疆': ['生存', '混沌抗性', '靠找掩體、探遺跡、守孤城規矩推進；選項要算侵蝕與補給'],
+};
+const RESOURCE_TPL = [
+  ['{place}出產的稀缺物資', '接委託、探險帶回、替勢力跑腿', '換情報、修裝備、買安全與人情'],
+  ['可信的情報與引薦', '幫人解決難題、在{place}露面立功', '換入場資格、庇護與關鍵線索'],
+  ['本地硬通貨與稀有材料', '經營、交易、完成{fac}的差事', '換補給、學藝機會與跨界船資'],
+  ['人情債與承諾', '救人、守諾、替{fac}解圍', '換盟友出手、開門與免災'],
+];
+const TIME_TPL = [
+  ['每三回合局勢推進一格', '拖延會令{fac}先手、物價上漲或期限逼近'],
+  ['章節停留越久壓力越大', '第三回合起事件主動找上門，第七回合強制轉場'],
+  ['本地週期事件按章節到來', '錯過準備時機要在危機章付出額外代價'],
+  ['消息與恩怨傳播很快', '做過的事兩回合內傳遍{place}，躲不掉後果'],
+];
+const TABOO_COST = ['各勢力好感下降，本地人開始避開你', '玩法指標倒退，之前累積的進展受損', '被{fac}記名追討，要以人情或財物補救', '夜裡異象纏身，下回合行動更易出錯'];
+const FACTION_STANCE = ['守舊重規矩，怕局勢失控', '進取擴張，想改寫格局', '中立做生意，誰出價高幫誰', '暗中查真相，不信任檯面說法', '護短重情義，先保自己人', '野心勃勃，想坐上最高位置'];
+const EVENT_TPL = [
+  ['節慶夜話', '{place}辦起節慶，{fac}與{rival}的人同場，舊恩怨在酒意裡浮面'],
+  ['訪客敲門', '一名與{char}有舊關係的訪客在{place}出現，帶來半真半假的消息'],
+  ['傳聞成真', '關於{rum}的傳聞忽然有了實證，{fac}急著封口'],
+  ['物資短缺', '{place}的關鍵物資告急，價格翻倍，{rival}趁機囤積'],
+  ['舊債上門', '一筆與{char}有關的舊債被翻出，債主找上{place}'],
+  ['天象異變', '{place}上空出現異象，本地人說是{fac}動了不該動的東西'],
+  ['失蹤者歸來', '失蹤多年的人回到{place}，只肯見主角一面'],
+  ['暗中招攬', '{rival}派人私下招攬主角，條件豐厚，代價含糊'],
+  ['公開對質', '{fac}與{rival}在{place}公開對質，圍觀者等主角表態'],
+  ['秘地開門', '{place}附近的秘地短暫開啟，進去的人未必出得來'],
+  ['故人求援', '{char}派人求援，事情與主線秘密有關'],
+  ['期限提前', '原本還遠的期限忽然提前，{fac}要求主角立刻抉擇'],
+];
+function buildWorldSystems(world, arch, places, factions, characters) {
+  const r = rng(hashSeed(world.id + '|' + world.name + '|systems-v1'));
+  const style = PLAY_STYLES[world.genre] || PLAY_STYLES['跨界冒險'];
+  const core = factions.slice(0, 4);
+  const factionDynamics = core.map((f, i) => {
+    const rival = core[(i + 1 + Math.floor(r() * (core.length - 1))) % core.length];
+    return { name: f.name, stance: pick(r, FACTION_STANCE),
+      rival: rival.name, conflict: `與${rival.name}在${places[i % places.length].name}一帶爭奪話語權與資源，幫一邊，另一邊會記仇` };
+  });
+  const res = pick(r, RESOURCE_TPL), tim = pick(r, TIME_TPL);
+  const fillSys = t => t.replaceAll('{place}', pick(r, places).name)
+    .replaceAll('{fac}', pick(r, core).name).replaceAll('{rival}', pick(r, core).name)
+    .replaceAll('{char}', pick(r, characters).name)
+    .replaceAll('{rum}', pick(r, arch.rum));
+  const taboos = arch.tab.slice(0, 3).map((t, i) => ({ id: 'taboo-' + (i + 1), rule: t,
+    consequence: fillSys(TABOO_COST[(i + Math.floor(r() * TABOO_COST.length)) % TABOO_COST.length]) }));
+  const events = EVENT_TPL.map(([title, tpl], i) => ({ id: 'event-' + (i + 1), title,
+    chapter: i + 1, stayThreshold: 3 + (i % 3), hook: fillSys(tpl) }));
+  const p0 = places[0].name, p1 = places[1 % places.length].name;
+  const endings = [
+    ...factionDynamics.map((f, i) => ({ id: 'ending-faction-' + (i + 1), category: '勢力',
+      name: `歸於${f.name}`, condition: `${f.name}聲望最高且達30` })),
+    { id: 'ending-virtue', category: '個人', name: `${p0}的燈火`, condition: '正義達30' },
+    { id: 'ending-wrath', category: '個人', name: `${p1}的血旗`, condition: '暴力達30' },
+    { id: 'ending-fame', category: '個人', name: '名傳此界', condition: '名聲達30' },
+    { id: 'ending-secrecy', category: '個人', name: '無名離場', condition: '隱密達30' },
+    { id: 'ending-mastery', category: '世界', name: `${style[1]}的傳奇`, condition: `${style[1]}達80` },
+    { id: 'ending-bond', category: '個人', name: '有人等你回來', condition: '任一角色態度達60或有同伴同行' },
+    { id: 'ending-taboo', category: '隱藏', name: '禁忌之後', condition: '犯禁忌至少兩次並走到真相' },
+    { id: 'ending-balance', category: '隱藏', name: '四方皆安', condition: '四個核心勢力聲望皆達10' },
+  ];
+  return {
+    playStyle: { type: style[0], metric: style[1], guidance: style[2] },
+    taboos,
+    resourceCycle: { valuable: fillSys(res[0]), earn: fillSys(res[1]), spend: fillSys(res[2]) },
+    timePressure: { cycle: tim[0], effect: fillSys(tim[1]) },
+    factions: factionDynamics,
+    events, endings,
+  };
+}
+export function judgeWorldEnding(systems, state, progress) {
+  const p = progress || {};
+  const rep = p.factionRep || {};
+  const tags = p.choiceTags || {};
+  const maxAttitude = Math.max(0, ...Object.values(state?.charStates || {})
+    .map(x => Number(x?.attitude) || 0));
+  const scores = systems.endings.map((e, i) => {
+    let score = 0;
+    if (e.id.startsWith('ending-faction-')) {
+      const f = systems.factions[i];
+      score = (rep[f.name] || 0) + ((rep[f.name] || 0) >= 30 ? 100 : 0);
+    } else if (e.id === 'ending-virtue') score = (state?.virtues?.benevolence || 0) + (tags['慈悲'] || 0) * 3 + ((state?.virtues?.benevolence || 0) >= 30 ? 100 : 0);
+    else if (e.id === 'ending-wrath') score = (state?.virtues?.wrath || 0) + (tags['復仇'] || 0) * 3 + ((state?.virtues?.wrath || 0) >= 30 ? 100 : 0);
+    else if (e.id === 'ending-fame') score = (state?.virtues?.fame || 0) + ((state?.virtues?.fame || 0) >= 30 ? 100 : 0);
+    else if (e.id === 'ending-secrecy') score = (state?.virtues?.secrecy || 0) + (tags['隱匿'] || 0) * 3 + ((state?.virtues?.secrecy || 0) >= 30 ? 100 : 0);
+    else if (e.id === 'ending-mastery') score = (p.playMetric || 0) + ((p.playMetric || 0) >= 80 ? 100 : 0);
+    else if (e.id === 'ending-bond') score = maxAttitude + ((state?.companions || []).length ? 25 : 0) + (maxAttitude >= 60 ? 100 : 0);
+    else if (e.id === 'ending-taboo') score = (p.tabooBroken || 0) * 35 + (tags['真相'] || 0) * 5 + ((p.tabooBroken || 0) >= 2 ? 100 : 0);
+    else if (e.id === 'ending-balance') {
+      const vals = systems.factions.map(f => rep[f.name] || 0);
+      score = Math.min(...vals) * 2 + vals.reduce((a, b) => a + b, 0) / 4
+        + (vals.every(v => v >= 10) ? 120 : 0);
+    }
+    return { ...e, score };
+  });
+  scores.sort((a, b) => b.score - a.score);
+  const { score, ...ending } = scores[0];
+  return ending;
+}
+
 export function getWorldBible(world) {
   const cacheKey = world.id + '|' + world.name + '|' + (world.hook || '');
   if (cache.has(cacheKey)) { const hit = cache.get(cacheKey);
@@ -486,15 +610,25 @@ export function getWorldBible(world) {
     }
   }
   enrichCharacters(world, characters, iconic);
+  const systems = buildWorldSystems(world, arch, places, factions, characters);
   const roster = characters.map(c =>
     `【${c.name}】${c.gender}，${c.age}歲，${c.role}，隸屬${c.faction}，常在${c.firstPlace}一帶活動，${c.personality}，最想要的是${c.desire}，最怕${c.fear}，說話${c.speech}，待人${c.manner}，底線是${c.bottomLine}，弱點是${c.weakness}，標誌是${c.signature}，與${c.relations.map(x => x.name + '是' + x.type).join('、')}。`
   ).join('\n\n');
   chapters.splice(chapters.length - 1, 0, { id: 'characters', title: '人物誌', text: roster });
+  chapters.splice(chapters.length - 1, 0, { id: 'systems', title: '此界玩法與勢力', text: [
+    `主玩法是${systems.playStyle.type}，以「${systems.playStyle.metric}」衡量進展：${systems.playStyle.guidance}。`,
+    `禁忌有三：${systems.taboos.map(t => t.rule + '（犯者：' + t.consequence + '）').join('；')}。`,
+    `資源循環：最值錢的是${systems.resourceCycle.valuable}；賺取靠${systems.resourceCycle.earn}；花費在${systems.resourceCycle.spend}。`,
+    `時間壓力：${systems.timePressure.cycle}，${systems.timePressure.effect}。`,
+    ...systems.factions.map(f => `【${f.name}】${f.stance}，${f.conflict}。`),
+    `此界事件會隨章節與停留出現，包括${systems.events.map(e => e.title).join('、')}。`,
+    `此界共有十二種結局，走向取決於勢力、態度、抉擇與玩法進展；未達成之前，圖鑑不會寫出結局內容。`,
+  ].join('\n\n') });
   const charCount = chapters.reduce((a, c) => a + c.text.replace(/\s/g, '').length, 0);
   const summary = (`${world.name}（${world.domain}·${world.genre}，危險度${world.danger}/9）：${world.hook}` +
     `力量規則：${world.rule}代價：${world.cost}` +
     `主要勢力：${factions.map(f => f.name).join('、')}。主線共十二章：${mainline.map(c => c.phase).join(' → ')}。`).slice(0, 700);
-  const bible = { worldId: world.id, summary, chapters, characters, places, factions, mainline, charCount };
+  const bible = { worldId: world.id, summary, chapters, characters, places, factions, mainline, systems, charCount };
   // fullText 懶計：唔好喺 cache 入面同 chapters 重複存一份 ~12k 字（128 界慳 ~1.5M 字元）
   Object.defineProperty(bible, 'fullText', { enumerable: true,
     get: () => chapters.map(c => '【' + c.title + '】\n' + c.text).join('\n\n') });
@@ -523,6 +657,14 @@ export function bibleContext(world, opts = {}) {
     if (c.firstPlace === place.name && !chars.includes(c)) chars.push(c);
   chars = chars.slice(0, 4);
   const charStates = (opts.charStates && typeof opts.charStates === 'object') ? opts.charStates : {};
+  const sys = b.systems, prog = (opts.worldProgress && typeof opts.worldProgress === 'object') ? opts.worldProgress : {};
+  const seenEvents = Array.isArray(prog.eventsSeen) ? prog.eventsSeen : [];
+  const turnsInChapter = Math.max(0, Number(opts.turnsInChapter) || 0);
+  const turnsInWorld = Math.max(0, Number(opts.turnsInWorld) || 0);
+  const triggeredEvent = [...sys.events].reverse().find(e => e.chapter <= idx
+    && !seenEvents.includes(e.id)
+    && (turnsInChapter >= e.stayThreshold || (turnsInWorld > 0 && turnsInWorld % 6 === 0))) || null;
+  if (opts.returnEvent) opts.returnEvent.event = triggeredEvent;
   const parts = [
     `世界：${world.name}（${world.domain}·${world.genre}，危險度${world.danger}/9）`,
     `處境：${world.hook}`,
@@ -538,10 +680,15 @@ export function bibleContext(world, opts = {}) {
       return `- ${c.name}（${c.gender}，${c.age}歲，${c.role}，${c.faction}）：${c.personality}；慾望：${c.desire}；恐懼：${c.fear}；說話：${c.speech}；待人：${c.manner}；底線：${c.bottomLine}；弱點：${c.weakness}；招牌：${c.signature}；關係網：${(c.relations || []).map(x => x.name + '（' + x.type + '）').join('、')}；${att}；目標：${c.goal}；與主線：${c.mainline}；初登場：${c.firstPlace}`;
     }),
     `主要勢力：${b.factions.map(f => f.name).join('、')}；聲望維度：${(world.rep || []).join('、')}`,
+    `此界玩法：${sys.playStyle.type}（指標「${sys.playStyle.metric}」目前${Math.max(0, Math.min(100, Number(prog.playMetric) || 0))}/100）：${sys.playStyle.guidance}。選項至少一個要推進此玩法。`,
+    `禁忌：${sys.taboos.map(t => t.rule + '（犯者：' + t.consequence + '）').join('；')}。若玩家行動犯禁忌，正文必須寫出代價，並在 world_updates.taboo_broken 填該禁忌原文。`,
+    `資源循環：值錢的是${sys.resourceCycle.valuable}；賺取：${sys.resourceCycle.earn}；花費：${sys.resourceCycle.spend}。時間壓力：${sys.timePressure.cycle}，${sys.timePressure.effect}。`,
+    `勢力動態：${sys.factions.map(f => `${f.name}（聲望${Number(prog.factionRep?.[f.name]) || 0}，${f.stance}，宿敵${f.rival}）`).join('；')}。幫一邊，宿敵會記仇；章節抉擇要反映勢力立場。用 world_updates.faction_updates 更新。`,
+    ...(triggeredEvent ? [`【世界事件觸發】${triggeredEvent.title}：${triggeredEvent.hook}。本回合必須把此事件寫入正文並令它影響局勢，world_updates.event_resolved 填「${triggeredEvent.id}」。`] : []),
     `命名方式：此界角色名須符合「${NAMING_STYLE[world.genre] || NAMING_STYLE['跨界冒險']}」；新出場路人也要按此方式命名，不可用其他世界觀的命名方式。`,
   ];
   let out = parts.join('\n');
-  if (out.length > 2200) out = out.slice(0, 2200);
+  if (out.length > 2600) out = out.slice(0, 2600);
   return out;
 }
 

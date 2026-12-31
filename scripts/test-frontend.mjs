@@ -475,5 +475,9 @@ ok(script.includes('function startOAuth') && script.includes('oauthBusy')
 ok(/class="verTag">v\d{8}\.\d+</.test(APP_JS) && APP_CSS.includes('.drawer .verTag'),
    '事務抽屜右下角有版本號');
 
+ok(APP_JS.includes('v20261231.3'), '版本號v20261231.3');
+ok(APP_JS.includes('結局收藏') && APP_JS.includes('endingsOf'), '圖鑑結局收藏顯示');
+ok(APP_JS.includes('playLabel') && APP_JS.includes('玩法'), '狀態欄玩法指標');
+console.log(fail ? `frontend-extra FAIL (${fail})` : 'frontend-extra ALL PASS');
 console.log(fail ? `frontend FAIL (${fail})` : 'frontend ALL PASS');
 process.exit(fail ? 1 : 0);

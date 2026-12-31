@@ -37,7 +37,8 @@ CREATE TABLE IF NOT EXISTS profile (
   id INTEGER PRIMARY KEY CHECK(id=1), name TEXT DEFAULT '', gender TEXT DEFAULT '',
   prologue_done_at INTEGER DEFAULT 0, completed_worlds_json TEXT DEFAULT '[]',
   last_world_id TEXT DEFAULT '', custom_unlocked INTEGER DEFAULT -1,
-  story_length TEXT DEFAULT 'short'
+  story_length TEXT DEFAULT 'short',
+  endings_json TEXT DEFAULT '{}'
 );
 
 CREATE TABLE IF NOT EXISTS idempotency_keys (

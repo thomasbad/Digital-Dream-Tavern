@@ -7,7 +7,7 @@ const RARITIES = ['普通','稀有','珍貴','傳說'];
 const SKILL_SOURCES = ['學藝','拜師','頓悟','傳承','實戰領悟'];
 const ITEM_SOURCES = ['拾取','購買','打造','受贈','戰利品','交換'];
 const SKILL_CAP = 50, BAG_CAP = 100;
-const json = (o, s = 200, extra = {}) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', ...extra } });
+const json = (o, s = 200, extra = {}) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extra } });
 const err = (m, s = 400) => json({ error: m }, s);
 const uid = () => crypto.randomUUID();
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -1036,11 +1036,11 @@ async function handleByok(path, body, env) {
 
 // ---------- Cloudflare OAuth 登入 ----------
 // Client ID 為公開識別碼；client secret 只由 Worker secret OAUTH_CLIENT_SECRET 讀取。
-// 玩家 token 加密後存 httpOnly cookie，不寫館主 D1、不記錄；AI 與存檔用玩家自己帳戶。
+// 玩家 token 加密後存館主 D1 伺服器 session，cookie 只載隨機 session id；不記錄明文。
 const OAUTH_CLIENT_ID = '101e3744601da6e33333c899aa218d87';
 const OAUTH_REDIRECT = 'https://play.dreamtavern.party/oauth/callback';
 const OAUTH_SCOPES = 'ai.read ai.write d1.read d1.write user-details.read memberships.read';
-const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const b64url = buf => { const b = new Uint8Array(buf); let t = ''; for (let i = 0; i < b.length; i += 8192) t += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(t).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); };
 const unb64url = t => Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/') + '='.repeat((4 - t.length % 4) % 4)), c => c.charCodeAt(0));
 const randToken = () => b64url(crypto.getRandomValues(new Uint8Array(32)));
 async function oauthKey(env) {
@@ -1074,6 +1074,36 @@ const stateHash = async state =>
   b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('oauth-state:' + state)));
 async function oauthStateTable(env) {
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS oauth_states (state_hash TEXT PRIMARY KEY, verifier TEXT NOT NULL, expires_at INTEGER NOT NULL)`).run();
+}
+async function oauthSessionTable(env) {
+  await env.DB.batch([
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS oauth_sessions (session_hash TEXT PRIMARY KEY, data TEXT NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS oauth_handoffs (handoff_hash TEXT PRIMARY KEY, data TEXT NOT NULL, expires_at INTEGER NOT NULL)`),
+  ]);
+}
+const oauthHash = async (kind, value) =>
+  b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(kind + ':' + value)));
+async function createOAuthSession(env, sess) {
+  await oauthSessionTable(env);
+  const id = randToken();
+  const expires = sess.r ? Date.now() + 2592000000 : Math.max(sess.e || 0, Date.now() + 60000);
+  await env.DB.prepare('DELETE FROM oauth_sessions WHERE expires_at<?').bind(Date.now()).run();
+  await env.DB.prepare('INSERT INTO oauth_sessions(session_hash,data,expires_at,created_at,updated_at) VALUES(?,?,?,?,?)')
+    .bind(await oauthHash('oauth-session', id), await sealCookie(env, sess), expires, Date.now(), Date.now()).run();
+  return { id, cookie: oauthCookie('qj_oauth', id, Math.max(60, Math.floor((expires - Date.now()) / 1000))) };
+}
+async function persistOAuthSession(env, got) {
+  if (!got?.sess) return null;
+  if (!got.id) {
+    const made = await createOAuthSession(env, got.sess);
+    got.id = made.id;
+    return made.cookie;
+  }
+  await oauthSessionTable(env);
+  const expires = got.sess.r ? Date.now() + 2592000000 : Math.max(got.sess.e || 0, Date.now() + 60000);
+  await env.DB.prepare('UPDATE oauth_sessions SET data=?,expires_at=?,updated_at=? WHERE session_hash=?')
+    .bind(await sealCookie(env, got.sess), expires, Date.now(), await oauthHash('oauth-session', got.id)).run();
+  return null;
 }
 function oauthErrorPage(msg, code) {
   if (code) msg += '（錯誤碼 ' + code + '）';
@@ -1121,18 +1151,37 @@ async function oauthResolveAccount(tok) {
   return { acct: '', code: 'OAUTH-ACCT-' + codes.join('/') };
 }
 async function oauthSession(req, env) {
-  const sess = await unsealCookie(env, cookieVal(req, 'qj_oauth'));
-  if (!sess?.a || !sess?.acct) return null;
-  if (sess.e && sess.e > Date.now() + 30000) return { sess, setCookie: null };
+  const raw = cookieVal(req, 'qj_oauth');
+  if (!raw) return { sess: null, code: 'OAUTH-NOCOOKIE' };
+  let sess = null, id = '';
+  if (raw.includes('.')) {
+    sess = await unsealCookie(env, raw); // 舊版加密 token cookie，相容讀取後遷移
+  } else {
+    id = raw;
+    try {
+      await oauthSessionTable(env);
+      const row = await env.DB.prepare('SELECT data,expires_at FROM oauth_sessions WHERE session_hash=?')
+        .bind(await oauthHash('oauth-session', id)).first();
+      if (!row || row.expires_at < Date.now()) return { sess: null, code: 'OAUTH-SESSION' };
+      sess = await unsealCookie(env, row.data);
+    } catch { return { sess: null, code: 'OAUTH-SESSION' }; }
+  }
+  if (!sess?.a || !sess?.acct) return { sess: null, code: 'OAUTH-SESSION' };
+  const got = { sess, id, setCookie: null, code: '' };
+  if (sess.e && sess.e > Date.now() + 30000) {
+    if (!id) got.setCookie = await persistOAuthSession(env, got);
+    return got;
+  }
   if (sess.r && env.OAUTH_CLIENT_SECRET) {
     const j = await oauthTokenRequest(env, { grant_type: 'refresh_token', refresh_token: sess.r });
     if (j) {
-      const next = { a: j.access_token, r: j.refresh_token || sess.r,
+      got.sess = { a: j.access_token, r: j.refresh_token || sess.r,
         e: Date.now() + (Number(j.expires_in) || 900) * 1000, acct: sess.acct, db: sess.db || '' };
-      return { sess: next, setCookie: oauthCookie('qj_oauth', await sealCookie(env, next), 2592000) };
+      got.setCookie = await persistOAuthSession(env, got);
+      return got;
     }
   }
-  return null;
+  return { sess: null, code: 'OAUTH-EXPIRED' };
 }
 async function playerD1(sess, sql, params = []) {
   const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${sess.acct}/d1/database/${sess.db}/query`, {
@@ -1161,15 +1210,40 @@ async function ensurePlayerDb(sess) {
   return dbId;
 }
 async function handleOauthApi(path, req, body, env) {
+  if (path === '/api/oauth/claim' && req.method === 'POST') {
+    const handoff = String(body.handoff || '');
+    if (!handoff) return json({ error: '登入交接已失效，請重新使用 Cloudflare 登入。', code: 'OAUTH-HANDOFF' }, 401);
+    await oauthSessionTable(env);
+    const hash = await oauthHash('oauth-handoff', handoff);
+    const row = await env.DB.prepare('SELECT data,expires_at FROM oauth_handoffs WHERE handoff_hash=?').bind(hash).first();
+    if (row) await env.DB.prepare('DELETE FROM oauth_handoffs WHERE handoff_hash=?').bind(hash).run();
+    const data = row && row.expires_at >= Date.now() ? await unsealCookie(env, row.data) : null;
+    if (!data?.id) return json({ error: '登入交接已失效，請重新使用 Cloudflare 登入。', code: 'OAUTH-HANDOFF' }, 401);
+    const sessRow = await env.DB.prepare('SELECT expires_at FROM oauth_sessions WHERE session_hash=?')
+      .bind(await oauthHash('oauth-session', data.id)).first();
+    if (!sessRow || sessRow.expires_at < Date.now())
+      return json({ error: '登入交接已失效，請重新使用 Cloudflare 登入。', code: 'OAUTH-HANDOFF' }, 401);
+    const maxAge = Math.max(60, Math.floor((sessRow.expires_at - Date.now()) / 1000));
+    return json({ ok: true, mode: 'oauth' }, 200, { 'set-cookie': oauthCookie('qj_oauth', data.id, maxAge) });
+  }
   if (path === '/api/oauth/me') {
     const got = await oauthSession(req, env);
-    if (!got) return err('未登入。', 401);
+    if (!got.sess) return json({ error: '未登入。', code: got.code || 'OAUTH-SESSION' }, 401);
     return json({ ok: true, mode: 'oauth' }, 200, got.setCookie ? { 'set-cookie': got.setCookie } : {});
   }
-  if (path === '/api/oauth/logout')
+  if (path === '/api/oauth/logout') {
+    const raw = cookieVal(req, 'qj_oauth');
+    if (raw && !raw.includes('.')) {
+      try {
+        await oauthSessionTable(env);
+        await env.DB.prepare('DELETE FROM oauth_sessions WHERE session_hash=?')
+          .bind(await oauthHash('oauth-session', raw)).run();
+      } catch {}
+    }
     return json({ ok: true }, 200, { 'set-cookie': oauthCookie('qj_oauth', '', 0) });
+  }
   const got = await oauthSession(req, env);
-  if (!got) return err('登入已過期，請重新使用 Cloudflare 登入。', 401);
+  if (!got.sess) return json({ error: '登入已過期，請重新使用 Cloudflare 登入。', code: got.code || 'OAUTH-SESSION' }, 401);
   const sess = got.sess;
   const extra = got.setCookie ? { 'set-cookie': got.setCookie } : {};
   if (path === '/api/oauth/turn' && req.method === 'POST') {
@@ -1198,7 +1272,8 @@ async function handleOauthApi(path, req, body, env) {
     let db = null;
     try { db = rows[0]?.v ? JSON.parse(rows[0].v) : null; } catch {}
     const headers = { ...extra };
-    if (!got.setCookie) headers['set-cookie'] = oauthCookie('qj_oauth', await sealCookie(env, sess), 2592000);
+    const made = await persistOAuthSession(env, got);
+    if (!headers['set-cookie'] && made) headers['set-cookie'] = made;
     return json({ ok: true, db }, 200, headers);
   }
   if (path === '/api/oauth/save' && req.method === 'POST') {
@@ -1207,7 +1282,8 @@ async function handleOauthApi(path, req, body, env) {
     await ensurePlayerDb(sess);
     await playerD1(sess, "INSERT INTO kv(k,v) VALUES('db',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", [raw]);
     const headers = { ...extra };
-    if (!got.setCookie) headers['set-cookie'] = oauthCookie('qj_oauth', await sealCookie(env, sess), 2592000);
+    const made = await persistOAuthSession(env, got);
+    if (!headers['set-cookie'] && made) headers['set-cookie'] = made;
     return json({ ok: true }, 200, headers);
   }
   return err('找不到這個入口。', 404);
@@ -1293,13 +1369,20 @@ export default {
         return oauthErrorPage('未能確認你的 Cloudflare 帳戶，請返回登入頁重新登入。', resolved.code);
       const sess = { a: tok.access_token, r: tok.refresh_token || '',
         e: Date.now() + (Number(tok.expires_in) || 900) * 1000, acct, db: '' };
-      const headers = new Headers({ location: '/' });
-      headers.append('set-cookie', oauthCookie('qj_oauth', await sealCookie(env, sess), 2592000));
+      const made = await createOAuthSession(env, sess);
+      const handoff = randToken();
+      await env.DB.prepare('DELETE FROM oauth_handoffs WHERE expires_at<?').bind(Date.now()).run();
+      await env.DB.prepare('INSERT INTO oauth_handoffs(handoff_hash,data,expires_at) VALUES(?,?,?)')
+        .bind(await oauthHash('oauth-handoff', handoff),
+          await sealCookie(env, { id: made.id }), Date.now() + 300000).run();
+      const headers = new Headers({ location: '/#oauth=' + encodeURIComponent(handoff),
+        'cache-control': 'no-store' });
+      headers.append('set-cookie', made.cookie);
       headers.append('set-cookie', oauthCookie('qj_oauth_state', '', 0));
       return new Response(null, { status: 302, headers });
     }
     if (path === '/tutorial-api') return new Response(TUTORIAL_HTML, { headers: { 'content-type': 'text/html; charset=utf-8' } });
-    if (!path.startsWith('/api/')) return new Response(HTML, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+    if (!path.startsWith('/api/')) return new Response(HTML, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
     await ensureSchema(env);
     if (path === '/api/admin/world-image' && req.method === 'POST') {
       // Disabled unless the deployer sets IMAGE_UPLOAD_TOKEN (upload script

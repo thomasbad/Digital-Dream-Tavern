@@ -2,7 +2,7 @@
 import worker from '../src/index.js';
 import { gzipSync } from 'node:zlib';
 
-const tables = { saves: [], turns: [], bookmarks: [], custom_worlds: [], usage: [], login_attempts: [], profile: [], world_images: [], oauth_states: [] };
+const tables = { saves: [], turns: [], bookmarks: [], custom_worlds: [], usage: [], login_attempts: [], profile: [], world_images: [], oauth_states: [], oauth_sessions: [], oauth_handoffs: [] };
 let turnSeq = 0;
 function stmt(sql, args = []) {
   return {
@@ -94,6 +94,23 @@ function exec(sql, args) {
   if (sql.startsWith('DELETE FROM oauth_states')) {
     tables.oauth_states = tables.oauth_states.filter(x => x.state_hash !== args[0]); return;
   }
+  if (sql.startsWith('UPDATE oauth_sessions')) {
+    const r = tables.oauth_sessions.find(x => x.session_hash === args[3]);
+    if (r) Object.assign(r, { data: args[0], expires_at: args[1], updated_at: args[2] });
+    return;
+  }
+  if (sql.startsWith('DELETE FROM oauth_sessions WHERE expires_at')) {
+    tables.oauth_sessions = tables.oauth_sessions.filter(x => x.expires_at >= args[0]); return;
+  }
+  if (sql.startsWith('DELETE FROM oauth_sessions')) {
+    tables.oauth_sessions = tables.oauth_sessions.filter(x => x.session_hash !== args[0]); return;
+  }
+  if (sql.startsWith('DELETE FROM oauth_handoffs WHERE expires_at')) {
+    tables.oauth_handoffs = tables.oauth_handoffs.filter(x => x.expires_at >= args[0]); return;
+  }
+  if (sql.startsWith('DELETE FROM oauth_handoffs')) {
+    tables.oauth_handoffs = tables.oauth_handoffs.filter(x => x.handoff_hash !== args[0]); return;
+  }
   if (sql.startsWith('DELETE FROM login_attempts')) {
     tables.login_attempts = tables.login_attempts.filter(x => x.ip !== args[0]); return;
   }
@@ -102,6 +119,8 @@ function exec(sql, args) {
 function query(sql, args) {
   sql = sql.replace(/\s+/g, ' ').trim();
   if (sql.includes('FROM oauth_states')) return tables.oauth_states.filter(x => x.state_hash === args[0]);
+  if (sql.includes('FROM oauth_sessions')) return tables.oauth_sessions.filter(x => x.session_hash === args[0]);
+  if (sql.includes('FROM oauth_handoffs')) return tables.oauth_handoffs.filter(x => x.handoff_hash === args[0]);
   if (sql.includes('FROM world_images')) return tables.world_images.filter(x => x.world_id === args[0]);
   if (sql.includes('FROM usage')) return tables.usage.filter(x => x.day === args[0]);
   if (sql.includes('FROM login_attempts')) return tables.login_attempts.filter(x => x.ip === args[0]);
@@ -665,7 +684,7 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
       const form = new URLSearchParams(opts.body);
       if (form.get('code') !== 'good-code' || !form.get('code_verifier') || form.get('client_secret') !== 'test-secret')
         return reply(400, { error: 'invalid_grant' });
-      return reply(200, { access_token: 'oauth-access', refresh_token: 'oauth-refresh', expires_in: 900 });
+      return reply(200, { access_token: 'cfoat_' + 'a'.repeat(3000), refresh_token: 'r'.repeat(3000), expires_in: 57600 });
     }
     if (u.includes('/client/v4/memberships'))
       return reply(200, { success: true, result: [{ status: 'accepted', account: { id: 'b'.repeat(32) } }] });
@@ -686,9 +705,22 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
   const state = loc.searchParams.get('state');
   const cb = await worker.fetch(new Request(
     'https://play.dreamtavern.party/oauth/callback?code=good-code&state=' + encodeURIComponent(state)), envOauth);
-  const sessCookie = (cb.headers.get('set-cookie') || '').split(';')[0];
-  ok(cb.status === 302 && sessCookie.startsWith('qj_oauth=') && !sessCookie.includes('oauth-access'),
-     'OAuth callback無cookie靠D1 state換token+加密cookie唔露明文');
+  const sessCookieFull = cb.headers.get('set-cookie') || '';
+  const sessCookie = sessCookieFull.split(';')[0];
+  const cbLoc = cb.headers.get('location') || '';
+  ok(cb.status === 302 && sessCookie.startsWith('qj_oauth=') && sessCookie.length < 200
+     && !sessCookieFull.includes('cfoat_') && cbLoc.startsWith('/#oauth='),
+     'OAuth長token callback只派短session cookie+一次性交接');
+  const handoff = decodeURIComponent(cbLoc.split('#oauth=')[1] || '');
+  const claim = await worker.fetch(new Request('https://play.dreamtavern.party/api/oauth/claim',
+    { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ handoff }) }), envOauth);
+  const claimCookie = (claim.headers.get('set-cookie') || '').split(';')[0];
+  ok(claim.status === 200 && claimCookie === sessCookie, 'OAuth交接碼換短session cookie');
+  const claimReplay = await worker.fetch(new Request('https://play.dreamtavern.party/api/oauth/claim',
+    { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ handoff }) }), envOauth);
+  ok(claimReplay.status === 401, 'OAuth交接碼一次性');
   const replay = await worker.fetch(new Request(
     'https://play.dreamtavern.party/oauth/callback?code=good-code&state=' + encodeURIComponent(state)), envOauth);
   ok(replay.status === 400 && (await replay.text()).includes('OAUTH-STATE'), 'OAuth state一次性用完即刪');
@@ -700,8 +732,10 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
   ok(errCb.status === 400 && errText.includes('OAUTH-AUTH-invalid_scope') && !errText.includes('OAUTH-STATE'),
      'OAuth授權端error唔誤報STATE');
   const me = await worker.fetch(new Request('https://play.dreamtavern.party/api/oauth/me',
-    { headers: { cookie: sessCookie } }), envOauth);
-  ok(me.status === 200, 'OAuth session me');
+    { headers: { cookie: claimCookie } }), envOauth);
+  ok(me.status === 200 && (me.headers.get('cache-control') || '').includes('no-store'), 'OAuth session me+no-store');
+  const meNone = await worker.fetch(new Request('https://play.dreamtavern.party/api/oauth/me'), envOauth);
+  ok(meNone.status === 401 && (await meNone.json()).code === 'OAUTH-NOCOOKIE', 'OAuth me無cookie錯誤碼');
   const put = await worker.fetch(new Request('https://play.dreamtavern.party/api/oauth/save',
     { method: 'POST', headers: { cookie: sessCookie, 'content-type': 'application/json' },
       body: JSON.stringify({ db: { profile: { name: '雲端旅人' }, saves: [], customs: [] } }) }), envOauth);
@@ -723,7 +757,7 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
     'https://play.dreamtavern.party/oauth/callback?code=good-code&state=' + encodeURIComponent(loc2.searchParams.get('state')),
     { headers: { cookie: cookie2 } }), envOauth);
   const failText = await failCb.text();
-  ok(failCb.status === 400 && failText.includes('OAUTH-ACCT-403-9109') && !failText.includes('oauth-access'),
+  ok(failCb.status === 400 && failText.includes('OAUTH-ACCT-403-9109') && !failText.includes('cfoat_'),
      'OAuth讀帳戶失敗顯示非敏感錯誤碼');
   globalThis.fetch = prevFetch;
   delete globalThis.fetch;

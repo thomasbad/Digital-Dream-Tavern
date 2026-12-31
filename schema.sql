@@ -36,3 +36,7 @@ CREATE TABLE IF NOT EXISTS profile (
   last_world_id TEXT DEFAULT '', custom_unlocked INTEGER DEFAULT -1,
   story_length TEXT DEFAULT 'short'
 );
+
+CREATE TABLE IF NOT EXISTS oauth_states (state_hash TEXT PRIMARY KEY, verifier TEXT NOT NULL, expires_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS oauth_sessions (session_hash TEXT PRIMARY KEY, data TEXT NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS oauth_handoffs (handoff_hash TEXT PRIMARY KEY, data TEXT NOT NULL, expires_at INTEGER NOT NULL);

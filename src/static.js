@@ -153,7 +153,7 @@ details.changes summary{cursor:pointer;color:var(--mut);letter-spacing:.1em}
 var S={view:'login',saves:[],worlds:[],customs:[],save:null,turns:[],bookmarks:[],usage:null,profile:null,
  drawer:false,panel:null,optSheet:false,aaOpen:false,atlasTab:'starter',pendingAction:'',pro:null,
  detail:null,detailTab:'lore',charOpen:null,completedMsg:'',gate:null,resetFor:null,pendingReset:null,
- hasMore:false,oldestN:null,pendingTurn:false,atBottom:true,cardOpen:{},reveal:null,scrollTurn:null,stickBottom:false,localMeta:null,localConflict:null,importMsg:'',anchorTurn:null,memoryData:null,hist:null,mode:'pin',byokErr:''};
+ hasMore:false,oldestN:null,pendingTurn:false,atBottom:true,cardOpen:{},reveal:null,scrollTurn:null,stickBottom:false,localMeta:null,localConflict:null,importMsg:'',anchorTurn:null,memoryData:null,hist:null,mode:'pin',byokErr:'',loginErr:''};
 var BYOKDB=null;
 function byokCredsStored(){try{var v=JSON.parse(localStorage.getItem('hm_byok')||'null');return v&&v.account_id&&v.token?v:null}catch(e){return null}}
 var THEMES=[['night','🌙','夜','黑'],['day','☀️','醒','白'],['fog','⭐️','霧','灰']];
@@ -1304,11 +1304,11 @@ function idb(){return new Promise(function(res,rej){
  var rq=indexedDB.open('ddt-local',1);
  rq.onupgradeneeded=function(){rq.result.createObjectStore('kv')};
  rq.onsuccess=function(){res(rq.result)};rq.onerror=function(){rej(rq.error)}})}
-function localSet(key,val){return idb().then(function(db){return new Promise(function(res,rej){
+function localSet(key,val){return Promise.race([idb(),new Promise(function(res,rej){setTimeout(function(){rej(new Error('idb timeout'))},2500)})]).then(function(db){return new Promise(function(res,rej){
  var tx=db.transaction('kv','readwrite');tx.objectStore('kv').put(val,key);
  tx.oncomplete=function(){res(true)};tx.onerror=function(){rej(tx.error)}})})
  .catch(function(){try{localStorage.setItem('ddt:'+key,JSON.stringify(val));return true}catch(e){return false}})}
-function localGet(key){return idb().then(function(db){return new Promise(function(res,rej){
+function localGet(key){return Promise.race([idb(),new Promise(function(res,rej){setTimeout(function(){rej(new Error('idb timeout'))},2500)})]).then(function(db){return new Promise(function(res,rej){
  var rq=db.transaction('kv').objectStore('kv').get(key);
  rq.onsuccess=function(){res(rq.result||null)};rq.onerror=function(){rej(rq.error)}})})
  .catch(function(){try{var v=localStorage.getItem('ddt:'+key);return v?JSON.parse(v):null}catch(e){return null}})}
@@ -1407,12 +1407,38 @@ function viewSaveMgr(){
  return h;
 }
 applyPrefs();render();
-fetch('/api/oauth/me').then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){if(!j||j.mode!=='oauth')throw 0;
- S.mode='oauth';
- return fetch('/api/oauth/save').then(function(r){return r.json()}).then(function(j){
-  if(j&&j.db&&typeof j.db==='object')return localSet('byok:db',j.db);
- }).catch(function(){}).then(function(){return bootByok()});
-}).catch(function(){boot()});
+(function(){
+ var m=(typeof location!=='undefined'?(location.hash||''):'').match(/oauth=([^&]+)/);
+ var claim=Promise.resolve();
+ if(m){
+  var handoff=decodeURIComponent(m[1]);
+  history.replaceState(null,'',location.pathname+location.search);
+  claim=fetch('/api/oauth/claim',{method:'POST',cache:'no-store',credentials:'same-origin',
+   headers:{'content-type':'application/json'},body:JSON.stringify({handoff:handoff})})
+   .then(function(r){if(!r.ok)throw new Error('OAUTH-HANDOFF')});
+ }
+ claim.then(function(){
+  return fetch('/api/oauth/me',{cache:'no-store',credentials:'same-origin'});
+ }).then(function(r){
+  if(!r.ok)throw new Error('OAUTH-ME-'+r.status);
+  return r.json();
+ }).then(function(j){
+  if(!j||j.mode!=='oauth')throw new Error('OAUTH-ME-MODE');
+  S.mode='oauth';S.loginErr='';
+  return fetch('/api/oauth/save',{cache:'no-store',credentials:'same-origin'})
+   .then(function(r){return r.json()}).then(function(j){
+    if(j&&j.db&&typeof j.db==='object')return localSet('byok:db',j.db);
+   }).catch(function(){}).then(function(){return bootByok()})
+   .catch(function(e){
+    S.view='login';
+    S.loginErr='Cloudflare 登入已完成，但遊戲載入失敗，請重新載入。';
+    render();
+   });
+ }).catch(function(e){
+  if(m){S.view='login';S.loginErr='Cloudflare 登入交接失敗，請重新登入。';render()}
+  else boot();
+ });
+})();
 </script></body></html>`;
 
 export const TUTORIAL_HTML = `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8">

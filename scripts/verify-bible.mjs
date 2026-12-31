@@ -1,7 +1,7 @@
 // 世界聖經 verifier：95界字數/20角色/deterministic/查重/context長度。
 import { createHash } from 'node:crypto';
 import { WORLDS } from '../src/worlds.js';
-import { getWorldBible, bibleContext, __clearBibleCache, getCustomBible } from '../src/bible.js';
+import { getWorldBible, bibleContext, __clearBibleCache, getCustomBible, genderOfName } from '../src/bible.js';
 
 let fail = 0;
 const counts = [], hashes = new Set();
@@ -12,6 +12,15 @@ for (const w of WORLDS) {
   if (b.charCount < 10000) { console.error(`FAIL ${w.id} ${w.name} 字數 ${b.charCount} < 10000`); fail++; }
   if (b.characters.length !== 20) { console.error(`FAIL ${w.id} 角色 ${b.characters.length} != 20`); fail++; }
   if (new Set(b.characters.map(c => c.name)).size !== 20) { console.error(`FAIL ${w.id} 角色名重複`); fail++; }
+  for (const c of b.characters) {
+    if (!['男','女'].includes(c.gender)) { console.error(`FAIL ${w.id} ${c.name} 無 gender`); fail++; }
+    // 明顯男女名必須同 gender 一致（中性名 hash 定性/標誌NPC跟立繪除外不查）
+    const g = genderOfName(c.name);
+    const iconic = c === (b.characters.find(x => x.mainline.includes('引路人')) || b.characters[0]);
+    if (!iconic && g !== c.gender) { console.error(`FAIL ${w.id} ${c.name} 名性別${g} != ${c.gender}`); fail++; }
+    if (c.gender === '女' && c.role === '神父') { console.error(`FAIL ${w.id} ${c.name} 女神父`); fail++; }
+    if (c.gender === '男' && (c.role === '媒婆' || c.role === '宮女總管')) { console.error(`FAIL ${w.id} ${c.name} 男${c.role}`); fail++; }
+  }
   if (b.places.length < (w.starter ? 12 : 8)) { console.error(`FAIL ${w.id} 地點 ${b.places.length}`); fail++; }
   if (b.mainline.length !== 12) { console.error(`FAIL ${w.id} 主線 != 12`); fail++; }
   for (const ch of b.mainline) for (const n of ch.keyCharacters)

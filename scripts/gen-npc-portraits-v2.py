@@ -153,7 +153,10 @@ _genre_counter = {}
 def prompt_for(w):
     idx = _genre_counter.get(w["genre"], 0); _genre_counter[w["genre"]] = idx + 1
     h = int(hashlib.sha256(("v2-"+w["id"]).encode()).hexdigest()[:8], 16)
-    person = PEOPLE[h % len(PEOPLE)]
+    # 性別跟 NPC 設定（worlds-data npc.gender），唔再 hash 隨機，免名/代詞/立繪唔夾
+    gender = (w.get("npc") or {}).get("gender")
+    pool = [x for x in PEOPLE if ("woman" in x) == (gender == "女")] if gender in ("男", "女") else PEOPLE
+    person = pool[h % len(pool)]
     pose = POSES[(h // 7) % len(POSES)]
     palette = PALETTES[(h // 13) % len(PALETTES)]
     if w["id"] in STARTER_LOOK:

@@ -259,6 +259,38 @@ function uniqueNames(r, genre, count) {
 }
 function fill(t, ctx) { return t.replace(/\{(\w+)\}/g, (m, k) => ctx[k] ?? m); }
 
+// 性別一致性：名池男女混雜，逐名判定性別（明顯男女名跟名，中性名以名 hash 定性，
+// deterministic），角色帶 gender 欄，介紹代詞與敘事 prompt 跟 gender 走。
+const FEMALE_TOKENS = ['美玲','雨桐','詠詩','曉彤','芷晴','思穎','可欣','小燕','詩涵','欣怡','雅婷','嘉欣','曉琳','詠琳','思婷','春花','秋菊','阿珍','桂英','秀英','玉蘭','翠花','喜妹','金鳳','阿梅','春梅','小菊','招娣','靜姝','晚晴','半夏','艾琳','賽拉','米拉','薇拉','莉娜','索菲','艾娃','伊莎','露娜','塔莉','娜迪','梅芙','蘿絲','薇薇安','埃莉諾','伊莎貝拉','莫德','西爾維亞','奧菲莉亞','克拉拉','露西','塞西莉亞','瑪蒂爾達'];
+const MALE_TOKENS = ['子軒','嘉豪','俊傑','家俊','浩然','樂天','志強','建華','文博','天宇','俊宏','子豪','明軒','家豪','浩宇','大山','阿福','石頭','建國','大勇','根生','鐵柱','長生','水生','阿牛','福貴','大海','有田','平安','順子','景行','承宇','昭明','致遠','維楨','嘉樹','凱爾','羅恩','達里安','奧斯汀','加百列','雷歐','諾亞','馬可','菲恩','克萊','尤里','奧托','希爾','布蘭','科林','艾許','傑德','艾德蒙','塞巴斯蒂安','阿瑟','雨果','康拉德','費利克斯','埃德加','安布羅斯','奧古斯特'];
+export function genderOfName(name) {
+  if (FEMALE_TOKENS.some(t => name.includes(t))) return '女';
+  if (MALE_TOKENS.some(t => name.includes(t))) return '男';
+  return hashSeed(name) % 2 ? '女' : '男';
+}
+// 標誌性 NPC 立繪性別（gen-npc-portraits-v2 PEOPLE hash 實測，44女51男）：
+// 名與立繪唔夾者改名跟立繪（唔重生圖），中性名性別跟立繪。
+const PORTRAIT_GENDER = {"s01":"女","s02":"女","s03":"女","s04":"男","s05":"男","s06":"男","s07":"男","s08":"男","s09":"男","s10":"女","s11":"女","s12":"男","s13":"男","s14":"女","w01":"男","w02":"女","w03":"女","w04":"女","w05":"男","w06":"女","w07":"男","w08":"男","w09":"女","w10":"男","w11":"男","w12":"男","w13":"男","w14":"女","w15":"男","w16":"女","w17":"男","w18":"女","w19":"女","w20":"男","w21":"女","w22":"男","w23":"女","w24":"女","w25":"男","w26":"男","w27":"男","w28":"男","w29":"男","w30":"男","w31":"男","w32":"女","w33":"男","w34":"女","w35":"男","w36":"女","w37":"男","w38":"女","w39":"男","w40":"女","w41":"女","w42":"男","w43":"女","w44":"男","w45":"男","w46":"女","w47":"男","w48":"女","w49":"男","w50":"男","w51":"男","w52":"男","w53":"男","w54":"女","w55":"男","w56":"女","w57":"男","w58":"男","w59":"女","w60":"女","w61":"女","w62":"男","w63":"女","w64":"男","w65":"女","w66":"女","w67":"男","w68":"女","w69":"女","w70":"女","w71":"女","w72":"女","w73":"女","w74":"男","w75":"女","w76":"男","w77":"女","w78":"男","w79":"男","w80":"女","w81":"男"};
+const NAME_OVERRIDE = {
+  's05|潛行·賴美玲': '潛行·賴俊宏', 's06|索菲·斯特林': '羅恩·斯特林',
+  's07|莉娜·風語': '諾亞·風語', 's10|薛明軒': '薛曉彤', 's11|潘大勇': '潘桂英',
+  's13|許金鳳': '許建國', 'w11|艾琳·金穗': '凱爾·金穗', 'w13|瑪蒂爾達·貝爾': '艾德蒙·貝爾',
+  'w18|費利克斯·克羅斯': '克拉拉·克羅斯', 'w22|娜迪·杜蘭': '馬可·杜蘭',
+  'w23|奧斯汀·洛克': '米拉·洛克', 'w24|尤里·灰燼': '薇拉·灰燼',
+  'w27|蘿絲·灰燼': '雷歐·灰燼', 'w31|蘿絲·晨星': '菲恩·晨星',
+  'w34|回聲·毛子軒': '回聲·毛思穎', 'w37|鏽刃·康詠琳': '鏽刃·康俊宏',
+  'w40|灰狼·蔡俊傑': '灰狼·蔡欣怡', 'w46|閻致遠': '閻靜姝',
+  'w73|白城南': '白晚晴', 'w80|布蘭·灰燼': '艾娃·灰燼',
+};
+// 性別化身份稱呼跟 gender 調整
+function genderedRole(role, gender) {
+  if (gender === '女' && role === '神父') return '修女';
+  if (gender === '女' && role === '大師兄') return '大師姐';
+  if (gender === '男' && role === '媒婆') return '媒人';
+  if (gender === '男' && role === '宮女總管') return '內侍總管';
+  return role;
+}
+
 export function getWorldBible(world) {
   const cacheKey = world.id + '|' + world.name + '|' + (world.hook || '');
   if (cache.has(cacheKey)) return cache.get(cacheKey);
@@ -275,13 +307,23 @@ export function getWorldBible(world) {
   const factions = [...factionNames].map(name => ({ name, desc: '' }));
   const charNames = uniqueNames(r, world.genre, 20);
   const roles = shuffle(r, [...arch.roles, ...arch.roles]);
-  const characters = charNames.map((name, i) => ({
-    name, role: roles[i % roles.length],
-    faction: factions[i % factions.length].name,
-    personality: pick(r, PERSONALITY),
-    goal: '', secret: '', mainline: pick(r, MAINLINE_REL),
-    firstPlace: places[i % places.length].name,
-  }));
+  const characters = charNames.map((rawName, i) => {
+    const name = NAME_OVERRIDE[world.id + '|' + rawName] || rawName;
+    const gender = genderOfName(name);
+    return {
+      name, gender, role: genderedRole(roles[i % roles.length], gender),
+      faction: factions[i % factions.length].name,
+      personality: pick(r, PERSONALITY),
+      goal: '', secret: '', mainline: pick(r, MAINLINE_REL),
+      firstPlace: places[i % places.length].name,
+    };
+  });
+  // 標誌性 NPC（主線引路人優先，否則第一位）性別跟立繪，身份稱呼同步
+  const iconic = characters.find(c => c.mainline.includes('引路人')) || characters[0];
+  if (PORTRAIT_GENDER[world.id]) {
+    iconic.gender = PORTRAIT_GENDER[world.id];
+    iconic.role = genderedRole(iconic.role, iconic.gender);
+  }
   const base = { world: world.name, genre: world.genre, domain: world.domain, hook: world.hook,
     rule: world.rule, cost: world.cost, dan: world.danger + '/9', rep: (world.rep || []).join('、') };
   const ctxFor = () => ({ ...base,
@@ -390,7 +432,7 @@ export function bibleContext(world, opts = {}) {
     `主線第${idx}/12章「${ch.title}」目標：${ch.goal}`,
     `相關地點【${place.name}】${place.desc.slice(0, 180)}`,
     '出場/相關固定角色（必須用固定名字，不可改名）：',
-    ...chars.map(c => `- ${c.name}（${c.role}，${c.faction}）：${c.personality}；目標：${c.goal}；與主線：${c.mainline}；初登場：${c.firstPlace}`),
+    ...chars.map(c => `- ${c.name}（${c.gender}，${c.role}，${c.faction}）：${c.personality}；目標：${c.goal}；與主線：${c.mainline}；初登場：${c.firstPlace}`),
     `主要勢力：${b.factions.map(f => f.name).join('、')}；聲望維度：${(world.rep || []).join('、')}`,
     `命名方式：此界角色名須符合「${NAMING_STYLE[world.genre] || NAMING_STYLE['跨界冒險']}」；新出場路人也要按此方式命名，不可用其他世界觀的命名方式。`,
   ];

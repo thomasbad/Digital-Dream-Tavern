@@ -9,11 +9,12 @@ const out = WORLDS.map(w => {
   // 最標誌性 NPC：主線引路人優先，否則名錄第一位（deterministic）
   const npc = b.characters.find(c => c.mainline.includes('引路人')) || b.characters[0];
   const intro = `${w.hook}此界的規矩是：${w.rule}而代價寫得很清楚：${w.cost}`;
-  const npcIntro = `${npc.faction}的${npc.role}，常在${npc.firstPlace}一帶出現。${npc.personality}。他心裡惦記著一件事：${npc.goal}。`;
+  const pronoun = npc.gender === '女' ? '她' : '他';
+  const npcIntro = `${npc.faction}的${npc.role}，常在${npc.firstPlace}一帶出現。${npc.personality}。${pronoun}心裡惦記著一件事：${npc.goal}。`;
   return {
     id: w.id, name: w.name, domain: w.domain, genre: w.genre, danger: w.danger,
     starter: !!w.starter, intro,
-    npc: { name: npc.name, role: npc.role, faction: npc.faction, intro: npcIntro },
+    npc: { name: npc.name, gender: npc.gender, role: npc.role, faction: npc.faction, intro: npcIntro },
   };
 });
 writeFileSync(new URL('../portal/worlds-data.json', import.meta.url),

@@ -1067,6 +1067,14 @@ function cookieVal(req, name) {
 }
 const oauthCookie = (name, value, maxAge) =>
   `${name}=${encodeURIComponent(value)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
+// state 同時存館主 D1（只存雜湊 + 加密 verifier，15 分鐘、一次性），
+// callback 不依賴 cookie 是否跟到（跨瀏覽器/舊域名開啟登入頁也不會 OAUTH-STATE）。
+const OAUTH_STATE_TTL = 900000;
+const stateHash = async state =>
+  b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('oauth-state:' + state)));
+async function oauthStateTable(env) {
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS oauth_states (state_hash TEXT PRIMARY KEY, verifier TEXT NOT NULL, expires_at INTEGER NOT NULL)`).run();
+}
 function oauthErrorPage(msg, code) {
   if (code) msg += '（錯誤碼 ' + code + '）';
   return new Response('<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -1233,20 +1241,43 @@ export default {
         return oauthErrorPage('Cloudflare 登入尚未完成設定（伺服器未加入 OAuth secret）。請先使用自定 API 或館主入口，稍後再試。');
       const state = randToken(), verifier = randToken();
       const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
-      const sealed = await sealCookie(env, { s: state, v: verifier, e: Date.now() + 600000 });
+      const sealed = await sealCookie(env, { s: state, v: verifier, e: Date.now() + OAUTH_STATE_TTL });
+      try {
+        await oauthStateTable(env);
+        await env.DB.prepare('DELETE FROM oauth_states WHERE expires_at<?').bind(Date.now()).run();
+        await env.DB.prepare('INSERT INTO oauth_states(state_hash,verifier,expires_at) VALUES(?,?,?)')
+          .bind(await stateHash(state), sealed, Date.now() + OAUTH_STATE_TTL).run();
+      } catch {}
       const auth = new URL('https://dash.cloudflare.com/oauth2/auth');
       auth.search = new URLSearchParams({ response_type: 'code', client_id: OAUTH_CLIENT_ID,
         redirect_uri: OAUTH_REDIRECT, scope: OAUTH_SCOPES, state,
         code_challenge: challenge, code_challenge_method: 'S256' }).toString();
       return new Response(null, { status: 302, headers: { location: auth.toString(),
-        'set-cookie': oauthCookie('qj_oauth_state', sealed, 600) } });
+        'set-cookie': oauthCookie('qj_oauth_state', sealed, 900) } });
     }
     if (path === '/oauth/callback') {
       if (!env.OAUTH_CLIENT_SECRET)
         return oauthErrorPage('Cloudflare 登入尚未完成設定（伺服器未加入 OAuth secret）。請先使用自定 API 或館主入口，稍後再試。');
-      const st = await unsealCookie(env, cookieVal(req, 'qj_oauth_state'));
       const code = url.searchParams.get('code') || '';
-      if (!code || !st || st.e < Date.now() || url.searchParams.get('state') !== st.s)
+      const stateParam = url.searchParams.get('state') || '';
+      let st = null;
+      if (stateParam) {
+        try {
+          await oauthStateTable(env);
+          const row = await env.DB.prepare('SELECT verifier, expires_at FROM oauth_states WHERE state_hash=?')
+            .bind(await stateHash(stateParam)).first();
+          if (row) {
+            await env.DB.prepare('DELETE FROM oauth_states WHERE state_hash=?')
+              .bind(await stateHash(stateParam)).run();
+            if (row.expires_at >= Date.now()) st = await unsealCookie(env, row.verifier);
+          }
+        } catch {}
+      }
+      if (!st || st.s !== stateParam) {
+        const fromCookie = await unsealCookie(env, cookieVal(req, 'qj_oauth_state'));
+        if (fromCookie && fromCookie.s === stateParam) st = fromCookie;
+      }
+      if (!code || !st || st.e < Date.now() || stateParam !== st.s)
         return oauthErrorPage('授權已過期或驗證不符，請返回登入頁重新登入。', 'OAUTH-STATE');
       const tok = await oauthTokenRequest(env, { grant_type: 'authorization_code', code,
         redirect_uri: OAUTH_REDIRECT, code_verifier: st.v });

@@ -2,7 +2,7 @@
 import worker from '../src/index.js';
 import { gzipSync } from 'node:zlib';
 
-const tables = { saves: [], turns: [], bookmarks: [], custom_worlds: [], usage: [], login_attempts: [], profile: [], world_images: [] };
+const tables = { saves: [], turns: [], bookmarks: [], custom_worlds: [], usage: [], login_attempts: [], profile: [], world_images: [], oauth_states: [] };
 let turnSeq = 0;
 function stmt(sql, args = []) {
   return {
@@ -88,6 +88,12 @@ function exec(sql, args) {
   if ((m = sql.match(/^DELETE FROM (\w+) WHERE id=\?/))) {
     tables[m[1]] = tables[m[1]].filter(x => x.id !== args[0]); return;
   }
+  if (sql.startsWith('DELETE FROM oauth_states WHERE expires_at')) {
+    tables.oauth_states = tables.oauth_states.filter(x => x.expires_at >= args[0]); return;
+  }
+  if (sql.startsWith('DELETE FROM oauth_states')) {
+    tables.oauth_states = tables.oauth_states.filter(x => x.state_hash !== args[0]); return;
+  }
   if (sql.startsWith('DELETE FROM login_attempts')) {
     tables.login_attempts = tables.login_attempts.filter(x => x.ip !== args[0]); return;
   }
@@ -95,6 +101,7 @@ function exec(sql, args) {
 }
 function query(sql, args) {
   sql = sql.replace(/\s+/g, ' ').trim();
+  if (sql.includes('FROM oauth_states')) return tables.oauth_states.filter(x => x.state_hash === args[0]);
   if (sql.includes('FROM world_images')) return tables.world_images.filter(x => x.world_id === args[0]);
   if (sql.includes('FROM usage')) return tables.usage.filter(x => x.day === args[0]);
   if (sql.includes('FROM login_attempts')) return tables.login_attempts.filter(x => x.ip === args[0]);
@@ -641,7 +648,11 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
      && loc.searchParams.get('code_challenge_method') === 'S256'
      && !!loc.searchParams.get('code_challenge') && !!loc.searchParams.get('state'),
      'OAuth authorize URL參數+PKCE+state');
-  const stateCookie = (loginRes.headers.get('set-cookie') || '').split(';')[0];
+  const stateCookieFull = loginRes.headers.get('set-cookie') || '';
+  ok(stateCookieFull.includes('SameSite=Lax') && stateCookieFull.includes('Secure')
+     && stateCookieFull.includes('HttpOnly') && stateCookieFull.includes('Max-Age=900'),
+     'OAuth state cookie SameSite=Lax+Secure+httpOnly+15分鐘');
+  const stateCookie = stateCookieFull.split(';')[0];
   const badCb = await worker.fetch(new Request(
     'https://play.dreamtavern.party/oauth/callback?code=fake&state=wrong',
     { headers: { cookie: stateCookie } }), envOauth);
@@ -674,11 +685,13 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
   };
   const state = loc.searchParams.get('state');
   const cb = await worker.fetch(new Request(
-    'https://play.dreamtavern.party/oauth/callback?code=good-code&state=' + encodeURIComponent(state),
-    { headers: { cookie: stateCookie } }), envOauth);
+    'https://play.dreamtavern.party/oauth/callback?code=good-code&state=' + encodeURIComponent(state)), envOauth);
   const sessCookie = (cb.headers.get('set-cookie') || '').split(';')[0];
   ok(cb.status === 302 && sessCookie.startsWith('qj_oauth=') && !sessCookie.includes('oauth-access'),
-     'OAuth callback換token+加密cookie唔露明文');
+     'OAuth callback無cookie靠D1 state換token+加密cookie唔露明文');
+  const replay = await worker.fetch(new Request(
+    'https://play.dreamtavern.party/oauth/callback?code=good-code&state=' + encodeURIComponent(state)), envOauth);
+  ok(replay.status === 400 && (await replay.text()).includes('OAUTH-STATE'), 'OAuth state一次性用完即刪');
   const me = await worker.fetch(new Request('https://play.dreamtavern.party/api/oauth/me',
     { headers: { cookie: sessCookie } }), envOauth);
   ok(me.status === 200, 'OAuth session me');

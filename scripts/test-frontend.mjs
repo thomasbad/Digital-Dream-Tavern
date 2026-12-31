@@ -52,8 +52,8 @@ ok(els.app.innerHTML.includes('測試旅人'), '序章後段用返個名');
 ctx.S.gate = { saveId: null, world: { id: 's01', name: '潮汐港的無名船', genre: '跨界冒險',
   hook: '退潮時醒來。', danger: 3, chapter1: { title: '入局·退潮碼頭', goal: '站穩腳跟。' } } };
 ctx.S.view = 'gate'; ctx.render();
-ok(els.app.innerHTML.includes('夢 門 已 為 你 揀 選'), '夢門派界卡標題');
-ok(els.app.innerHTML.includes('進 入 此 界') && els.app.innerHTML.includes('自己揀世界'), '夢門進入/自己揀雙掣');
+ok(els.app.innerHTML.includes('夢 門 已 為 你 選 定'), '夢門派界卡標題');
+ok(els.app.innerHTML.includes('進 入 此 界') && els.app.innerHTML.includes('自己選擇世界'), '夢門進入/自己選擇雙掣');
 ok(els.app.innerHTML.includes('主線共十二章') && !els.app.innerHTML.includes('站穩腳跟'), '夢門卡十二章、唔顯示章節目標劇透');
 
 // 遊戲捲動流
@@ -102,13 +102,13 @@ ok(els.app.innerHTML.includes('statGrid'), '行動卡展開八格');
 // 逐段 reveal
 ctx.startReveal(3); ctx.render();
 ok(els.app.innerHTML.includes('潮水退去') && !els.app.innerHTML.includes('握緊拳頭'), '新正文逐段reveal');
-ok(els.app.innerHTML.includes('撳正文顯示全部'), 'reveal撳一下顯示全部提示');
+ok(els.app.innerHTML.includes('點按正文顯示全部'), 'reveal撳一下顯示全部提示');
 ctx.revealAll();
 ok(els.app.innerHTML.includes('握緊拳頭') && els.app.innerHTML.includes('actionCard'), 'reveal完成出行動卡');
 
 // 選項面板編號即送
 ctx.S.optSheet = true; ctx.renderLayers();
-ok(els.layers.innerHTML.includes('點一項就送出') && els.layers.innerHTML.includes('<b>1</b>'), '選項面板編號即送');
+ok(els.layers.innerHTML.includes('點選一項即送出') && els.layers.innerHTML.includes('<b>1</b>'), '選項面板編號即送');
 ctx.S.optSheet = false;
 
 // 送出中：樂觀行動+載入+禁用
@@ -125,7 +125,7 @@ ok(els.layers.innerHTML.includes('角色卡') && els.layers.innerHTML.includes('
 ctx.S.panel = 'bag'; ctx.renderLayers();
 ok(els.layers.innerHTML.includes('背包卡') && els.layers.innerHTML.includes('丟掉'), '背包卡+丟掉掣');
 ctx.S.panel = 'reset'; ctx.S.resetFor = 'x'; ctx.renderLayers();
-ok(els.layers.innerHTML.includes('重置遊戲') && els.layers.innerHTML.includes('連序章一齊重置'), '重置確認面板');
+ok(els.layers.innerHTML.includes('重置遊戲') && els.layers.innerHTML.includes('連序章一併重置'), '重置確認面板');
 
 // 齒輪事務選單 / 送出掣 / 浮動掣美化
 ctx.render();
@@ -157,10 +157,10 @@ ok(!els.app.innerHTML.includes('世界觀') || els.app.innerHTML.includes('唔�
 ok(!els.app.innerHTML.includes('角色名錄') && !els.app.innerHTML.includes('主線三章'), '圖鑑無角色名錄/主線章節入口');
 ok(els.app.innerHTML.includes('<img src="/img/world/s01?v=3"') && els.app.innerHTML.includes('loading="lazy"') && els.app.innerHTML.includes('onerror'), '圖鑑卡有世界圖lazy載入+漸變fallback');
 ctx.S.detail = { world: ctx.S.worlds[0], completed: false }; ctx.S.view = 'detail'; ctx.render();
-ok(els.app.innerHTML.includes('唔喺圖鑑劇透') && !els.app.innerHTML.includes('秘密：'), '世界詳情無劇透內容');
+ok(!els.app.innerHTML.includes('劇透') && !els.app.innerHTML.includes('秘密：'), '世界詳情無劇透內容');
 // 自訂世界門檻提示
 ctx.S.view = 'custom'; ctx.render();
-ok(els.app.innerHTML.includes('未解鎖自訂世界') && els.app.innerHTML.includes('進階世界'), '自訂世界未解鎖顯示條件');
+ok(els.app.innerHTML.includes('自訂世界尚未開啟') && els.app.innerHTML.includes('進階世界'), '自訂世界尚未開啟顯示條件');
 // 本地自動存檔寫入（localStorage fallback）
 ctx.S.view = 'game';
 await ctx.saveLocalSnapshot();
@@ -173,21 +173,23 @@ ctx.S.view = 'game'; ctx.S.drawer = true; ctx.S.panel = null; ctx.renderLayers()
 ok(els.layers.innerHTML.includes('故事生成設定') && els.layers.innerHTML.includes('記憶卷'), '齒輪抽屜有故事生成設定+記憶卷');
 ctx.S.drawer = false; ctx.S.panel = 'storyset'; ctx.renderLayers();
 ok(els.layers.innerHTML.includes('短篇 · 約 500 字') && els.layers.innerHTML.includes('長篇 · 約 1000 字'), '設定面板短長二選一');
-ok(els.layers.innerHTML.includes('55–70') && els.layers.innerHTML.includes('85–110') &&
-   els.layers.innerHTML.includes('120 回合') && els.layers.innerHTML.includes('75 回合'), '設定面板成本估計寫明');
+ok(!els.layers.innerHTML.includes('Neurons') && !els.layers.innerHTML.includes('成本') &&
+   !els.layers.innerHTML.includes('55–70'), '設定面板無成本說明');
+ok(els.topbar.innerHTML.includes('額度'), '頂欄額度顯示保留');
 ctx.setStoryLen('long');
-ok(ctx.localStorage.store['hm_story_len'] === 'long' && els.layers.innerHTML.includes('長篇 · 約 1000 字 ✓ 使用中'), '切換長篇即時生效+localStorage');
+ok(ctx.localStorage.store['hm_story_len'] === 'long' && els.layers.innerHTML.includes('長篇 · 約 1000 字 ✓'), '切換長篇即時生效+localStorage');
 ctx.setStoryLen('short');
 ok(ctx.localStorage.store['hm_story_len'] === 'short', '切換返短篇');
 ctx.S.memoryData = { capsule: '身份：測試旅人\n技能：辨潮步Lv1',
   chapter_summaries: ['第1章：站穩碼頭'],
-  memory: { ledger: [{ id: 'm1', text: '答應阿婆唔再入霧港', tags: ['阿婆'], kind: '承諾', turn: 5, player: false },
-                     { id: 'm2', text: '唔好信銀面具人', tags: [], kind: '備忘', turn: 6, player: true }],
+  memory: { ledger: [{ id: 'm1', text: '答應阿婆不再進入霧港', tags: ['阿婆'], kind: '承諾', turn: 5, player: false },
+                     { id: 'm2', text: '不要相信銀面具人', tags: [], kind: '備忘', turn: 6, player: true }],
     segmentSummaries: [], pastWorlds: [{ id: 's02', name: '青嵐山門外', line: '青嵐山門外：主線十二章完成。' }] } };
 ctx.S.panel = 'memory'; ctx.renderLayers();
-ok(els.layers.innerHTML.includes('記憶帳本（2 / 120）') && els.layers.innerHTML.includes('答應阿婆唔再入霧港'), '記憶卷顯示帳本');
-ok(els.layers.innerHTML.includes('玩家備忘') && els.layers.innerHTML.includes('跨世界膠囊') &&
-   els.layers.innerHTML.includes('記 低') && els.layers.innerHTML.includes('刪除'), '記憶卷備忘/膠囊/加刪');
+ok(els.layers.innerHTML.includes('記憶帳本（2）') && els.layers.innerHTML.includes('答應阿婆不再進入霧港'), '記憶卷顯示帳本');
+ok(els.layers.innerHTML.includes('玩家備忘') && els.layers.innerHTML.includes('跨世界紀錄') &&
+   els.layers.innerHTML.includes('記 下') && els.layers.innerHTML.includes('刪除') &&
+   !els.layers.innerHTML.includes('分層') && !els.layers.innerHTML.includes('點記法'), '記憶卷備忘/紀錄/加刪，無設計說明');
 ok(els.layers.innerHTML.includes('走過的世界') && els.layers.innerHTML.includes('章節與段落摘要'), '記憶卷摘要+舊界');
 ctx.S.panel = null;
 
@@ -220,6 +222,36 @@ await new Promise(r => setTimeout(r, 650));
 ok(lastScroll === null, '逐段揭示期間唔自動捲動 ' + JSON.stringify(lastScroll) + ' stick=' + ctx.S.stickBottom + ' anchor=' + ctx.S.anchorTurn + ' scrollTurn=' + ctx.S.scrollTurn);
 ctx.revealAll();
 ok(lastScroll === null, '顯示全部唔跳底');
+
+// 齒輪選單底部：繁簡選擇 + 登出
+ctx.S.view = 'game'; ctx.S.drawer = true; ctx.S.panel = null; ctx.renderLayers();
+ok(els.layers.innerHTML.includes('繁體') && els.layers.innerHTML.includes('簡體') &&
+   els.layers.innerHTML.includes('登出'), '齒輪選單底部有繁簡選擇+登出');
+ok(els.layers.innerHTML.indexOf('登出') > els.layers.innerHTML.indexOf('重溫序章'), '登出在選單底部');
+// 繁簡轉換：對照表覆蓋、樣本句、還原、用戶輸入不轉
+ok(Object.keys(ctx.T2S).length >= 2500, '繁簡對照表>=2500字 (' + Object.keys(ctx.T2S).length + ')');
+ctx.scriptMode = 'hans';
+ok(ctx.conv('電子幻夢館，繁體中文測試，選擇世界與記憶') === '电子幻梦馆，繁体中文测试，选择世界与记忆', '繁轉簡樣本句');
+ctx.scriptMode = 'hant';
+ok(ctx.conv('電子幻夢館，繁體中文測試') === '電子幻夢館，繁體中文測試', '繁體模式不轉換（還原）');
+ctx.setScript('hans');
+ok(ctx.localStorage.store['hm_script'] === 'hans', '簡體選擇存localStorage');
+ctx.setScript('hant');
+ok(ctx.localStorage.store['hm_script'] === 'hant', '繁體還原存localStorage');
+// 教學無系統說明
+ctx.S.drawer = false; ctx.S.view = 'guide'; ctx.render();
+ok(!els.app.innerHTML.includes('Neurons') && !els.app.innerHTML.includes('額度') &&
+   !els.app.innerHTML.includes('分層') && !els.app.innerHTML.includes('Cloudflare'), '教學無系統/額度說明');
+// 介面無粵語口語字（繁簡對照表數據行除外）
+const uiText = HTML.split('\n').filter(l => !l.includes('T2S_PAIRS=')).join('\n');
+ok(!/[唔冇咗嘅啲俾揀撳喺佢哋嚟咁乜仲晒啦喇囉喎啩嘢嗰啱]/.test(uiText), '介面無粵語口語字');
+ok(!uiText.includes('Neurons') && !uiText.includes('成本估計'), '介面無Neurons/成本字眼（頂欄額度除外）');
+// 登出流程：確認後清cookie回登入畫面，本地存檔保留
+ctx.fetch = async () => ({ ok: true, json: async () => ({ ok: true }) });
+ctx.S.view = 'game';
+await ctx.logout();
+ok(ctx.S.view === 'login' && ctx.S.save === null, '登出回登入畫面');
+ok(!!ctx.localStorage.store['ddt:save:x'], '登出後本地存檔保留');
 
 console.log(fail ? `frontend FAIL (${fail})` : 'frontend ALL PASS');
 process.exit(fail ? 1 : 0);

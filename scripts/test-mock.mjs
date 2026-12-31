@@ -141,11 +141,12 @@ function aiResult(action) {
     base.items_add = [{ name: '粗繩', qty: 1, source: '拾取', rarity: '普通' }];
     base.deltas.money = 300;
   }
+  if (action.includes('CLICHE')) base.narrative = '他不禁怔住，眼中閃過一絲驚訝，嘴角微微上揚。空氣彷彿凝固，命運的齒輪開始轉動。值得一提的是，這一刻他明白了許多。' + '碼頭的風帶著鹹味，繩索在木樁上磨出細響。'.repeat(6);
   if (action.includes('NSFW')) base.narrative = '抱歉，我無法提供這類內容。作為AI，我不能描寫。兩人相視而笑，窗外月色正好，關係悄悄近了一步。';
   if (action.includes('MILESTONE')) { base.milestone = { chapter_complete: true, note: '目標達成' }; base.deltas.money = 300; }
   if (action.includes('MEMFACT')) {
-    base.memory_note = '阿婆喺碼頭等你返去食飯';
-    base.memory_delta = { ledger_add: [{ text: '答應阿婆唔再入霧港', tags: ['阿婆', '霧港'], kind: '承諾', imp: 4 }],
+    base.memory_note = '阿婆在碼頭等你回去吃飯';
+    base.memory_delta = { ledger_add: [{ text: '答應阿婆不再進入霧港', tags: ['阿婆', '霧港'], kind: '承諾', imp: 4 }],
       ledger_resolve: [], persona: '重情守諾', chapter_note: '' };
   }
   if (action.includes('MEMRESOLVE')) {
@@ -380,19 +381,34 @@ ok((await call('/api/profile')).j.profile.custom_unlocked === true, '舊規則�
   ok(globalThis.__lastPrompt.includes('900-1100') && globalThis.__lastMaxTokens === 1900, '長篇prompt字數900-1100+max_tokens1900');
   ok(tr.j.story_length === 'long', '長篇回合story_length=long');
   got = await call(`/api/saves/${saveId}`);
-  ok(got.j.turns.at(-1).consequences.join('').includes('正文') && got.j.turns.at(-1).consequences.join('').includes('長篇'), '後果清單記錄實際字數+長篇');
+  ok(!got.j.turns.at(-1).consequences.join('').includes('字（長篇）') && !got.j.turns.at(-1).consequences.join('').includes('Neurons'), '後果清單無技術數字');
   ok((await call('/api/profile/story-length', 'POST', { length: 'huge' })).status === 400, '非法長度被拒');
   await call('/api/profile/story-length', 'POST', { length: 'short' });
+  // 文筆指令 + 套話後處理
+  await call(`/api/saves/${saveId}/turn`, 'POST', { action: 'CLICHE 站在碼頭看潮水' });
+  ok(globalThis.__lastPrompt.includes('禁用AI套話') && globalThis.__lastPrompt.includes('展示而非告知') &&
+     globalThis.__lastPrompt.includes('不用粵語口語') && globalThis.__lastPrompt.includes('感官細節'), '文筆prompt含去AI味指令');
+  got = await call(`/api/saves/${saveId}`);
+  const narr = got.j.turns.at(-1).narrative;
+  ok(!/不禁|眼中閃過一絲|嘴角微微上揚|彷彿|命運的齒輪|值得一提的是|這一刻他明白了/.test(narr), '套話後處理清理正文');
+  // 額度用盡提示（書面語，保留額度講法，無技術數字）
+  const today = new Date().toISOString().slice(0, 10);
+  const urow = tables.usage.find(x => x.day === today);
+  const savedNeurons = urow ? urow.neurons : 0;
+  if (urow) urow.neurons = 8000; else tables.usage.push({ day: today, neurons: 8000, calls: 1 });
+  const quotaRes = await call(`/api/saves/${saveId}/turn`, 'POST', { action: '再走一步' });
+  ok(quotaRes.status === 429 && quotaRes.j.error.includes('額度') && !quotaRes.j.error.includes('Neurons'), '額度用盡提示書面語無技術數字');
+  tables.usage.find(x => x.day === today).neurons = savedNeurons;
 
   // memory_delta 合併去重 + 唔犯駁 prompt
   await call(`/api/saves/${saveId}/turn`, 'POST', { action: 'MEMFACT 去碼頭見阿婆' });
   await call(`/api/saves/${saveId}/turn`, 'POST', { action: 'MEMFACT 再去碼頭見阿婆' });
   let mem = (await call(`/api/saves/${saveId}/memory`)).j;
-  ok(mem.memory.ledger.filter(e => e.text === '答應阿婆唔再入霧港').length === 1, 'memory_delta帳本去重合併');
+  ok(mem.memory.ledger.filter(e => e.text === '答應阿婆不再進入霧港').length === 1, 'memory_delta帳本去重合併');
   ok(mem.memory.persona === '重情守諾', 'memory_delta persona入膠囊');
   ok(mem.capsule.includes('重情守諾') && mem.capsule.length <= 500, '跨世界膠囊<=500字');
   await call(`/api/saves/${saveId}/turn`, 'POST', { action: '去碼頭搵阿婆傾計' });
-  ok(globalThis.__lastPrompt.includes('唔犯駁鐵律') && globalThis.__lastPrompt.includes('答應阿婆唔再入霧港'), '檢索注入相關帳本+唔犯駁指令');
+  ok(globalThis.__lastPrompt.includes('不犯駁鐵律') && globalThis.__lastPrompt.includes('答應阿婆不再進入霧港'), '檢索注入相關帳本+不犯駁指令');
   await call(`/api/saves/${saveId}/turn`, 'POST', { action: 'MEMRESOLVE 霧港嘅約定已經了結' });
   mem = (await call(`/api/saves/${saveId}/memory`)).j;
   ok(!mem.memory.ledger.some(e => e.text.includes('霧港')), 'ledger_resolve移除已解伏筆/承諾');

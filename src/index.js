@@ -279,7 +279,7 @@ function buildMemoryContext(save, action, recent) {
     '- [' + e.kind + (e.player ? '·玩家備忘' : '') + '·第' + e.turn + '回合] ' + e.text
     + (e.tags.length ? '（' + e.tags.join('、') + '）' : '')).join('\n');
   let out = '【跨世界膠囊】\n' + capsule
-    + '\n【記憶帳本·已定事實（唔准更改或與之矛盾）】\n' + (ledgerText || '（尚無）')
+    + '\n【記憶帳本·已定事實（不可更改或與之矛盾）】\n' + (ledgerText || '（尚無）')
     + (chapterBits ? '\n【章節與段落摘要】' + chapterBits : '')
     + '\n【最近回合】\n' + (recentText || '（開局）');
   if (out.length > MEMORY_CTX_CAP) out = out.slice(0, MEMORY_CTX_CAP);
@@ -343,7 +343,7 @@ function openingScene(world, custom, name, state) {
   const ch = bible.mainline[0];
   const key = bible.characters.find(c => c.name === ch.keyCharacters[0]) || bible.characters[0];
   return {
-    narrative: `${name}來到${effWorld.name}，站在${bible.places[0].name}。${effWorld.hook}\n你身上沒有現成的本事，背包也是空的——在《電子幻夢館》，技能與道具不能預先設定，只能在故事裡學、賺、拾、受贈。這裡的規矩是：${effWorld.rule}而代價寫得很清楚：${effWorld.cost}\n主線第一章「${ch.title}」已經展開。附近有人留意到你，${key.name}（${key.role}）的目光在你身上停了一瞬。`,
+    narrative: `${name}來到${effWorld.name}，站在${bible.places[0].name}。${effWorld.hook}\n你身上沒有現成的本事，背包也是空的。這裡的規矩是：${effWorld.rule}而代價寫得很清楚：${effWorld.cost}\n主線第一章「${ch.title}」已經展開。附近有人留意到你，${key.name}（${key.role}）的目光在你身上停了一瞬。`,
     options: ['先觀察周圍，摸清規矩與危險', `上前向${key.name}打聽消息`, '留意能學藝、謀生或拾取器物的門路', '主動捲入眼前的事件，搶先手'] };
 }
 async function getSave(env, id) {
@@ -392,8 +392,16 @@ function buildPrompt(ctx, save, recent, action, arenaMode, storyLen) {
   const lenSpec = long
     ? '正文長篇約1000字（900-1100個中文字符，7-10段）：場景、對話、心理、轉折寫足，但不要注水重複'
     : '正文短篇約500字（450-550個中文字符，4-6段）：節奏明快，場景與對話精煉';
-  const sys = `你是《電子幻夢館》文字RPG的敘事與裁決引擎。用繁體中文書面語寫小說式正文，${lenSpec}，每回合推進劇情、留懸念。
-唔犯駁鐵律：下面【分層記憶】入面嘅帳本係已定事實清單——人名、關係、承諾、恩怨、物品持有與來歷、地點狀態、已發生事件、伏筆，一律唔准更改、唔准寫出同清單矛盾嘅情節；新情節必須同清單相容。唔肯定嘅細節就模糊帶過，唔好發明會同前文衝突嘅新設定。玩家備忘優先級最高。每回合用 memory_delta 更新記憶：新承諾、新恩怨、新伏筆、重要物品來歷、地點事實、已驗證世界規則，寫成60字內短句加標籤（人名/地點/關鍵詞）；伏筆或承諾已解就放入 ledger_resolve。memory_note 寫一句本回合最值得長期記住嘅事實。
+  const sys = `你是《電子幻夢館》文字RPG的敘事與裁決引擎。用繁體中文書面語寫小說式正文，${lenSpec}，每回合推進劇情、留懸念。敘事與對白一律書面語，不用粵語口語。
+【文筆】目標是讓人讀得有趣、有代入感，去除AI味：
+- 以玩家角色的視角與身體感受寫：他看見什麼、聽見什麼、手碰到什麼、聞到什麼、痛在哪裡。行動的後果要具體可感，不要抽象交代。
+- 用具體感官細節代替抽象形容：寫聲音、氣味、觸感、光線、溫度、重量，不寫「氣氛詭異」「場面震撼」這類空話。展示而非告知：不要寫「他很害怕」，寫他的手如何抖、話如何說不利索。
+- 對白要有潛台詞，人物各有說話方式（用詞、句長、口頭習慣、停頓），不要人人同一副腔調；對白要推動關係或資訊，不要寒暄注水。
+- 長短句交錯，段落有節奏：緊張處短句連發、留白；鋪陳處才用長句。每段都要推進情節、揭示資訊或改變處境，不原地抒情、不重複已知內容。
+- 禁用AI套話與陳詞：不禁、不由得、彷彿、宛如、猶如、值得一提的是、總而言之、眼中閃過一絲、嘴角微微上揚、嘴角勾起一抹、心頭一震、空氣彷彿凝固、命運的齒輪、這一刻他明白了、深吸一口氣、心中暗道、與此同時、就在這時、話音未落。想到這些詞時，改寫成具體動作或細節。
+- 不要排比三連，不要對仗工整的四字詞堆疊，不要總結式、說教式、感悟式收尾；結尾停在一個具體畫面、未說完的話或迫近的威脅上，把選擇留給玩家。
+- 選項要具體、有代價感與畫面感：寫明做什麼、冒什麼險、可能失去什麼；不要「繼續探索」「四處看看」「小心行事」這類空泛選項，四個選項方向要真正不同（進攻／交涉／迂迴／撤退或查探）。
+不犯駁鐵律：下面【分層記憶】中的帳本是已定事實清單——人名、關係、承諾、恩怨、物品持有與來歷、地點狀態、已發生事件、伏筆，一律不可更改、不可寫出與清單矛盾的情節；新情節必須與清單相容。不肯定的細節就模糊帶過，不要發明會與前文衝突的新設定。玩家備忘優先級最高。每回合用 memory_delta 更新記憶：新承諾、新恩怨、新伏筆、重要物品來歷、地點事實、已驗證世界規則，寫成60字內短句加標籤（人名/地點/關鍵詞）；伏筆或承諾已解就放入 ledger_resolve。memory_note 寫一句本回合最值得長期記住的事實。
 裁決原則：玩家寫得越具體（指出破綻、用現場物件、假話加暗算、運用已有技能物品）結果越好，可越階翻盤；空泛硬拚要付出代價。**粗體宣告**是玩家想達成的結果，按實力、處境、世界規則裁決：不合理的要求（無限刷錢、秒殺強敵、改寫世界規則、憑空獲得神器或神功、跳過主線章節、即刻完成世界）必須部分成功或失敗並附代價，絕不照單全收。
 世界聖經是權威的：重要角色與地點必須用給定的固定名字，不可改名或另創同名人物；新路人可以加，但重要劇情優先用名錄角色。狀態是權威的：錢、傷勢、物品、技能、關係不能與給定狀態矛盾，沒寫在背包的東西不能憑空使用，沒學過的技能不能施展。
 技能與道具只能在故事過程獲得：技能來源只限學藝/拜師/頓悟/傳承/實戰領悟，物品來源只限拾取/購買/打造/受贈/戰利品/交換，而且正文必須寫出獲得過程。玩家宣告「我學會神功/執到神器」本身不構成來源，沒有過程就不要授予。技能上限${SKILL_CAP}個、背包上限${BAG_CAP}格，滿了不要再授予，改在後果提示先忘記技能或丟掉物品。
@@ -426,10 +434,44 @@ function renameDisplay(text) {
   return String(text || '').replace(/夢氣/g, '血量').replace(/夢識/g, '氣脈')
     .replace(/仁德/g, '正義').replace(/戾氣/g, '暴力').replace(/隱秘/g, '隱密');
 }
+const CLICHE_RULES = [
+  [/眼中閃過一絲[^，。！？、\n]{0,8}/g, '眼神變了'],
+  [/嘴角勾起一抹[^，。！？、\n]{0,8}/g, '笑了笑'],
+  [/嘴角微微上揚/g, '笑了笑'],
+  [/空氣彷彿凝固(了)?/g, '四周靜了下來'],
+  [/命運的齒輪[^，。！？\n]{0,12}/g, ''],
+  [/這一刻[他她]明白了[^，。！？\n]{0,16}/g, ''],
+  [/心頭一震/g, '怔了一下'],
+  [/值得一提的是[，、]?/g, ''],
+  [/總而言之[，、]?/g, ''],
+  [/話音未落[，、]?/g, ''],
+  [/就在這時[，、]?/g, ''],
+  [/與此同時[，、]?/g, ''],
+  [/心中暗道/g, '心想'],
+  [/深吸一口氣[，、]?/g, ''],
+  [/不禁/g, ''],
+  [/不由得/g, ''],
+  [/彷彿/g, '好像'],
+  [/宛如/g, '像'],
+  [/猶如/g, '像'],
+];
+let clicheCleanedTotal = 0;
+function cleanCliches(text) {
+  let out = String(text || ''), hits = 0;
+  for (const [re, replacement] of CLICHE_RULES) {
+    out = out.replace(re, () => { hits++; return replacement; });
+  }
+  if (hits) {
+    clicheCleanedTotal += hits;
+    console.log('cliche-cleaned', hits, 'total', clicheCleanedTotal);
+    out = out.replace(/，。/g, '。').replace(/，，/g, '，').replace(/^，/gm, '');
+  }
+  return out;
+}
 function cleanNarrative(text) {
   const fade = '……燈火暗了下去，後來的事，只留在兩個人之間。';
-  return renameDisplay(String(text || '').split(/(?<=[。！？\n])/).map(seg =>
-    WARNING_RE.test(seg) ? fade : seg).join('').replace(/(……燈火暗了下去，後來的事，只留在兩個人之間。)+/g, fade));
+  return cleanCliches(renameDisplay(String(text || '').split(/(?<=[。！？\n])/).map(seg =>
+    WARNING_RE.test(seg) ? fade : seg).join('').replace(/(……燈火暗了下去，後來的事，只留在兩個人之間。)+/g, fade)));
 }
 function rarityCap(realm, danger) {
   if (realm >= 6 && danger >= 7) return 3;
@@ -467,7 +509,7 @@ function applyResult(state, r, arenaMode, ctx, realm) {
     const name = str(sk.name, 30);
     if (state.skills.find(s => s.name === name)) { r.consequences.push('技能「' + name + '」已經學過，熟練度提升'); continue; }
     if (!SKILL_SOURCES.includes(sk.source)) { r.consequences.push('未學成「' + name + '」：沒有學藝／拜師／頓悟等過程，宣告本身不構成來源'); continue; }
-    if (state.skills.length >= SKILL_CAP) { r.consequences.push('技能已滿（' + SKILL_CAP + '個），先到角色卡忘記一個技能，先學到「' + name + '」'); continue; }
+    if (state.skills.length >= SKILL_CAP) { r.consequences.push('技能已滿（' + SKILL_CAP + '個），先到角色卡忘記一個技能，才學得到「' + name + '」'); continue; }
     const ri = RARITIES.indexOf(sk.rarity);
     if (ri > cap) { r.consequences.push('未學成「' + name + '」：' + sk.rarity + '級技能超出當前境界與此界危險度所能承載'); continue; }
     state.skills.push({ name, level: 1, proficiency: 0, source: sk.source,
@@ -492,7 +534,7 @@ function applyResult(state, r, arenaMode, ctx, realm) {
     if (!ITEM_SOURCES.includes(it.source)) { r.consequences.push('未得到「' + name + '」：沒有拾取／購買／打造／受贈等過程'); continue; }
     const ri = RARITIES.indexOf(it.rarity);
     if (ri > cap && !ex) { r.consequences.push('未得到「' + name + '」：' + it.rarity + '級物品超出當前境界與此界危險度所能承載'); continue; }
-    if (!ex && state.items.length >= BAG_CAP) { r.consequences.push('背包已滿（' + BAG_CAP + '格），先到背包卡丟掉物品，先裝得下「' + name + '」'); continue; }
+    if (!ex && state.items.length >= BAG_CAP) { r.consequences.push('背包已滿（' + BAG_CAP + '格），先到背包卡丟掉物品，才裝得下「' + name + '」'); continue; }
     if (ex) ex.qty = (ex.qty || 1) + clamp(Math.round(num(it.qty, 1)), 1, 20);
     else state.items.push({ name, qty: clamp(Math.round(num(it.qty, 1)), 1, 20), slot: str(it.slot, 10),
       rarity: ri >= 0 ? it.rarity : '普通', source: it.source });
@@ -546,7 +588,7 @@ function applyResult(state, r, arenaMode, ctx, realm) {
     state.injury = '重傷昏迷';
     state.location = '私人界域';
     state.arena = state.arena?.active ? { ...state.arena, active: false, won: false } : state.arena;
-    r.consequences.push('血量歸零，你昏迷過去，在私人界域醒來（血量回復四分一，氣脈回復一半）');
+    r.consequences.push('血量歸零，你昏迷過去，在私人界域醒來（血量回復四分之一，氣脈回復一半）');
     state.options = ['在私人界域休息療傷', '檢查傷勢與背包', '回想昏迷前發生了什麼', '勉強起身，重新出發'];
   }
   return state;
@@ -581,7 +623,7 @@ function applyMilestone(state, r, ctx) {
 }
 async function aiTurn(env, save, action, arenaMode, excludeN) {
   const usage = await getUsage(env);
-  if (usage.neurons >= usage.cap) throw Object.assign(new Error('今日遊戲額度已用完（' + usage.cap + ' Neurons），08:00 HKT 重置。非 AI 功能照用。'), { status: 429 });
+  if (usage.neurons >= usage.cap) throw Object.assign(new Error('今日額度已用完，夢境暫時沉睡，明早八時再來。其餘功能照常可用。'), { status: 429 });
   const ctx = await worldContext(env, save, action);
   const recent = (await env.DB.prepare('SELECT action, narrative FROM turns WHERE save_id=? AND n<>? ORDER BY n DESC LIMIT 3').bind(save.id, excludeN ?? -1).all()).results.reverse();
   const storyLen = save.storyLength === 'long' ? 'long' : 'short';
@@ -605,7 +647,7 @@ async function aiTurn(env, save, action, arenaMode, excludeN) {
     if (result && (!result.narrative || String(result.narrative).length < 20)) result = null;
   }
   await addUsage(env, totalNeurons);
-  if (!result) throw Object.assign(new Error('AI 回合失敗，請再試一次。'), { status: 502 });
+  if (!result) throw Object.assign(new Error('夢境一時散亂，請再試一次。'), { status: 502 });
   return { result, neurons: totalNeurons, ctx, storyLen };
 }
 async function recordTurn(env, save, action, narrative, check, consequences) {
@@ -634,16 +676,15 @@ async function doAiTurn(env, save, action, arenaMode, excludeN) {
       starter: !!w?.starter, custom: isCustom,
       advanced_unlocked: prof.advanced_unlocked, custom_unlocked: prof.custom_unlocked };
     result.consequences.push(isCustom
-      ? '自訂世界主線十二章完成，紀錄已寫入你的角色'
+      ? '自訂世界主線十二章完成'
       : completed.starter
-        ? '起始世界完成，進階幻夢世界已經解鎖，可以跨界前往；完成一個進階世界後，再解鎖自訂世界'
-        : '進階世界完成，自訂世界已經解鎖：可以輸入簡短世界觀生成自己的幻夢，亦可以匯入其他玩家的自訂世界');
+        ? '起始世界完成，進階幻夢世界已經開啟，可以跨界前往；完成一個進階世界後，再開啟自訂世界'
+        : '進階世界完成，自訂世界已經開啟：可以輸入簡短世界觀生成自己的幻夢，亦可以匯入其他玩家的自訂世界');
   }
   if (event?.type === 'world_completed') archiveWorldLine(save.state, event.worldId, ctx.name);
   applyMemoryDelta(save.state, result, save.turn_count + 1);
   if (result.memory_note) save.summary = ((save.summary || '') + ' ' + str(result.memory_note, 200)).slice(-1600);
   const narrativeChars = String(result.narrative || '').replace(/\s/g, '').length;
-  result.consequences.push('正文 ' + narrativeChars + ' 字（' + (storyLen === 'long' ? '長篇' : '短篇') + '）');
   return { result, neurons, completed, story_length: storyLen, narrative_chars: narrativeChars };
 }
 
@@ -662,20 +703,20 @@ function dreamworldPayload(c, author) {
 function validateDreamworld(input) {
   let obj = input;
   if (typeof input === 'string') {
-    if (input.length > 30000) throw Object.assign(new Error('匯入碼太大（上限 30KB）。'), { status: 413 });
+    if (input.length > 30000) throw Object.assign(new Error('匯入碼太大。'), { status: 413 });
     try { obj = JSON.parse(input); }
     catch {
       try {
         const b64 = input.trim().replace(/-/g, '+').replace(/_/g, '/');
         const bin = atob(b64.padEnd(Math.ceil(b64.length / 4) * 4, '='));
         obj = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, ch => ch.charCodeAt(0))));
-      } catch { throw Object.assign(new Error('匯入碼格式唔啱，唔係有效的自訂幻夢。'), { status: 400 }); }
+      } catch { throw Object.assign(new Error('匯入碼格式不正確，不是有效的自訂幻夢。'), { status: 400 }); }
     }
   }
   const raw = JSON.stringify(obj || {});
-  if (raw.length > 20000) throw Object.assign(new Error('自訂世界檔案太大（上限 20KB）。'), { status: 413 });
+  if (raw.length > 20000) throw Object.assign(new Error('自訂世界檔案太大。'), { status: 413 });
   if (!obj || obj.format !== 'ddt-dreamworld' || obj.version !== 1)
-    throw Object.assign(new Error('格式唔啱：需要 .dreamworld 檔（format=ddt-dreamworld, version=1）。'), { status: 400 });
+    throw Object.assign(new Error('格式不正確：需要 .dreamworld 檔。'), { status: 400 });
   const name = str(obj.name, 40).trim();
   const brief = str(obj.brief, 500).trim();
   const genre = str(obj.genre || '其他', 20).trim() || '其他';
@@ -803,7 +844,7 @@ export default {
       if (path === '/api/profile' && req.method === 'GET') return json({ profile: await getProfile(env) });
       if (path === '/api/profile/story-length' && req.method === 'POST') {
         const len = body.length === 'long' ? 'long' : body.length === 'short' ? 'short' : null;
-        if (!len) return err('故事長度只可以揀短篇（約500字）或長篇（約1000字）。');
+        if (!len) return err('故事長度只可選短篇（約500字）或長篇（約1000字）。');
         await env.DB.prepare("INSERT INTO profile(id,story_length) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET story_length=excluded.story_length")
           .bind(len).run();
         return json({ ok: true, story_length: len });
@@ -811,8 +852,8 @@ export default {
       if (path === '/api/profile/prologue' && req.method === 'POST') {
         const name = str(body.name, 20).trim();
         const gender = ['男','女','不透露'].includes(body.gender) ? body.gender : '';
-        if (!name) return err('夢中名字唔可以空白。');
-        if (!gender) return err('揀一個夢中形相先。');
+        if (!name) return err('夢中名字不可空白。');
+        if (!gender) return err('請先選一個夢中形相。');
         await env.DB.prepare('INSERT INTO profile(id,name,gender,prologue_done_at) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, gender=excluded.gender, prologue_done_at=excluded.prologue_done_at')
           .bind(name, gender, Date.now()).run();
         return json({ ok: true, profile: { name, gender } });
@@ -833,12 +874,12 @@ export default {
         const world = body.world_id ? WORLDS.find(w => w.id === body.world_id) : null;
         let custom = null;
         if (body.custom_world_id) custom = await env.DB.prepare('SELECT * FROM custom_worlds WHERE id=?').bind(body.custom_world_id).first();
-        if (!world && !custom) return err('揀一個世界先。');
+        if (!world && !custom) return err('請先選一個世界。');
         const prof = await getProfile(env);
         if (custom && !prof.custom_unlocked)
-          return err('未解鎖自訂世界：完成至少一個進階世界主線十二章，先可以創造、匯入同遊玩自訂世界。', 403);
+          return err('自訂世界尚未開啟：完成至少一個進階世界主線十二章，才可創造、匯入與遊玩自訂世界。', 403);
         if (!custom && !prof.advanced_unlocked && !(world && world.starter))
-          return err('未解鎖進階幻夢世界：第一次遊戲必須先由 14 個起始世界開始，至少完成一個起始世界主線十二章，先可以進入進階世界。', 403);
+          return err('進階世界尚未開啟：第一次遊戲必須先由 14 個起始世界開始，至少完成一個起始世界主線十二章，才可進入進階世界。', 403);
         const names = ['沈行舟','陸青禾','顧長風','蘇晚晴','謝無咎','林照夜'];
         const charName = str(body.char_name, 20).trim() || prof.name || names[Math.floor(Math.random() * names.length)];
         const gender = ['男','女','不透露'].includes(body.gender) ? body.gender : (prof.gender || '不透露');
@@ -847,10 +888,10 @@ export default {
       }
       if (path === '/api/saves/import' && req.method === 'POST') {
         const raw = JSON.stringify(body.payload || {});
-        if (raw.length > 2 * 1024 * 1024) return err('存檔檔案太大（上限 2MB）。', 413);
+        if (raw.length > 2 * 1024 * 1024) return err('存檔檔案太大。', 413);
         const pl = body.payload;
         if (!pl || pl.format !== 'ddt-save' || pl.version !== 1 || !pl.save || !pl.save.state)
-          return err('存檔格式唔啱：需要 .ddt-save 檔（format=ddt-save, version=1）。');
+          return err('存檔格式不正確：需要 .ddt-save 檔。');
         const prof = await getProfile(env);
         // 合併 profile 進度（只加唔減）
         const importedCompleted = (pl.profile?.completed_worlds || []).filter(id => WORLDS.some(w => w.id === id));
@@ -884,7 +925,7 @@ export default {
         let targetId = str(body.overwrite_id, 60);
         if (targetId) {
           const exSave = await env.DB.prepare('SELECT id FROM saves WHERE id=?').bind(targetId).first();
-          if (!exSave) return err('要覆蓋嘅存檔不存在。', 404);
+          if (!exSave) return err('要覆蓋的存檔不存在。', 404);
           await env.DB.batch([
             env.DB.prepare('DELETE FROM turns WHERE save_id=?').bind(targetId),
             env.DB.prepare('DELETE FROM bookmarks WHERE save_id=?').bind(targetId),
@@ -963,7 +1004,7 @@ export default {
           if (body.world_id && !world) return err('世界不存在。', 404);
           if (!world) world = pickRandomStarter([prof.last_world_id, save.state.worldId].filter(Boolean));
           if (!prof.advanced_unlocked && !world.starter)
-            return err('未解鎖進階幻夢世界：重置都要先由起始世界開始，完成一個起始世界十二章先解鎖進階。', 403);
+            return err('進階世界尚未開啟：重置也要先由起始世界開始，完成一個起始世界十二章，進階世界才會開啟。', 403);
           const state = initialState(world, null);
           const open = openingScene(world, null, save.char_name, state);
           state.options = open.options;
@@ -983,7 +1024,7 @@ export default {
           const name = str(body.name, 30);
           const before = save.state.skills.length;
           save.state.skills = save.state.skills.filter(s => s.name !== name);
-          if (save.state.skills.length === before) return err('搵唔到呢個技能。', 404);
+          if (save.state.skills.length === before) return err('找不到這個技能。', 404);
           delete save.state.train[name];
           await env.DB.prepare('UPDATE saves SET state_json=?, updated_at=? WHERE id=?')
             .bind(JSON.stringify(save.state), Date.now(), save.id).run();
@@ -992,7 +1033,7 @@ export default {
         if (sub === '/items/drop' && req.method === 'POST') {
           const name = str(body.name, 40);
           const ex = save.state.items.find(i => i.name === name);
-          if (!ex) return err('背包冇呢件物品。', 404);
+          if (!ex) return err('背包裡沒有這件物品。', 404);
           const qty = body.qty === 'all' ? ex.qty : clamp(Math.round(num(body.qty, 1)), 1, ex.qty);
           ex.qty -= qty;
           if (ex.qty <= 0) save.state.items = save.state.items.filter(i => i !== ex);
@@ -1007,7 +1048,7 @@ export default {
         }
         if (sub === '/memory/add' && req.method === 'POST') {
           const text = str(body.text, 60).trim();
-          if (!text) return err('備忘唔可以空白（60字內）。');
+          if (!text) return err('備忘不可空白（60字內）。');
           addLedger(save.state, { text, kind: '備忘', imp: 5, player: true,
             tags: (Array.isArray(body.tags) ? body.tags : []).slice(0, 4) }, save.turn_count);
           await env.DB.prepare('UPDATE saves SET state_json=?, updated_at=? WHERE id=?')
@@ -1018,14 +1059,14 @@ export default {
           const id = str(body.id, 24);
           const before = save.state.memory.ledger.length;
           save.state.memory.ledger = save.state.memory.ledger.filter(e => e.id !== id);
-          if (save.state.memory.ledger.length === before) return err('搵唔到呢條記憶。', 404);
+          if (save.state.memory.ledger.length === before) return err('找不到這一條記憶。', 404);
           await env.DB.prepare('UPDATE saves SET state_json=?, updated_at=? WHERE id=?')
             .bind(JSON.stringify(save.state), Date.now(), save.id).run();
           return json({ ok: true, memory: save.state.memory });
         }
         if (sub === '/turn' && req.method === 'POST') {
           const action = str(body.action, 500).trim();
-          if (!action) return err('行動唔可以空白。');
+          if (!action) return err('行動不可空白。');
           const arenaMode = !!(body.arena && save.state.arena?.active);
           const { result, neurons, completed, story_length, narrative_chars } = await doAiTurn(env, save, action, arenaMode);
           await recordTurn(env, save, action, str(result.narrative, 4000), result.check || {},
@@ -1036,7 +1077,7 @@ export default {
           if (save.turn_count < 1) return err('未有回合可以回滾。');
           const last = await env.DB.prepare('SELECT * FROM turns WHERE save_id=? AND n=?').bind(save.id, save.turn_count).first();
           const prev = await env.DB.prepare('SELECT * FROM turns WHERE save_id=? AND n=?').bind(save.id, save.turn_count - 1).first();
-          if (!last || !prev) return err('搵唔到上一回合狀態。');
+          if (!last || !prev) return err('找不到上一回合狀態。');
           await env.DB.batch([
             env.DB.prepare('DELETE FROM turns WHERE save_id=? AND n=?').bind(save.id, save.turn_count),
             env.DB.prepare('UPDATE saves SET state_json=?, turn_count=?, updated_at=? WHERE id=?')
@@ -1048,7 +1089,7 @@ export default {
           if (save.turn_count < 1) return err('未有回合可以重新生成。');
           const last = await env.DB.prepare('SELECT * FROM turns WHERE save_id=? AND n=?').bind(save.id, save.turn_count).first();
           const prev = await env.DB.prepare('SELECT * FROM turns WHERE save_id=? AND n=?').bind(save.id, save.turn_count - 1).first();
-          if (!last || !prev || !last.action) return err('搵唔到上一回合。');
+          if (!last || !prev || !last.action) return err('找不到上一回合。');
           const arenaMode = !!(JSON.parse(prev.state_json).arena?.active);
           save.state = migrateState(JSON.parse(prev.state_json), save.world_id);
           save.turn_count = save.turn_count - 1;
@@ -1063,10 +1104,10 @@ export default {
           if (!target) return err('世界不存在。', 404);
           const prof = await getProfile(env);
           if (!prof.advanced_unlocked && !target.starter)
-            return err('未解鎖進階幻夢世界：至少完成一個起始世界主線十二章，先可以跨界去進階世界。', 403);
-          if (save.state.worldId === target.id) return err('你已經喺呢個世界。');
+            return err('進階世界尚未開啟：至少完成一個起始世界主線十二章，才可跨界前往進階世界。', 403);
+          if (save.state.worldId === target.id) return err('你已經在這個世界。');
           const fare = 20 + target.danger * 5;
-          if (save.state.money < fare) return err(`船資要 ${fare} 界幣，你得 ${save.state.money}。先喺故事接委託賺錢。`);
+          if (save.state.money < fare) return err(`船資需要 ${fare} 界幣，你只有 ${save.state.money}。先在故事裡接委託賺錢。`);
           save.state.money -= fare;
           archiveWorldLine(save.state, save.state.worldId || save.custom_world_id, save.world_name);
           save.state.worldId = target.id;
@@ -1078,9 +1119,9 @@ export default {
             done: prof.completed_worlds.includes(target.id), version: 12 };
           save.state.chapterSummaries = [];
           for (const r of target.rep) if (!(r in save.state.reputation)) save.state.reputation[r] = 0;
-          save.state.options = ['先摸清呢界嘅規矩', '找本地人打聽消息', '找地方落腳休整', '主動捲入眼前事件'];
+          save.state.options = ['先摸清此界的規矩', '找本地人打聽消息', '找地方落腳休整', '主動捲入眼前事件'];
           const ch = bible.mainline[0];
-          const narrative = `跨界門在身後合上，${save.char_name}踏入${target.name}（${target.domain}），站在${bible.places[0].name}。${target.hook}\n你學過的技能、背包裡的物品、同伴與恩怨都還在——入界不能重新設定本事，只能帶著一路走來的自己。這裡的規矩要重新適應：${target.rule}\n主線第一章「${ch.title}」展開。`;
+          const narrative = `跨界門在身後合上，${save.char_name}踏入${target.name}（${target.domain}），站在${bible.places[0].name}。${target.hook}\n你學過的技能、背包裡的物品、同伴與恩怨都還在。這裡的規矩要重新適應：${target.rule}\n主線第一章「${ch.title}」展開。`;
           await recordTurn(env, save, `跨界前往${target.name}（船資 ${fare} 界幣）`, narrative, {},
             [`船資 -${fare} 界幣`, '已學技能、背包物品、同伴、恩怨全部保留']);
           await env.DB.prepare('UPDATE saves SET world_id=?, custom_world_id=NULL WHERE id=?').bind(target.id, save.id).run();
@@ -1092,7 +1133,7 @@ export default {
           if (body.kind === 'rest') { const heal = Math.round(st.maxhp * 0.4); st.hp = clamp(st.hp + heal, 0, st.maxhp); const mpHeal = Math.round(st.maxmp * 0.6); st.mp = clamp(st.mp + mpHeal, 0, st.maxmp); if (st.hp > st.maxhp * 0.7) st.injury = ''; message = `休息療傷，血量 +${heal}（${st.hp}/${st.maxhp}），氣脈 +${mpHeal}（${st.mp}/${st.maxmp}）。`; }
           else if (body.kind === 'train') {
             const sk = st.skills.find(s => s.name === body.skill) || st.skills[0];
-            if (!sk) return err('未有技能可演武。先喺故事入面學藝。');
+            if (!sk) return err('尚無技能可演武。先在故事裡學藝。');
             if (st.mp < 10) return err('氣脈不足（要 10），先休息回復。');
             st.mp -= 10;
             sk.proficiency = (sk.proficiency || 0) + 34;
@@ -1103,7 +1144,7 @@ export default {
           return json({ ok: true, message, state: st });
         }
         if (sub === '/arena/start' && req.method === 'POST') {
-          if (save.state.arena?.active) return err('已經喺擂台上面。');
+          if (save.state.arena?.active) return err('已經在擂台上面。');
           const power = save.realm + Math.floor(Math.random() * 2);
           const names = ['鐵臂羅漢','快劍阿七','毒掌娘子','摔跤王巴圖','影子拳手','老鏢師韓鐵'];
           const name = names[Math.floor(Math.random() * names.length)];
@@ -1136,13 +1177,13 @@ export default {
         if (sub === '/travel-custom' && req.method === 'POST') {
           const prof = await getProfile(env);
           if (!prof.custom_unlocked)
-            return err('未解鎖自訂世界：完成至少一個進階世界主線十二章，先可以去自訂世界。', 403);
+            return err('自訂世界尚未開啟：完成至少一個進階世界主線十二章，才可前往自訂世界。', 403);
           const c = await env.DB.prepare('SELECT * FROM custom_worlds WHERE id=?').bind(str(body.custom_world_id, 60)).first();
           if (!c) return err('自訂世界不存在。', 404);
-          if (save.custom_world_id === c.id) return err('你已經喺呢個自訂世界。');
+          if (save.custom_world_id === c.id) return err('你已經在這個自訂世界。');
           const { world: eff, bible } = getCustomBible(c);
           const fare = 20 + eff.danger * 5;
-          if (save.state.money < fare) return err(`船資要 ${fare} 界幣，你得 ${save.state.money}。先喺故事接委託賺錢。`);
+          if (save.state.money < fare) return err(`船資需要 ${fare} 界幣，你只有 ${save.state.money}。先在故事裡接委託賺錢。`);
           save.state.money -= fare;
           archiveWorldLine(save.state, save.state.worldId || save.custom_world_id, save.world_name);
           save.state.worldId = null;
@@ -1152,7 +1193,7 @@ export default {
           save.state.arena = null;
           save.state.chapter = { worldId: c.id, idx: 1, turnsInWorld: 0, turnsInChapter: 0, done: false, version: 12 };
           save.state.chapterSummaries = [];
-          save.state.options = ['先摸清呢界嘅規矩', '找本地人打聽消息', '找地方落腳休整', '主動捲入眼前事件'];
+          save.state.options = ['先摸清此界的規矩', '找本地人打聽消息', '找地方落腳休整', '主動捲入眼前事件'];
           const narrative = `跨界門在身後合上，${save.char_name}踏入自訂幻夢「${c.name}」，站在${bible.places[0].name}。${eff.hook}\n你學過的技能、背包裡的物品、同伴與恩怨都還在。這裡的規矩要重新適應：${eff.rule}\n主線第一章「${bible.mainline[0].title}」展開。`;
           await recordTurn(env, save, `跨界前往自訂世界「${c.name}」（船資 ${fare} 界幣）`, narrative, {},
             [`船資 -${fare} 界幣`, '已學技能、背包物品、同伴、恩怨全部保留']);
@@ -1181,7 +1222,7 @@ export default {
       if (path === '/api/custom-worlds/import' && req.method === 'POST') {
         const prof = await getProfile(env);
         if (!prof.custom_unlocked)
-          return err('未解鎖自訂世界：完成至少一個進階世界主線十二章，先可以匯入同遊玩自訂世界。', 403);
+          return err('自訂世界尚未開啟：完成至少一個進階世界主線十二章，才可匯入與遊玩自訂世界。', 403);
         const v = validateDreamworld(body.payload ?? body.code ?? '');
         const ex = await env.DB.prepare('SELECT * FROM custom_worlds WHERE seed=?').bind(v.seed).first();
         if (ex) return json({ ok: true, id: ex.id, existed: true, name: ex.name });
@@ -1204,7 +1245,7 @@ export default {
       if (path === '/api/custom-worlds' && req.method === 'POST') {
         const prof = await getProfile(env);
         if (!prof.custom_unlocked)
-          return err('未解鎖自訂世界：完成至少一個進階世界主線十二章，先可以創造自訂世界。', 403);
+          return err('自訂世界尚未開啟：完成至少一個進階世界主線十二章，才可創造自訂世界。', 403);
         const name = str(body.name, 40).trim();
         const brief = str(body.brief ?? body.doc, 500).trim();
         const genre = str(body.genre || '其他', 20).trim() || '其他';
@@ -1225,7 +1266,7 @@ export default {
         await env.DB.prepare('DELETE FROM custom_worlds WHERE id=?').bind(mCustom[1]).run();
         return json({ ok: true });
       }
-      return err('找不到呢個接口。', 404);
+      return err('找不到這個入口。', 404);
     } catch (e) {
       return err(e.message || '伺服器錯誤', e.status || 500);
     }

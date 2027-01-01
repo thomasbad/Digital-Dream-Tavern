@@ -172,8 +172,12 @@ async function readJsonBody(req, cap) {
 let schemaReady = false, schemaPromise = null;
 async function ensureSchema(env) {
   if (schemaReady) return;
-  // 平行冷啟動只跑一次 DDL，唔好 N 個請求各跑 25 句
-  if (!schemaPromise) schemaPromise = doEnsureSchema(env).catch(e => { schemaPromise = null; throw e; });
+  // 平行冷啟動只跑一次 DDL，唔好 N 個請求各跑 25 句。
+  // D1 偶發故障重試一次：唔好一次 transient 就令登入頁變 Error 1101。
+  if (!schemaPromise) schemaPromise = (async () => {
+    try { await doEnsureSchema(env); }
+    catch { await new Promise(r => setTimeout(r, 300)); await doEnsureSchema(env); }
+  })().catch(e => { schemaPromise = null; throw e; });
   return schemaPromise;
 }
 async function doEnsureSchema(env) {
@@ -1898,13 +1902,13 @@ const oauthCookie = (name, value, maxAge) =>
 // state 只存玩家瀏覽器 cookie（加密、15 分鐘）；登入 session 亦只存玩家瀏覽器。
 const OAUTH_STATE_TTL = 900000;
 const OAUTH_ABS_TTL = 30 * 86400000; // 登入絕對到期 30 日，refresh 唔延長
-function oauthErrorPage(msg, code) {
+function oauthErrorPage(msg, code, status = 400) {
   if (code) msg += '（錯誤碼 ' + code + '）';
   return new Response('<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
     + '<title>電子幻夢館</title><link rel="stylesheet" href="/assets/app.css">'
     + '<body class="oauthErrPage"><h1>登入未完成</h1><p>' + msg + '</p>'
     + '<p><a href="/">返回登入頁</a></p></body></html>',
-    { status: 400, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...SEC_HEADERS } });
+    { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...SEC_HEADERS } });
 }
 async function oauthTokenRequest(env, params) {
   let res;
@@ -2218,8 +2222,7 @@ async function versionedPage(req, key, html, assetPaths) {
     'cache-control': 'private, max-age=0, must-revalidate' } });
 }
 
-export default {
-  async fetch(req, env) {
+async function fetchInner(req, env) {
     const url = new URL(req.url);
     const path = url.pathname;
     const asset = Object.hasOwn(ASSET_TEXT, path)
@@ -2266,7 +2269,7 @@ export default {
       await ensureSchema(env);
       if (!(await checkRate(env, 'oauth-login:' + clientIp(req), 30, 60000)))
         return oauthErrorPage('嘗試太頻密，請稍後再試。', 'OAUTH-RATE');
-      if (!env.OAUTH_CLIENT_SECRET)
+      if (!env.OAUTH_CLIENT_SECRET || !env.SESSION_SECRET)
         return oauthErrorPage('Cloudflare 登入尚未完成設定（伺服器未加入 OAuth secret）。請先使用自定 API 或館主入口，稍後再試。');
       const state = randToken(), verifier = randToken();
       const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
@@ -2283,7 +2286,7 @@ export default {
       await ensureSchema(env);
       if (!(await checkRate(env, 'oauth-callback:' + clientIp(req), 30, 60000)))
         return oauthErrorPage('嘗試太頻密，請稍後再試。', 'OAUTH-RATE');
-      if (!env.OAUTH_CLIENT_SECRET)
+      if (!env.OAUTH_CLIENT_SECRET || !env.SESSION_SECRET)
         return oauthErrorPage('Cloudflare 登入尚未完成設定（伺服器未加入 OAuth secret）。請先使用自定 API 或館主入口，稍後再試。');
       const code = url.searchParams.get('code') || '';
       const stateParam = url.searchParams.get('state') || '';
@@ -3009,6 +3012,29 @@ export default {
       return json(code ? { error: msg, code } : { error: msg }, st);
     } finally {
       if (heldSaveLock) await saveTurnUnlock(env, heldSaveLock).catch(() => {});
+    }
+}
+export default {
+  // 全域兜底：任何未捕捉例外都唔可以變 Cloudflare Error 1101 白頁；
+  // 登入路徑回友善錯誤頁（可返回重試），API 回 JSON，一般頁回重載頁。
+  async fetch(req, env) {
+    try { return await fetchInner(req, env); }
+    catch (e) {
+      let path = '';
+      try { path = new URL(req.url).pathname; } catch {}
+      console.error(JSON.stringify({ event: 'uncaught', path, name: e?.name || 'Error',
+        message: String(e?.message || '').slice(0, 200) }));
+      if (path.startsWith('/oauth/'))
+        return oauthErrorPage('登入時伺服器一時出錯，請返回登入頁重新登入。', 'OAUTH-EXCEPTION', 500);
+      if (path.startsWith('/api/'))
+        return json({ error: '伺服器錯誤，請稍後再試。', code: 'INTERNAL' }, 500);
+      return new Response('<!doctype html><html lang="zh-Hant"><meta charset="utf-8">'
+        + '<meta name="viewport" content="width=device-width,initial-scale=1"><title>電子幻夢館</title>'
+        + '<link rel="stylesheet" href="/assets/app.css"><body class="oauthErrPage">'
+        + '<h1>夢境一時散亂</h1><p>伺服器一時出錯，請重新載入。</p>'
+        + '<p><a href="/">重新載入</a></p></body></html>',
+        { status: 500, headers: { 'content-type': 'text/html; charset=utf-8',
+          'cache-control': 'no-store', ...SEC_HEADERS } });
     }
   },
 };

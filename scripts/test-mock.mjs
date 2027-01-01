@@ -805,8 +805,8 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
   ok(badAcct.status === 400, 'BYOK Account ID格式錯誤400');
   const verRes = await worker.fetch(new Request('https://x/api/version'), env);
   const verJson = await verRes.json();
-  ok(verRes.status === 200 && verJson.version === '1.3.14'
-     && (verRes.headers.get('cache-control') || '').includes('no-store'), '公開版本端點v1.3.14 no-store');
+  ok(verRes.status === 200 && verJson.version === '1.3.15'
+     && (verRes.headers.get('cache-control') || '').includes('no-store'), '公開版本端點v1.3.15 no-store');
   const pubWorlds = await worker.fetch(new Request('https://x/api/public/worlds'), env);
   const pubJson = await pubWorlds.json();
   ok(pubWorlds.status === 200 && pubJson.count === 95 && !JSON.stringify(pubJson).includes('mainline'),
@@ -867,6 +867,11 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
   const envNoSecret = { ...env }; delete envNoSecret.OAUTH_CLIENT_SECRET;
   const noSecret = await worker.fetch(new Request('https://play.dreamtavern.party/oauth/login'), envNoSecret);
   ok(noSecret.status === 400 && (await noSecret.text()).includes('尚未完成設定'), 'OAuth secret未設定友善錯誤頁');
+  const envNoSession = { ...env, OAUTH_CLIENT_SECRET: 'test-secret' }; delete envNoSession.SESSION_SECRET;
+  const noSession = await worker.fetch(new Request('https://play.dreamtavern.party/oauth/login'), envNoSession);
+  ok(noSession.status === 400 && (await noSession.text()).includes('尚未完成設定'), 'SESSION_SECRET缺失登入友善錯誤頁唔拋例外');
+  const uncaught = await worker.fetch({ url: '::bad-url', method: 'GET', headers: new Headers() }, env);
+  ok(uncaught.status === 500 && (await uncaught.text()).includes('重新載入'), '全域兜底：未捕捉例外回500頁唔變Error 1101');
   const envOauth = { ...env, OAUTH_CLIENT_SECRET: 'test-secret' };
   const loginRes = await worker.fetch(new Request('https://play.dreamtavern.party/oauth/login'), envOauth);
   const loc = new URL(loginRes.headers.get('location'));

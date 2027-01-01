@@ -79,7 +79,9 @@ def main():
     bindings.push({type:'secret_text', name:'GAME_PIN', text: newPin});
     bindings.push({type:'secret_text', name:'SESSION_SECRET', text: newSecret});
   }
-  const metadata = { main_module:'index.js', compatibility_date:'2025-12-01', bindings };
+  const metadata = { main_module:'index.js', compatibility_date:'2025-12-01', bindings,
+    observability:{ enabled:true, redact_query_string:true,
+      logs:{ enabled:true, head_sampling_rate:1, invocation_logs:true } } };
   if (!firstDeploy) metadata.keep_bindings = ['secret_text'];
   const form = new FormData();
   form.append('metadata', new Blob([JSON.stringify(metadata)], {type:'application/json'}));

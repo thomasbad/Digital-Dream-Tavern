@@ -541,7 +541,7 @@ ok(script.includes('function startOAuth') && script.includes('oauthBusy')
 ok(/class="verTag">v\d+\.\d+\.\d+</.test(APP_JS) && APP_CSS.includes('.drawer .verTag'),
    '事務抽屜右下角有語意化版本號');
 ok(!/v\d{8}\.\d+/.test(APP_JS), '版本號唔再用年月日格式');
-ok(APP_JS.includes('v1.3.11'), '版本號v1.3.11');
+ok(APP_JS.includes('v1.3.12'), '版本號v1.3.12');
 ok(APP_JS.includes('🌙 墨色、☀️ 宣紙、⭐️ 青灰') && !APP_JS.includes('🌙 夜'), '教學主題名墨色/宣紙/青灰');
 ok(APP_CSS.includes('overflow-wrap:anywhere'), '長字串overflow-wrap唔橫溢');
 
@@ -587,7 +587,7 @@ ok(!APP_JS.includes('玩法 ·') , '狀態欄隱藏玩法指標唔劇透');
      && cr(varOf('red'), varOf('card')) >= 4.5,
      '青灰主題文字對比>=4.5 (mut ' + cr(varOf('mut'),varOf('card')).toFixed(2) + ')');
   ok((APP_JS.match(/<label for=/g) || []).length >= 14
-     && APP_JS.includes('aria-label="搜尋世界"') && APP_JS.includes('aria-label="寫下你的行動"')
+     && APP_JS.includes('aria-label="搜尋世界"') && APP_JS.includes('aria-label="寫下你的行動或按選項抉擇"') && APP_JS.includes('placeholder="寫下你的行動或按選項抉擇"')
      && APP_JS.includes('role="alert"'), 'label關聯+搜尋/行動aria+錯誤live region');
   ok(APP_JS.includes('<button type="button" class="cardHead" aria-expanded=')
      && APP_JS.includes('role="dialog" aria-modal="true"'),
@@ -602,6 +602,31 @@ ok(!APP_JS.includes('玩法 ·') , '狀態欄隱藏玩法指標唔劇透');
   ok(els.topbar.innerHTML.includes('aria-label="字號與行距" aria-expanded="false"')
      && els.topbar.innerHTML.includes('aria-label="事務選單" aria-expanded="false"'),
      '頂欄掣aria-expanded同步');
+}
+
+// 選項持久化：重載清洗唔洗走選項/已知角色/已完成世界；舊存檔選項已空由最後回合快照恢復
+{
+  const mkState = opts => ({ worldId: 's01', money: 0, options: opts,
+    knownChars: ['范拾光', '林道生'], completedWorlds: ['s02'],
+    chapter: { worldId: 's01', idx: 1, turnsInWorld: 4, turnsInChapter: 4, done: false, version: 12 } });
+  const db1 = { profile: {}, customs: [], saves: [{ id: 'opt1', char_name: '旅人',
+    world_id: 's01', turn_count: 4, state: mkState(['去武館', '觀察', '交涉', '撤退']),
+    turns: [{ n: 4, action: '行', narrative: '文。', check: {}, consequences: [],
+      state: mkState(['去武館', '觀察', '交涉', '撤退']) }], bookmarks: [] }] };
+  ctx.sanitizeLocalIds(db1);
+  ok(JSON.stringify(db1.saves[0].state.options) === JSON.stringify(['去武館', '觀察', '交涉', '撤退'])
+     && db1.saves[0].state.knownChars.length === 2
+     && db1.saves[0].state.completedWorlds.length === 1,
+     '重載清洗保留選項/已知角色/已完成世界');
+  const db2 = { profile: {}, customs: [], saves: [{ id: 'opt2', char_name: '旅人',
+    world_id: 's01', turn_count: 4, state: mkState([]),
+    turns: [{ n: 4, action: '行', narrative: '文。', check: {}, consequences: [],
+      state: mkState(['恢復選項甲', '恢復選項乙']) }], bookmarks: [] }] };
+  ctx.sanitizeLocalIds(db2);
+  ok(JSON.stringify(db2.saves[0].state.options) === JSON.stringify(['恢復選項甲', '恢復選項乙']),
+     '舊存檔選項已空由最後回合快照恢復');
+  ok(ctx.byokTurnPublic(db2.saves[0].turns[0]).options.length === 2,
+     '本地回合公開帶選項供重入恢復');
 }
 
 console.log(fail ? `frontend-extra FAIL (${fail})` : 'frontend-extra ALL PASS');

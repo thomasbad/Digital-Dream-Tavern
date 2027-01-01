@@ -312,7 +312,7 @@ ok(!deploySrc.includes('"pin": pin') && !deploySrc.includes('"secret": session_s
   const homeHtml = await home.text();
   ok(home.status === 200 && homeHtml.includes('<h1 class="srOnly">電子幻夢館</h1>')
      && homeHtml.includes('rel="canonical"') && homeHtml.includes('og:image')
-     && homeHtml.includes('v1.3.11') && !homeHtml.includes('role="tablist"')
+     && homeHtml.includes('v1.3.12') && !homeHtml.includes('role="tablist"')
      && homeHtml.includes('aria-pressed="true"'),
      '入口首頁h1/canonical/OG/版本/tab aria');
   const cssAsset = homeHtml.match(/\/assets\/portal\.css\?v=([0-9a-f]{16})/);
@@ -326,7 +326,7 @@ ok(!deploySrc.includes('"pin": pin') && !deploySrc.includes('"secret": session_s
     ok(r.status === 301 && r.headers.get('location') === loc, '入口正規化轉址 ' + path);
   }
   const priv = await preq('/privacy');
-  ok(priv.status === 200 && (await priv.text()).includes('版本 v1.3.11'), '私隱政策版本同步v1.3.11');
+  ok(priv.status === 200 && (await priv.text()).includes('版本 v1.3.12'), '私隱政策版本同步v1.3.12');
   const p404 = await preq('/nope');
   ok(p404.status === 404 && p404.headers.get('cache-control') === 'no-store', '入口404 no-store');
   const probots = await preq('/robots.txt');

@@ -2603,12 +2603,16 @@ export default {
           const beforeRaw = url.searchParams.get('before');
           const before = beforeRaw == null ? null : Math.round(num(beforeRaw));
           const rows = (before == null
-            ? await env.DB.prepare('SELECT n,action,narrative,check_json,consequences_json FROM turns WHERE save_id=? ORDER BY n DESC LIMIT ?').bind(save.id, limit + 1).all()
-            : await env.DB.prepare('SELECT n,action,narrative,check_json,consequences_json FROM turns WHERE save_id=? AND n<? ORDER BY n DESC LIMIT ?').bind(save.id, before, limit + 1).all()).results;
+            ? await env.DB.prepare('SELECT n,action,narrative,options_json,check_json,consequences_json FROM turns WHERE save_id=? ORDER BY n DESC LIMIT ?').bind(save.id, limit + 1).all()
+            : await env.DB.prepare('SELECT n,action,narrative,options_json,check_json,consequences_json FROM turns WHERE save_id=? AND n<? ORDER BY n DESC LIMIT ?').bind(save.id, before, limit + 1).all()).results;
           const hasMore = rows.length > limit;
-          const turns = rows.slice(0, limit).reverse().map(t => ({ n: t.n, action: t.action, narrative: t.narrative, check: safeParse(t.check_json || '{}', {}), consequences: safeParse(t.consequences_json || '[]', []) }));
+          const turns = rows.slice(0, limit).reverse().map(t => ({ n: t.n, action: t.action, narrative: t.narrative, options: cleanOptions(safeParse(t.options_json || '[]', [])), check: safeParse(t.check_json || '{}', {}), consequences: safeParse(t.consequences_json || '[]', []) }));
           const oldest = turns.length ? turns[0].n : null;
           const bookmarks = (await env.DB.prepare('SELECT id,label,turn_n,created_at FROM bookmarks WHERE save_id=? ORDER BY created_at DESC').bind(save.id).all()).results;
+          if (!(save.state.options || []).length && before == null) {
+            for (let i = turns.length - 1; i >= 0; i--)
+              if (turns[i].options.length) { save.state.options = turns[i].options; break; }
+          }
           return json({ save: publicSave(save), turns, bookmarks,
             has_more: hasMore, oldest_n: oldest });
         }

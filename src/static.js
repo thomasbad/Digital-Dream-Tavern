@@ -653,7 +653,7 @@ function viewDrawer(){function item(panel,label){return '<button class="item" da
  +'<button class="seg'+(scriptMode==='hans'?' on':'')+'" aria-pressed="'+(scriptMode==='hans')+'" data-act="setScript" data-arg="hans">簡體</button></div>'
  +'<button class="item logoutItem" data-act="logout"><span>'+(S.mode==='byok'?'登出並清除 API Token':S.mode==='oauth'?'登出 Cloudflare':'登出')+'</span><span class="mut">◇</span></button>'
  +'<a class="kofiItem" href="https://ko-fi.com/mkaaa" target="_blank" rel="noopener"><span>☕ 請館主喝杯咖啡</span><span class="mut">◇</span></a>'
- +'<div class="verTag">v1.3.11</div>'
+ +'<div class="verTag">v1.3.12</div>'
  +'</div>'}
 function openPanel(p){S.panel=p;S.drawer=false;
  if(p==='history'&&S.save){S.hist={entries:null,open:{},shown:{},q:'',expanded:null,cache:{},searchShown:50};
@@ -1034,6 +1034,9 @@ function viewGuide(){return '<h3>新手教學</h3><div class="card">'
 function openSave(id,opts){opts=opts||{};
  return api('/api/saves/'+id+'?limit=12').then(function(r){
   S.save=r.save;S.turns=r.turns;S.bookmarks=r.bookmarks;
+  if(S.save&&S.save.state&&!(S.save.state.options||[]).length){
+   for(var oi2=S.turns.length-1;oi2>=0;oi2--){var to=S.turns[oi2].options;
+    if(Array.isArray(to)&&to.length){S.save.state.options=to.slice(0,5);break}}}
   S.hasMore=r.has_more;S.oldestN=r.oldest_n;
   S.view='game';S.panel=null;S.pendingTurn=false;
   if(S.mode==='byok'||S.mode==='oauth'){S.localConflict=null}
@@ -1131,7 +1134,7 @@ function viewGame(){var h='';
  +'<button class="optFab" data-act="openOpt" aria-expanded="'+(S.optSheet?'true':'false')+'" '+dis+'>選項</button>'
  +'<button class="toBottom" id="toBottom" data-act="scrollBottom" data-arg="true">回到底部 ↓</button>'
  +'<div class="fixed" id="inputBar"><div class="in">'
- +'<div class="inputWrap"><textarea id="act" maxlength="500" aria-label="寫下你的行動" placeholder="寫下你的行動…" '+dis+' data-input="autoGrow"></textarea>'
+ +'<div class="inputWrap"><textarea id="act" maxlength="500" aria-label="寫下你的行動或按選項抉擇" placeholder="寫下你的行動或按選項抉擇" '+dis+' data-input="autoGrow"></textarea>'
  +'<div class="charCount" id="charCount">0/500</div></div>'
  +'<button class="btn-gold submit" id="goBtn" '+dis+' data-act="doAct">'+(S.pendingTurn?'編織中':'送出')+'</button></div>'
  +'<div class="mut u15" id="actErr" role="alert"></div></div>';
@@ -1394,16 +1397,16 @@ function sanitizeLocalIds(db){
   var rep={};Object.keys(obj(st.reputation)).slice(0,12).forEach(function(k){
    if(k!=='__proto__'&&k!=='constructor'&&k!=='prototype')rep[str(k,20)]=num(st.reputation[k],0,-100,100)});
   st.reputation=rep;
-  st.knownChars=[];arr(st.knownChars).forEach(function(n){n=str(n,30);
+  var rawKnown=arr(st.knownChars);st.knownChars=[];rawKnown.forEach(function(n){n=str(n,30);
    if(n&&st.knownChars.indexOf(n)<0&&st.knownChars.length<200)st.knownChars.push(n)});
   var cs={};Object.keys(obj(st.charStates)).slice(0,200).forEach(function(k){
    if(k==='__proto__'||k==='constructor'||k==='prototype')return;
    var v=obj(st.charStates[k]);cs[str(k,80)]={attitude:num(v.attitude,0,-100,100),
     event:str(v.event,60).replace(/[\\r\\n【】]/g,' '),turn:num(v.turn,0,0,100000)}});
   st.charStates=cs;
-  st.completedWorlds=[];arr(st.completedWorlds).forEach(function(n){n=str(n,40);
+  var rawDone=arr(st.completedWorlds);st.completedWorlds=[];rawDone.forEach(function(n){n=str(n,40);
    if(n&&st.completedWorlds.indexOf(n)<0&&st.completedWorlds.length<120)st.completedWorlds.push(n)});
-  st.options=[];arr(st.options).forEach(function(o){
+  var rawOpts=arr(st.options);st.options=[];rawOpts.forEach(function(o){
    var t=str(o,120).trim().replace(/^(?:選項\s*)?\d{1,2}\s*[.、:：)）]\s*/,'').trim();
    if(t&&st.options.indexOf(t)<0&&st.options.length<5)st.options.push(t)});
   st.location=str(st.location,60);st.time=str(st.time,40);st.injury=str(st.injury,60);
@@ -1500,6 +1503,9 @@ function sanitizeLocalIds(db){
    if(i>=sortedTurns.length-12)t.state=t._rawState?cleanState(t._rawState):sv.state;
    delete t._rawState});
   sv.turns=sortedTurns;
+  if(!sv.state.options.length){for(var oi=sortedTurns.length-1;oi>=0;oi--){
+   var oSt=sortedTurns[oi].state;
+   if(oSt&&Array.isArray(oSt.options)&&oSt.options.length){sv.state.options=oSt.options.slice(0,5);break}}}
   sv.bookmarks=arr(sv.bookmarks).slice(-50).map(function(bm){bm=obj(bm);return{
    id:safe(bm.id)?bm.id:fresh('bm'),label:str(bm.label,30),
    turn_n:num(bm.turn_n,0,0,sv.turn_count),state:cleanState(bm.state),
@@ -1986,7 +1992,8 @@ function byokApi(p,m,b){m=m||'GET';
  }catch(e){}
  return run()}
 function byokTurnPublic(t){return {n:t.n,action:t.action||'',narrative:t.narrative||'',
- check:t.check||{},consequences:t.consequences||[]}}
+ check:t.check||{},consequences:t.consequences||[],
+ options:(t.state&&Array.isArray(t.state.options))?t.state.options.slice(0,5):[]}}
 function byokAddCustom(db,r){
  var ex=db.customs.filter(function(c){return c.seed===r.seed})[0];
  if(ex)return {ok:true,id:ex.id,existed:true,name:ex.name};

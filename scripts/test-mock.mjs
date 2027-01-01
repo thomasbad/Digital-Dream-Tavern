@@ -589,6 +589,11 @@ ok((await call('/api/profile')).j.profile.custom_unlocked === true, '舊規則�
   ok(tr.j.story_length === 'long', '長篇回合story_length=long');
   got = await call(`/api/saves/${saveId}`);
   ok(!got.j.turns.at(-1).consequences.join('').includes('字（長篇）') && !got.j.turns.at(-1).consequences.join('').includes('Neurons'), '後果清單無技術數字');
+  const setMini = await call('/api/profile/story-length', 'POST', { length: 'mini' });
+  ok(setMini.j.story_length === 'mini' && (await call('/api/profile')).j.profile.story_length === 'mini', '極短設定存profile');
+  tr = await call(`/api/saves/${saveId}/turn`, 'POST', { action: '沿碼頭行，睇吓潮水' });
+  ok(globalThis.__lastPrompt.includes('220-280') && globalThis.__lastPrompt.includes('3-5段') && globalThis.__lastMaxTokens === 1200, '極短prompt字數220-280+3-5段+max_tokens1200');
+  ok(tr.j.story_length === 'mini', '極短回合story_length=mini');
   ok((await call('/api/profile/story-length', 'POST', { length: 'huge' })).status === 400, '非法長度被拒');
   await call('/api/profile/story-length', 'POST', { length: 'short' });
   // 文筆指令 + 套話後處理
@@ -800,8 +805,8 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
   ok(badAcct.status === 400, 'BYOK Account ID格式錯誤400');
   const verRes = await worker.fetch(new Request('https://x/api/version'), env);
   const verJson = await verRes.json();
-  ok(verRes.status === 200 && verJson.version === '1.3.13'
-     && (verRes.headers.get('cache-control') || '').includes('no-store'), '公開版本端點v1.3.13 no-store');
+  ok(verRes.status === 200 && verJson.version === '1.3.14'
+     && (verRes.headers.get('cache-control') || '').includes('no-store'), '公開版本端點v1.3.14 no-store');
   const pubWorlds = await worker.fetch(new Request('https://x/api/public/worlds'), env);
   const pubJson = await pubWorlds.json();
   ok(pubWorlds.status === 200 && pubJson.count === 95 && !JSON.stringify(pubJson).includes('mainline'),

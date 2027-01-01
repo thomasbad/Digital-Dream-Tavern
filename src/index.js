@@ -2,6 +2,7 @@ import { WORLDS } from './worlds.js';
 import { HTML, TUTORIAL_HTML, APP_JS, APP_CSS, TUTORIAL_CSS, APP_VERSION } from './static.js';
 import { getWorldBible, bibleContext, customWorldObject, getCustomBible, customSeed, CUSTOM_SPEC_VERSION, judgeWorldEnding } from './bible.js';
 
+const storyLenOf = v => (v === 'mini' || v === 'long') ? v : 'short';
 const REALMS = ['入夢','立足','行遠','凝界','跨海','鎮域','掌局','立規','極境'];
 const RARITIES = ['普通','稀有','珍貴','傳說'];
 const SKILL_SOURCES = ['學藝','拜師','頓悟','傳承','實戰領悟'];
@@ -274,7 +275,7 @@ async function getProfile(env) {
   return { name: p?.name || '', gender: p?.gender || '', prologue_done_at: p?.prologue_done_at || 0,
     completed_worlds: completed, advanced_unlocked: advanced,
     custom_unlocked: !!customUnlocked, last_world_id: p?.last_world_id || '',
-    story_length: p?.story_length === 'long' ? 'long' : 'short',
+    story_length: storyLenOf(p?.story_length),
     endings: sanitizeEndings(safeParse(p?.endings_json || '{}', {})) };
 }
 // profile 係全域單行：完成結局/匯入合併都係 read-modify-write，
@@ -863,9 +864,10 @@ function pacingPressure(turnsInChapter) {
 function buildPrompt(ctx, save, recent, action, storyLen) {
   const st = save.state;
   const ch = ctx.mainline ? ctx.mainline[st.chapter.idx - 1] : null;
-  const long = storyLen === 'long';
-  const lenSpec = long
+  const lenSpec = storyLen === 'long'
     ? '正文長篇約1000字（900-1100個中文字符，8-12段，每段不超過約150字）：場景、對話、心理、轉折寫足，但不要注水重複；段落要短，寧可多分段也不要一段寫滿'
+    : storyLen === 'mini'
+    ? '正文極短約250字（220-280個中文字符，3-5段，每段不超過約80字）：只寫關鍵衝突、一個具體畫面與迫近的抉擇，對話精簡，不鋪陳背景；段落要短，寧可多分段也不要一段寫滿'
     : '正文短篇約500字（450-550個中文字符，6-8段，每段不超過約120字）：節奏明快，場景與對話精煉；段落要短，寧可多分段也不要一段寫滿';
   const sys = `你是《電子幻夢館》文字RPG的敘事與裁決引擎。用繁體中文書面語寫小說式正文，${lenSpec}，每回合推進劇情、留懸念。敘事與對白一律書面語，不用粵語口語。
 【文筆】目標是讓人讀得有趣、有代入感，去除AI味：
@@ -1395,7 +1397,8 @@ async function aiTurn(env, save, action, excludeN, opts = {}) {
     }
   }
   let ctx, recent, messages;
-  const storyLen = save.storyLength === 'long' ? 'long' : 'short';
+  const storyLen = storyLenOf(save.storyLength);
+  const maxTokens = storyLen === 'long' ? 2400 : storyLen === 'mini' ? 1200 : 1500;
   try {
     ctx = await worldContext(env, save, action);
     recent = opts.recent || (await env.DB.prepare('SELECT action, narrative FROM turns WHERE save_id=? AND n<>? ORDER BY n DESC LIMIT 3').bind(save.id, excludeN ?? -1).all()).results.reverse();
@@ -1409,8 +1412,8 @@ async function aiTurn(env, save, action, excludeN, opts = {}) {
       { role: 'user', content: '上一個輸出不是合法JSON。只輸出一個完整JSON物件：正文縮短至約300字，options四個，其餘欄位從簡或留空，務必閉合所有括號，不要其他文字。/no_think' }];
     aiAttempts++;
     const out = byok
-      ? await cfRestRun(byok.accountId, byok.token, msgs, storyLen === 'long' ? 2400 : 1500)
-      : await env.AI.run(env.MODEL || '@cf/zai-org/glm-4.7-flash', { messages: msgs, max_tokens: storyLen === 'long' ? 2400 : 1500, temperature: 0.85, chat_template_kwargs: { enable_thinking: false } });
+      ? await cfRestRun(byok.accountId, byok.token, msgs, maxTokens)
+      : await env.AI.run(env.MODEL || '@cf/zai-org/glm-4.7-flash', { messages: msgs, max_tokens: maxTokens, temperature: 0.85, chat_template_kwargs: { enable_thinking: false } });
     const rawText = out?.response ?? out?.choices?.[0]?.message?.content ?? out?.result?.response ?? out?.result?.choices?.[0]?.message?.content ?? '';
     lastText = typeof rawText === 'string' ? rawText
       : rawText && typeof rawText === 'object' ? JSON.stringify(rawText) : '';
@@ -1598,7 +1601,7 @@ function sanitizeByokProfile(p) {
     completed_worlds: completed, advanced_unlocked: advanced,
     custom_unlocked: !!(p?.custom_unlocked || completedAdvanced),
     last_world_id: str(p?.last_world_id, 20),
-    story_length: p?.story_length === 'long' ? 'long' : 'short',
+    story_length: storyLenOf(p?.story_length),
     // 前端 profile 形狀係 endings 物件（唔係 DB 嘅 endings_json 字串）：
     // 之前讀錯欄，BYOK/OAuth 結局收藏每回合被清零回前端覆寫。
     endings: sanitizeEndings(p?.endings && typeof p.endings === 'object'
@@ -1833,7 +1836,7 @@ async function handleByok(path, body, env, req) {
     let result, completed, story_length, narrative_chars, neurons;
     try {
       ({ result, completed, story_length, narrative_chars, neurons } = await doAiTurn(env, save, action, undefined,
-        { byok: creds, recent, profile: prof, storyLength: body.story_length === 'long' ? 'long' : 'short' }));
+        { byok: creds, recent, profile: prof, storyLength: storyLenOf(body.story_length) }));
     } catch (e) { await idemFail(env, idemScope, idemKey); throw e; }
     save.turn_count += 1; save.updated_at = Date.now();
     save.realm = clamp(1 + Math.floor(save.turn_count / 15), 1, 9);
@@ -2125,7 +2128,7 @@ async function handleOauthApi(path, req, body, env) {
     try {
       ({ result, completed, story_length, narrative_chars, neurons } = await doAiTurn(env, save, action, undefined,
         { byok: { accountId: sess.acct, token: sess.a }, recent, profile: prof,
-          storyLength: body.story_length === 'long' ? 'long' : 'short' }));
+          storyLength: storyLenOf(body.story_length) }));
     } catch (e) {
       if (idemKvKey) { try { await playerD1(sess, 'DELETE FROM kv WHERE k=?', [idemKvKey]); } catch {} }
       throw e;
@@ -2448,8 +2451,8 @@ export default {
       if (path === '/api/usage') return json(await getUsage(env));
       if (path === '/api/profile' && req.method === 'GET') return json({ profile: await getProfile(env) });
       if (path === '/api/profile/story-length' && req.method === 'POST') {
-        const len = body.length === 'long' ? 'long' : body.length === 'short' ? 'short' : null;
-        if (!len) return err('故事長度只可選短篇（約500字）或長篇（約1000字）。');
+        const len = ['mini','short','long'].includes(body.length) ? body.length : null;
+        if (!len) return err('故事長度只可選極短（約250字）、短篇（約500字）或長篇（約1000字）。');
         await env.DB.prepare("INSERT INTO profile(id,story_length) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET story_length=excluded.story_length")
           .bind(len).run();
         return json({ ok: true, story_length: len });

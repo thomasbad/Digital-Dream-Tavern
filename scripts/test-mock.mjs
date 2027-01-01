@@ -805,8 +805,8 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
   ok(badAcct.status === 400, 'BYOK Account ID格式錯誤400');
   const verRes = await worker.fetch(new Request('https://x/api/version'), env);
   const verJson = await verRes.json();
-  ok(verRes.status === 200 && verJson.version === '1.3.16'
-     && (verRes.headers.get('cache-control') || '').includes('no-store'), '公開版本端點v1.3.16 no-store');
+  ok(verRes.status === 200 && verJson.version === '1.3.17'
+     && (verRes.headers.get('cache-control') || '').includes('no-store'), '公開版本端點v1.3.17 no-store');
   const pubWorlds = await worker.fetch(new Request('https://x/api/public/worlds'), env);
   const pubJson = await pubWorlds.json();
   ok(pubWorlds.status === 200 && pubJson.count === 95 && !JSON.stringify(pubJson).includes('mainline'),
@@ -1554,6 +1554,29 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
      && memFull.ledger.some(e => e.text === '玩家備忘第0條')
      && !memFull.ledger.some(e => e.text === '全新備忘唔應擠走舊嘅'),
      '帳本滿玩家備忘時加備忘明確拒絕唔靜默淘汰');
+
+  // Gemma方案：XML歸屬清理+外文過濾+硬規則前置
+  const origAi3 = env.AI.run;
+  env.AI.run = async (model, opts) => {
+    globalThis.__lastPrompt = opts.messages.map(m => m.content).join('\n');
+    const castNames = [...globalThis.__lastPrompt.matchAll(/^- ([^：\n]{2,12})：(?!主角)/gm)].map(m => m[1]);
+    const npc = castNames.find(n => n !== '測試旅人') || '某人';
+    const narrative = `局勢推進，人物作出反應，懸念迫近，等待下一步抉擇。아닌<character name="測試旅人">我先走。</character><character name="路人甲">我是路人。</character><character name="${npc}">先坐下，慢慢說。</character><character name="${npc}">茶涼了。</character><character name="${npc}">第三句應刪。</character>故事繼續，代價與機會同時出現。`;
+    return { response: JSON.stringify({ narrative, options: ['前進','交涉','迂迴','撤退'] }),
+      usage: { neurons: 35, prompt_tokens: 2000, completion_tokens: 600 } };
+  };
+  const attrTurn = await call(`/api/saves/${saveId}/turn`, 'POST', { action: '歸屬清理檢查' });
+  env.AI.run = origAi3;
+  const attrNarr = attrTurn.j.turn?.narrative || attrTurn.j.narrative || '';
+  ok(attrTurn.status === 200 && !attrNarr.includes('<character') && !attrNarr.includes('아닌')
+     && !attrNarr.includes('我先走') && !attrNarr.includes('我是路人') && !attrNarr.includes('第三句應刪')
+     && attrNarr.includes('「先坐下，慢慢說。」'),
+     'XML歸屬清理刪主角/未知/超額+外文過濾，合法對白轉引號');
+  ok(globalThis.__lastPrompt.startsWith('MUST 用繁體中文')
+     && globalThis.__lastPrompt.includes('CAST LIST') && globalThis.__lastPrompt.includes('HIDDEN AGENDA')
+     && globalThis.__lastPrompt.includes('valid_exits') && globalThis.__lastPrompt.includes('not_resolve')
+     && globalThis.__lastPrompt.includes('【ledger】'),
+     '硬規則前置+cast/聲音卡/ledger/出口/not_resolve入prompt');
 const worlds = await call('/api/worlds');
 ok(worlds.j.count === 95 && worlds.j.advanced_unlocked, '95界+解鎖狀態');
 console.log(fail ? `mock FAIL (${fail})` : 'mock ALL PASS');

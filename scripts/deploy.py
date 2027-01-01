@@ -66,7 +66,7 @@ def main():
   const bindings = [
     {type:'d1', name:'DB', id: db.uuid},
     {type:'ai', name:'AI'},
-    {type:'plain_text', name:'MODEL', text:'@cf/zai-org/glm-4.7-flash'},
+    {type:'plain_text', name:'MODEL', text:'@cf/google/gemma-4-26b-a4b-it'},
     {type:'plain_text', name:'DAILY_NEURON_CAP', text:'8000'},
   ];
   let newPin = null;

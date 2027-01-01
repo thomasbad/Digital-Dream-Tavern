@@ -680,6 +680,7 @@ export function bibleContext(world, opts = {}) {
   for (const c of b.characters) // 同地點人物補位
     if (c.firstPlace === place.name && !chars.includes(c)) chars.push(c);
   chars = chars.slice(0, 4);
+  if (opts.returnChars) opts.returnChars.chars = chars;
   const charStates = (opts.charStates && typeof opts.charStates === 'object') ? opts.charStates : {};
   const sys = b.systems, prog = (opts.worldProgress && typeof opts.worldProgress === 'object') ? opts.worldProgress : {};
   const seenEvents = Array.isArray(prog.eventsSeen) ? prog.eventsSeen : [];

@@ -213,7 +213,7 @@ ok(els.toBottom.textContent === '新故事 ↓', '揭示期間pill顯示新故�
 ctx.S.reveal = null; ctx.updatePill();
 ok(els.toBottom.textContent === '回到底部 ↓', '平時pill顯示回到底部');
 // 提交行動：錨點=新回合，唔stickBottom
-ctx.fetch = url => String(url).includes('/api/version') ? Promise.resolve({ok:true,json:async()=>({version:'1.3.16'})}) : new Promise(() => {});
+ctx.fetch = url => String(url).includes('/api/version') ? Promise.resolve({ok:true,json:async()=>({version:'1.3.17'})}) : new Promise(() => {});
 els['turn-4'] = { ...mkEl(), offsetTop: 1600 };
 ctx.S.save.turn_count = 3; lastScroll = null;
 ctx.submitAct('測試行動錨點');
@@ -451,7 +451,7 @@ ok(script.includes('function startOAuth') && script.includes('oauthBusy')
   const urls = [];
   const newSave = JSON.parse(JSON.stringify(ctx.S.save)); newSave.turn_count = 4;
   ctx.fetch = async url => { urls.push(String(url));
-    if (String(url).includes('/api/version')) return { ok: true, json: async () => ({ version: '1.3.16' }) };
+    if (String(url).includes('/api/version')) return { ok: true, json: async () => ({ version: '1.3.17' }) };
     return { ok: true, json: async () => ({ ok: true, turn_count: 4, usage: { neurons: 1, cap: 8000 },
       save: newSave, turn: { n: 4, action: '新行動', narrative: '新敘事第一段。', check: {}, consequences: [] } }) }; };
   ctx.submitAct('新行動');
@@ -546,7 +546,7 @@ ok(script.includes('function startOAuth') && script.includes('oauthBusy')
 ok(/class="verTag">v\d+\.\d+\.\d+</.test(APP_JS) && APP_CSS.includes('.drawer .verTag'),
    '事務抽屜右下角有語意化版本號');
 ok(!/v\d{8}\.\d+/.test(APP_JS), '版本號唔再用年月日格式');
-ok(APP_JS.includes('v1.3.16'), '版本號v1.3.16');
+ok(APP_JS.includes('v1.3.17'), '版本號v1.3.17');
 ok(APP_JS.includes("checkForUpdate") && APP_JS.includes('/api/version?ts=')
    && APP_JS.includes('有新版本，請重載遊戲') && APP_JS.includes('稍後再說')
    && APP_JS.includes('hm_action_draft') && APP_JS.includes('proceedSubmitAct'),

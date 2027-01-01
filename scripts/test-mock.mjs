@@ -640,7 +640,7 @@ ok((await call('/api/profile')).j.profile.custom_unlocked === true, '舊規則�
   ok((got.j.save.state.memory.pastWorlds || []).length >= 1 &&
      got.j.save.state.memory.pastWorlds.every(w => w.line.length <= 80), '跨界後舊界壓成<=80字一行');
 
-  // 500回合/跨5界模擬：記憶注入封頂1800字，唔隨回合增長
+  // 500回合/跨5界模擬：記憶注入封頂2050字，唔隨回合增長
   const mkSim = (id, turnCount) => {
     const ledger = Array.from({ length: 119 }, (_, i) => ({ id: 'e' + i,
       text: '第' + i + '條舊事：喺某地答應過某人某件事，留下伏筆編號' + i,
@@ -677,7 +677,7 @@ ok((await call('/api/profile')).j.profile.custom_unlocked === true, '舊規則�
   await call('/api/saves/sim500/turn', 'POST', { action: '去地點7搵銀面具人對質' });
   const block500 = memBlock();
   console.log('500回合記憶注入字數=' + block500.length);
-  ok(block500.length > 0 && block500.length <= 1800, '500回合記憶上下文封頂1800字 (' + block500.length + ')');
+  ok(block500.length > 0 && block500.length <= 2050, '500回合記憶上下文封頂2050字 (' + block500.length + ')');
   ok(block500.includes('銀面具人係仇家'), '500回合玩家備忘仍注入');
   ok((block500.match(/^- \[/gm) || []).length <= 12, '檢索top-12條帳本');
   await call('/api/saves/sim50/turn', 'POST', { action: '去地點7搵銀面具人對質' });
@@ -805,8 +805,8 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
   ok(badAcct.status === 400, 'BYOK Account ID格式錯誤400');
   const verRes = await worker.fetch(new Request('https://x/api/version'), env);
   const verJson = await verRes.json();
-  ok(verRes.status === 200 && verJson.version === '1.3.15'
-     && (verRes.headers.get('cache-control') || '').includes('no-store'), '公開版本端點v1.3.15 no-store');
+  ok(verRes.status === 200 && verJson.version === '1.3.16'
+     && (verRes.headers.get('cache-control') || '').includes('no-store'), '公開版本端點v1.3.16 no-store');
   const pubWorlds = await worker.fetch(new Request('https://x/api/public/worlds'), env);
   const pubJson = await pubWorlds.json();
   ok(pubWorlds.status === 200 && pubJson.count === 95 && !JSON.stringify(pubJson).includes('mainline'),
@@ -1304,6 +1304,11 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
      && globalThis.__lastPrompt.includes('禁沉悶套路')
      && globalThis.__lastPrompt.includes('適度幽默與反差'),
      'prompt含文筆改善規則（開場衝突/具體名詞/段尾鈎子/禁沉悶/幽默反差）');
+  ok(globalThis.__lastPrompt.includes('連貫鐵律') && globalThis.__lastPrompt.includes('減囉嗦鐵律')
+     && globalThis.__lastPrompt.includes('NPC聲音鐵律') && globalThis.__lastPrompt.includes('主角歸玩家')
+     && globalThis.__lastPrompt.includes('系統名不入戲') && globalThis.__lastPrompt.includes('遮住名字也要分得出是誰')
+     && globalThis.__lastPrompt.includes('環境描寫每回合最多一句'),
+     'prompt含連貫/減囉嗦/NPC聲音/不代寫主角/系統名不入戲規則');
   // mock 每回合回同一段正文，相似度應超閾值並標記 loopWarn（唔重生成）
   const callsBeforeLoop = globalThis.__aiCalls;
   const tB = await call(`/api/saves/${saveId}/turn`, 'POST', { action: '防繞圈檢查二' });
@@ -1315,6 +1320,8 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
   ok(tC.status === 200 && globalThis.__lastPrompt.includes('防繞圈·糾偏')
      && globalThis.__lastPrompt.includes('必須轉場或實質推進'),
      '下一回合prompt注入轉場糾偏指令');
+  ok(globalThis.__lastPrompt.includes('上一回合結尾·本回合必須由此承接'),
+     'prompt帶上一回合結尾原文承接');
   // 章節停留壓力：直接改 DB 狀態停留 8 回合
   const row = tables.saves.find(x => x.id === saveId);
   const stj = JSON.parse(row.state_json);

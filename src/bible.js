@@ -708,7 +708,7 @@ export function bibleContext(world, opts = {}) {
     `禁忌：${sys.taboos.map(t => t.rule + '（犯者：' + t.consequence + '）').join('；')}。若玩家行動犯禁忌，正文必須寫出代價，並在 world_updates.taboo_broken 填該禁忌原文。`,
     `資源循環：值錢的是${sys.resourceCycle.valuable}；賺取：${sys.resourceCycle.earn}；花費：${sys.resourceCycle.spend}。時間壓力：${sys.timePressure.cycle}，${sys.timePressure.effect}。`,
     `勢力動態：${sys.factions.map(f => `${f.name}（聲望${Number(prog.factionRep?.[f.name]) || 0}，${f.stance}，宿敵${f.rival}）`).join('；')}。幫一邊，宿敵會記仇；章節抉擇要反映勢力立場。用 world_updates.faction_updates 更新。`,
-    ...(triggeredEvent ? [`【世界事件觸發】${triggeredEvent.title}：${triggeredEvent.hook}。本回合必須把此事件寫入正文並令它影響局勢，world_updates.event_resolved 填「${triggeredEvent.id}」。`] : []),
+    ...(triggeredEvent ? [`【世界事件觸發·只供裁決，不可寫入正文】事件內容：${triggeredEvent.hook}。本回合必須讓此事在故事內自然發生並影響局勢，但正文與對白絕不可提及事件名稱「${triggeredEvent.title}」或任何系統用語，人物不可宣佈事件開始；world_updates.event_resolved 填「${triggeredEvent.id}」。`] : []),
     `命名方式：此界角色名須符合「${NAMING_STYLE[world.genre] || NAMING_STYLE['跨界冒險']}」；新出場路人也要按此方式命名，不可用其他世界觀的命名方式。`,
   ];
   let out = parts.join('\n');

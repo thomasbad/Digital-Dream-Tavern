@@ -1,3 +1,4 @@
+export const APP_VERSION = '1.3.13';
 export const APP_CSS = `
 :root{--fs:19px;--lh:1.9}
 html[data-theme="night"]{--bg:#12100e;--paper:#1b1815;--card:#221e1a;--card2:#2a251f;--ink:#e9e2d4;--mut:#a79c8a;--gold:#c9a45c;--goldink:#d8b878;--red:#c96a5a;--grn:#93b06e;--line:#3a332a;--input:#171410;--barbg:#100e0c;--shadow:rgba(0,0,0,.5);--dlg:#e8c87a;--skill:#7fd4c9;--item:#c9a7eb;--hero:#f0a868;--npc:#9ecbff}
@@ -208,10 +209,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .oauthErrPage{background:#0b0e14;color:#e8e2d4;font-family:sans-serif;padding:40px 22px;line-height:1.8}.oauthErrPage h1{font-size:22px;text-align:left;letter-spacing:.1em;text-indent:0}.oauthErrPage a{color:#f5c542}
 `;
 export const APP_JS = `
+var APP_VERSION='1.3.13';
 var S={view:'login',saves:[],worlds:[],customs:[],save:null,turns:[],bookmarks:[],usage:null,profile:null,
  drawer:false,panel:null,optSheet:false,aaOpen:false,atlasTab:'starter',pendingAction:'',pro:null,
  detail:null,completedMsg:'',gate:null,resetFor:null,pendingReset:null,
- hasMore:false,oldestN:null,shelfShown:30,customShown:30,pendingTurn:false,atBottom:true,cardOpen:{},reveal:null,scrollTurn:null,stickBottom:false,localMeta:null,localConflict:null,importMsg:'',anchorTurn:null,memoryData:null,hist:null,mode:'pin',byokErr:'',loginErr:'',showDiag:false};
+ hasMore:false,oldestN:null,updateVersion:'',updatePendingAction:null,updateChecking:false,updateSnoozeUntil:0,shelfShown:30,customShown:30,pendingTurn:false,atBottom:true,cardOpen:{},reveal:null,scrollTurn:null,stickBottom:false,localMeta:null,localConflict:null,importMsg:'',anchorTurn:null,memoryData:null,hist:null,mode:'pin',byokErr:'',loginErr:'',showDiag:false};
 var BYOKDB=null;
 function byokCredsStored(){try{var v=JSON.parse(localStorage.getItem('hm_byok')||'null');return v&&v.account_id&&v.token?v:null}catch(e){return null}}
 var oauthMemBlob='';
@@ -270,6 +272,8 @@ function dispatchAct(act,arg,arg2,elx){
   case 'closeAa':S.aaOpen=false;renderLayers();renderTop();break;
   case 'closeOpt':S.optSheet=false;renderLayers();break;
   case 'openOpt':if(!S.pendingTurn){S.optSheet=true;renderLayers()}break;
+  case 'reloadUpdate':reloadForUpdate();break;
+  case 'dismissUpdate':dismissUpdate();break;
   case 'viewLogin':S.view='login';render();break;
   case 'closePanel':S.panel=null;render();break;
   case 'tutorial':location.href='/tutorial-api';break;
@@ -349,6 +353,7 @@ document.addEventListener('click',function(ev){
  dispatchAct(act,t.getAttribute('data-arg')||'',t.getAttribute('data-arg2')||'',t);
 });
 function closeTopLayer(){
+ if(S.updateVersion){dismissUpdate();return true}
  if(S.aaOpen){S.aaOpen=false;renderLayers();renderTop();return true}
  if(S.optSheet){S.optSheet=false;renderLayers();return true}
  if(S.panel){S.panel=null;render();return true}
@@ -359,7 +364,7 @@ document.addEventListener('keydown',function(ev){
 document.addEventListener('input',function(ev){
  var t=ev.target;if(!t||!t.getAttribute)return;
  var kind=t.getAttribute('data-input');if(!kind)return;
- if(kind==='autoGrow')autoGrow(t);
+ if(kind==='autoGrow'){autoGrow(t);saveActionDraft(t.value)}
  else if(kind==='histSearch'){var hv=t.value;clearTimeout(S.histTimer);
   S.histTimer=setTimeout(function(){histSearch(hv)},120)}
  else if(kind==='worldSearch'){S.q=t.value;clearTimeout(S.searchTimer);
@@ -616,6 +621,7 @@ function render(){renderTop();var a=el('app');
    if(ta){ta.value='';var cc=el('charCount');if(cc)cc.textContent='0/500'}}
   if(ta&&prevAct&&!S.pendingAction){ta.value=prevAct;autoGrow(ta)}
   if(ta&&S.pendingAction){ta.value=S.pendingAction;S.pendingAction='';autoGrow(ta);if(!ta.disabled)ta.focus()}
+  if(ta&&!ta.value&&!S.pendingTurn){var draft=readActionDraft();if(draft){ta.value=draft;autoGrow(ta)}}
   fitViewport();updateDockH();
   if(S.anchorTurn!=null){var an=S.anchorTurn;S.anchorTurn=null;scrollToAnchor(an)}
   else if(S.scrollTurn!=null){var sec=el('turn-'+S.scrollTurn);S.scrollTurn=null;
@@ -635,6 +641,9 @@ function renderLayers(){var h='';
  if(S.optSheet&&S.save){h+='<div class="overlay" data-act="closeOpt"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="行動選項"><div class="in"><div class="optHead">點選一項即送出</div>'
   +(st().options||[]).map(function(o,i){return '<button class="opt" data-act="doOption" data-arg="'+i+'"><b>'+(i+1)+'</b>'+esc(o)+'</button>'}).join('')
   +'<div class="mut">或者關閉選項，在下方自行寫下行動。</div></div></div>'}
+ if(S.updateVersion){h+='<div class="overlay"></div><div class="sheet" role="alertdialog" aria-modal="true" aria-label="新版本通知"><div class="in"><div class="optHead">有新版本，請重載遊戲</div>'
+  +'<div class="mut">新版本 v'+esc(S.updateVersion)+' 已經推出。重載後會用最新版本繼續，已輸入的行動會保留在輸入欄。</div>'
+  +'<div class="u35"><button class="btn-gold" data-act="reloadUpdate">重載遊戲</button> <button data-act="dismissUpdate">稍後再說</button></div></div></div>'}
  el('layers').innerHTML=h;applyScript(el('layers'))}
 function viewDrawer(){function item(panel,label){return '<button class="item" data-act="openPanel" data-arg="'+esc(panel)+'"><span>'+label+'</span><span class="mut">◇</span></button>'}
  function navItem(view,label){return '<button class="item" data-act="go" data-arg="'+esc(view)+'"><span>'+label+'</span><span class="mut">◇</span></button>'}
@@ -653,7 +662,7 @@ function viewDrawer(){function item(panel,label){return '<button class="item" da
  +'<button class="seg'+(scriptMode==='hans'?' on':'')+'" aria-pressed="'+(scriptMode==='hans')+'" data-act="setScript" data-arg="hans">簡體</button></div>'
  +'<button class="item logoutItem" data-act="logout"><span>'+(S.mode==='byok'?'登出並清除 API Token':S.mode==='oauth'?'登出 Cloudflare':'登出')+'</span><span class="mut">◇</span></button>'
  +'<a class="kofiItem" href="https://ko-fi.com/mkaaa" target="_blank" rel="noopener"><span>☕ 請館主喝杯咖啡</span><span class="mut">◇</span></a>'
- +'<div class="verTag">v1.3.12</div>'
+ +'<div class="verTag">v1.3.13</div>'
  +'</div>'}
 function openPanel(p){S.panel=p;S.drawer=false;
  if(p==='history'&&S.save){S.hist={entries:null,open:{},shown:{},q:'',expanded:null,cache:{},searchShown:50};
@@ -1162,7 +1171,24 @@ function revealAll(){if(S.reveal){clearInterval(S.revealTimer);
  if(!t||!replaceTurnSection(t,true))render();updatePill()}}
 function doOption(i){S.optSheet=false;submitAct(st().options[i])}
 function doAct(){var v=el('act').value.trim();if(!v){el('actErr').textContent=conv('請先寫下行動，或者按下右下「選項」。');return}submitAct(v)}
-function submitAct(action){if(S.pendingTurn)return;
+function saveActionDraft(text){try{if(text)localStorage.setItem('hm_action_draft',JSON.stringify({saveId:S.save?S.save.id:'',text:String(text).slice(0,500),t:Date.now()}));else localStorage.removeItem('hm_action_draft')}catch(e){}}
+function readActionDraft(){try{var d=JSON.parse(localStorage.getItem('hm_action_draft')||'null');
+ if(d&&d.text&&(!d.saveId||!S.save||d.saveId===S.save.id))return String(d.text).slice(0,500)}catch(e){}return ''}
+function clearActionDraft(){try{localStorage.removeItem('hm_action_draft')}catch(e){}}
+function checkForUpdate(){return fetchTimeout('/api/version?ts='+Date.now(),{cache:'no-store'},3500)
+ .then(function(r){return r.ok?r.json():null}).then(function(j){
+  return j&&j.version&&j.version!==APP_VERSION?String(j.version):''}).catch(function(){return ''})}
+function showUpdate(version,pendingAction){S.updateVersion=version;S.updatePendingAction=pendingAction||null;S.optSheet=false;renderLayers()}
+function dismissUpdate(){var a=S.updatePendingAction;S.updateVersion='';S.updatePendingAction=null;S.updateSnoozeUntil=Date.now()+600000;renderLayers();
+ if(a)proceedSubmitAct(a)}
+function reloadForUpdate(){var ta=el('act');saveActionDraft((ta&&ta.value)||S.updatePendingAction||'');location.reload()}
+function submitAct(action){if(S.pendingTurn||S.updateChecking)return;
+ S.updateChecking=true;
+ checkForUpdate().then(function(version){S.updateChecking=false;
+  if(version)showUpdate(version,action);else proceedSubmitAct(action)})}
+setInterval(function(){if(S.view!=='game'||S.pendingTurn||S.updateVersion||Date.now()<S.updateSnoozeUntil)return;
+ checkForUpdate().then(function(version){if(version&&S.view==='game'&&!S.pendingTurn)showUpdate(version,null)})},600000);
+function proceedSubmitAct(action){if(S.pendingTurn)return;
  var baseTurn=S.save.turn_count;
  if(!S.pendingIdem||S.pendingIdem.saveId!==S.save.id||S.pendingIdem.action!==action||S.pendingIdem.base!==baseTurn)
   S.pendingIdem={saveId:S.save.id,action:action,base:baseTurn,key:newIdemKey()};
@@ -1171,7 +1197,7 @@ function submitAct(action){if(S.pendingTurn)return;
  var optimistic={n:S.save.turn_count+1,action:action,narrative:'',pending:true,check:{},consequences:[]};
  S.turns.push(optimistic);S.anchorTurn=optimistic.n;S.stickBottom=false;render();
  api('/api/saves/'+turnSaveId+'/turn','POST',{action:action,idempotency_key:idemKey,base_turn_count:baseTurn}).then(function(r){
-  S.pendingIdem=null;S.usage=r.usage;if(r.usage&&r.usage.estimated&&!r.idempotent_replay)ownUsageToday(r.usage.neurons||0);S.pendingTurn=false;
+  S.pendingIdem=null;clearActionDraft();S.usage=r.usage;if(r.usage&&r.usage.estimated&&!r.idempotent_replay)ownUsageToday(r.usage.neurons||0);S.pendingTurn=false;
   var realN=(r.turn_count!=null?r.turn_count:(r.turn&&r.turn.n!=null?r.turn.n:optimistic.n));
   if(!S.save||S.save.id!==turnSaveId){refreshLists();return}
   // 回應帶 save+turn 就直接套用，唔再 refetch 成個存檔；對唔上先 fallback openSave

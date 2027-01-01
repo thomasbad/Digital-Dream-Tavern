@@ -1,5 +1,5 @@
 import { WORLDS } from './worlds.js';
-import { HTML, TUTORIAL_HTML, APP_JS, APP_CSS, TUTORIAL_CSS } from './static.js';
+import { HTML, TUTORIAL_HTML, APP_JS, APP_CSS, TUTORIAL_CSS, APP_VERSION } from './static.js';
 import { getWorldBible, bibleContext, customWorldObject, getCustomBible, customSeed, CUSTOM_SPEC_VERSION, judgeWorldEnding } from './bible.js';
 
 const REALMS = ['入夢','立足','行遠','凝界','跨海','鎮域','掌局','立規','極境'];
@@ -2323,6 +2323,8 @@ export default {
          path.startsWith('/oauth/') || /\.[a-z0-9]{2,5}$/i.test(path)))
       return new Response('not found', { status: 404, headers: { ...SEC_HEADERS,
         'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+    if (path === '/api/version' && req.method === 'GET')
+      return json({ version: APP_VERSION });
     if (path === '/tutorial-api' && (req.method === 'GET' || req.method === 'HEAD'))
       return versionedPage(req, 'tutorial', TUTORIAL_HTML, ['/assets/tutorial.css']);
     if (!path.startsWith('/api/') && (req.method === 'GET' || req.method === 'HEAD'))

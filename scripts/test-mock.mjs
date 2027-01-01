@@ -798,6 +798,10 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ account_id: 'xyz', token: 'valid-token-1234567890' }) }), env);
   ok(badAcct.status === 400, 'BYOK Account ID格式錯誤400');
+  const verRes = await worker.fetch(new Request('https://x/api/version'), env);
+  const verJson = await verRes.json();
+  ok(verRes.status === 200 && verJson.version === '1.3.13'
+     && (verRes.headers.get('cache-control') || '').includes('no-store'), '公開版本端點v1.3.13 no-store');
   const pubWorlds = await worker.fetch(new Request('https://x/api/public/worlds'), env);
   const pubJson = await pubWorlds.json();
   ok(pubWorlds.status === 200 && pubJson.count === 95 && !JSON.stringify(pubJson).includes('mainline'),

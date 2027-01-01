@@ -580,12 +580,12 @@ ok((await call('/api/profile')).j.profile.custom_unlocked === true, '舊規則�
 {
   ok((await call('/api/profile')).j.profile.story_length === 'short', '故事長度預設短篇');
   let tr = await call(`/api/saves/${saveId}/turn`, 'POST', { action: '沿碼頭行，睇吓潮水' });
-  ok(globalThis.__lastPrompt.includes('450-550') && globalThis.__lastMaxTokens === 1000, '短篇prompt字數450-550+max_tokens1000');
+  ok(globalThis.__lastPrompt.includes('450-550') && globalThis.__lastMaxTokens === 1500, '短篇prompt字數450-550+max_tokens1500防截斷');
   ok(tr.j.story_length === 'short' && tr.j.narrative_chars > 0, '回合回報story_length+實際字數');
   const setLong = await call('/api/profile/story-length', 'POST', { length: 'long' });
   ok(setLong.j.story_length === 'long' && (await call('/api/profile')).j.profile.story_length === 'long', '長度設定存profile');
   tr = await call(`/api/saves/${saveId}/turn`, 'POST', { action: '沿碼頭行，睇吓潮水' });
-  ok(globalThis.__lastPrompt.includes('900-1100') && globalThis.__lastMaxTokens === 1900, '長篇prompt字數900-1100+max_tokens1900');
+  ok(globalThis.__lastPrompt.includes('900-1100') && globalThis.__lastMaxTokens === 2400, '長篇prompt字數900-1100+max_tokens2400防截斷');
   ok(tr.j.story_length === 'long', '長篇回合story_length=long');
   got = await call(`/api/saves/${saveId}`);
   ok(!got.j.turns.at(-1).consequences.join('').includes('字（長篇）') && !got.j.turns.at(-1).consequences.join('').includes('Neurons'), '後果清單無技術數字');
@@ -1100,6 +1100,30 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
           chapter: 'x', memory: { ledger: 'x' }, options: 'x' } },
       action: '觀察', recent: [], profile: {} }) }), env);
   ok(badState.status === 200, '畸形存檔state+畸形模型回傳唔500');
+  // 伺服器錯誤修復：截斷/尾逗號 JSON 救回、上游5xx重試一次、錯誤分類碼
+  const mkTurn = () => worker.fetch(new Request('https://x/api/byok/turn', { method: 'POST',
+    headers: { 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.77' },
+    body: JSON.stringify({ account_id: acct, token: 'fake-token-12345678901',
+      save: { id: 'bad2', char_name: '旅人', gender: '不透露', world_id: 's01', turn_count: 0,
+        state: { options: [] } }, action: '觀察', recent: [], profile: {} }) }), env);
+  const nar = '故事繼續推進，人物作出反應，局勢出現新的變化與懸念，等待下一步抉擇，眾人屏息以待。';
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ success: true,
+    result: { response: '{"narrative":"' + nar + '","options":["前進","後退",],"check":{"result":"成功",},',
+      usage: { neurons: 35 } } }) });
+  ok((await mkTurn()).status === 200, '截斷+尾逗號JSON救回唔500');
+  let upCalls = 0;
+  globalThis.fetch = async (url) => { if (!String(url).includes('/ai/run/')) return { ok:false, status:403, json: async()=>({}) }; upCalls++;
+    return upCalls === 1
+      ? { ok: false, status: 503, json: async () => ({ success: false }) }
+      : { ok: true, status: 200, json: async () => ({ success: true,
+          result: { response: JSON.stringify({ narrative: nar, options: ['前進','後退','觀察','交談'] }),
+            usage: { neurons: 35 } } }) }; };
+  ok((await mkTurn()).status === 200 && upCalls === 2, '上游503自動重試一次成功');
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ success: true,
+    result: { response: '完全唔係JSON', usage: { neurons: 5 } } }) });
+  const parseFail = await mkTurn(); const pfJ = await parseFail.json();
+  ok(parseFail.status === 502 && pfJ.code === 'AI-PARSE' && pfJ.error.includes('格式異常'),
+     '解析失敗分類顯示唔再通用伺服器錯誤');
   delete globalThis.fetch;
   const aiB = globalThis.__aiCalls;
   const [p1, p2] = await Promise.all([

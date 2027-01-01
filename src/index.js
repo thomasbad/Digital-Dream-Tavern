@@ -999,25 +999,57 @@ function normalizeModelResult(r) {
   r.time = typeof r.time === 'string' ? r.time.slice(0, 40) : '';
   return r;
 }
+function repairModelJson(t) {
+  // 常見畸形：尾逗號、智能引號、未轉義控制字元、輸出截斷未閉合。
+  let x = t.replace(/[\u201c\u201d]/g, '"').replace(/,\s*([}\]])/g, '$1');
+  const tryParse = v => { try { return JSON.parse(v); } catch { return null; } };
+  let got = tryParse(x); if (got) return got;
+  // 截斷救回：掃描括號棧，補齊未閉合字串/陣列/物件；截斷喺值中間就退到上一個完整逗號
+  for (let cut = x.length; cut > 20; cut = x.lastIndexOf(',', cut - 1)) {
+    let frag = x.slice(0, cut).replace(/,\s*$/, '');
+    const stack = []; let inStr = false, escCh = false;
+    for (const ch of frag) {
+      if (inStr) { if (escCh) escCh = false; else if (ch === '\\') escCh = true; else if (ch === '"') inStr = false; continue; }
+      if (ch === '"') inStr = true;
+      else if (ch === '{' || ch === '[') stack.push(ch);
+      else if (ch === '}' || ch === ']') stack.pop();
+    }
+    if (inStr) frag += '"';
+    frag = frag.replace(/:\s*$/, ':null').replace(/,\s*$/, '');
+    while (stack.length) frag += stack.pop() === '{' ? '}' : ']';
+    got = tryParse(frag.replace(/,\s*([}\]])/g, '$1'));
+    if (got && typeof got === 'object') return got;
+    if (cut === x.length) { /* 繼續退 */ }
+  }
+  // 最後手段：只抽 narrative/options，狀態更新寧缺勿錯
+  const nar = x.match(/"narrative"\s*:\s*"((?:\\.|[^"\\])*)"/);
+  if (nar) {
+    try {
+      const narrative = JSON.parse('"' + nar[1] + '"');
+      const opts = [...x.matchAll(/"options"\s*:\s*\[([^\]]*)\]/g)]
+        .flatMap(m => [...m[1].matchAll(/"((?:\\.|[^"\\])*)"/g)].map(o => { try { return JSON.parse('"' + o[1] + '"'); } catch { return ''; } }));
+      if (narrative.length >= 20) return { narrative, options: opts.filter(Boolean).slice(0, 4) };
+    } catch {}
+  }
+  return null;
+}
 function parseModel(text) {
   if (!text) return null;
-  let t = String(text).replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+  let t = String(text).replace(/<think>[\s\S]*?<\/think>/g, '').replace(/```(?:json)?/gi, '').trim();
   const a = t.indexOf('{');
   if (a < 0) return null;
-  // 先試第一個平衡物件：模型喺 JSON 後加後記/第二個物件時唔使成回合重試燒額度
+  t = t.slice(a);
   let depth = 0, inStr = false, escCh = false;
-  for (let i = a; i < t.length; i++) {
+  for (let i = 0; i < t.length; i++) {
     const ch = t[i];
     if (inStr) { if (escCh) escCh = false; else if (ch === '\\') escCh = true; else if (ch === '"') inStr = false; continue; }
     if (ch === '"') inStr = true;
     else if (ch === '{') depth++;
     else if (ch === '}' && --depth === 0) {
-      try { return JSON.parse(t.slice(a, i + 1)); } catch { break; }
+      try { return JSON.parse(t.slice(0, i + 1)); } catch { break; }
     }
   }
-  const b = t.lastIndexOf('}');
-  if (b <= a) return null;
-  try { return JSON.parse(t.slice(a, b + 1)); } catch { return null; }
+  return repairModelJson(t);
 }
 const WARNING_RE = /(作為(一個)?AI|我是AI|無法提供|不能提供|無法描寫|不能描寫|無法繼續(這個|該)?(話題|內容|故事)?|違反(了)?(相關)?(政策|規定|準則)|不適合(描寫|繼續)|抱歉[^。！？\n]{0,30}(無法|不能)|對不起[^。！？\n]{0,30}(無法|不能)|內容政策|安全政策|I (can'?t|cannot) (help|continue|provide)|as an AI)/i;
 function renameDisplay(text) {
@@ -1326,23 +1358,27 @@ function applyMilestone(state, r, ctx) {
   return { type: 'held', turnsInWorld: ch.turnsInWorld };
 }
 const fetchTimeout = ms => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined);
-async function cfRestRun(accountId, token, messages, maxTokens) {
+async function cfRestRun(accountId, token, messages, maxTokens, retry = false) {
   let res;
   try {
     res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/@cf/zai-org/glm-4.7-flash`, {
-      method: 'POST', signal: fetchTimeout(120000),
+      method: 'POST', signal: fetchTimeout(90000),
       headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
       body: JSON.stringify({ messages, max_tokens: maxTokens, temperature: 0.85,
         chat_template_kwargs: { enable_thinking: false } }),
     });
-  } catch { throw Object.assign(new Error('無法連接 Cloudflare，請檢查網絡後再試。'), { status: 502 }); }
+  } catch (e) {
+    if (!retry) return cfRestRun(accountId, token, messages, maxTokens, true);
+    throw Object.assign(new Error('無法連接 Cloudflare（網絡或逾時），請稍後再試。'), { status: 502, code: 'AI-NET' });
+  }
   const j = await res.json().catch(() => null);
   if (!res.ok || !j?.success) {
     if (res.status === 401 || res.status === 403)
-      throw Object.assign(new Error('API Token 無效或權限不足，請確認 Token 已加入 Workers AI 權限。'), { status: 401 });
+      throw Object.assign(new Error('API Token 無效或權限不足，請確認 Token 已加入 Workers AI 權限。'), { status: 401, code: 'AI-AUTH' });
     if (res.status === 429)
-      throw Object.assign(new Error('你帳戶今日的免費額度已用完，明早八時再來。其餘功能照常可用。'), { status: 429 });
-    throw Object.assign(new Error('夢境一時散亂，請再試一次。'), { status: 502 });
+      throw Object.assign(new Error('你帳戶今日的免費額度已用完，明早八時再來。其餘功能照常可用。'), { status: 429, code: 'AI-QUOTA' });
+    if (res.status >= 500 && !retry) return cfRestRun(accountId, token, messages, maxTokens, true);
+    throw Object.assign(new Error('Cloudflare AI 暫時無回應，請稍後再試。'), { status: 502, code: 'AI-UPSTREAM-' + res.status });
   }
   return j.result || {};
 }
@@ -1370,11 +1406,11 @@ async function aiTurn(env, save, action, excludeN, opts = {}) {
   try {
   for (let attempt = 0; attempt < 2 && !result; attempt++) {
     const msgs = attempt === 0 ? messages : [...messages, { role: 'assistant', content: lastText.slice(0, 500) },
-      { role: 'user', content: '上一個輸出不是合法JSON。只輸出符合格式的JSON物件，不要其他文字。/no_think' }];
+      { role: 'user', content: '上一個輸出不是合法JSON。只輸出一個完整JSON物件：正文縮短至約300字，options四個，其餘欄位從簡或留空，務必閉合所有括號，不要其他文字。/no_think' }];
     aiAttempts++;
     const out = byok
-      ? await cfRestRun(byok.accountId, byok.token, msgs, storyLen === 'long' ? 1900 : 1000)
-      : await env.AI.run(env.MODEL || '@cf/zai-org/glm-4.7-flash', { messages: msgs, max_tokens: storyLen === 'long' ? 1900 : 1000, temperature: 0.85, chat_template_kwargs: { enable_thinking: false } });
+      ? await cfRestRun(byok.accountId, byok.token, msgs, storyLen === 'long' ? 2400 : 1500)
+      : await env.AI.run(env.MODEL || '@cf/zai-org/glm-4.7-flash', { messages: msgs, max_tokens: storyLen === 'long' ? 2400 : 1500, temperature: 0.85, chat_template_kwargs: { enable_thinking: false } });
     const rawText = out?.response ?? out?.choices?.[0]?.message?.content ?? out?.result?.response ?? out?.result?.choices?.[0]?.message?.content ?? '';
     lastText = typeof rawText === 'string' ? rawText
       : rawText && typeof rawText === 'object' ? JSON.stringify(rawText) : '';
@@ -1395,7 +1431,7 @@ async function aiTurn(env, save, action, excludeN, opts = {}) {
   } catch (e) { if (!byok) await addUsage(env, totalNeurons - RESERVE, usageDay, aiAttempts).catch(() => {}); throw e; }
   // 結算失敗唔好令已生成回合變 500（重試會再燒額度）；差額最多一回合，cap 下回合再計
   if (!byok) await addUsage(env, totalNeurons - RESERVE, usageDay, aiAttempts).catch(() => {});
-  if (!result) throw Object.assign(new Error('夢境一時散亂，請再試一次。'), { status: 502 });
+  if (!result) throw Object.assign(new Error('故事生成格式異常，已保留輸入，請再試一次。'), { status: 502, code: 'AI-PARSE' });
   return { result, neurons: totalNeurons, ctx, storyLen, recent };
 }
 async function recordTurn(env, save, action, narrative, check, consequences, expectedTurnCount, extraStmts) {
@@ -1942,7 +1978,7 @@ async function playerD1(sess, sql, params = []) {
     method: 'POST', signal: fetchTimeout(30000), headers: { 'content-type': 'application/json', authorization: 'Bearer ' + sess.a },
     body: JSON.stringify({ sql, params }) });
   const j = await res.json().catch(() => null);
-  if (!res.ok || !j?.success) throw Object.assign(new Error('存檔雲端暫時無法讀寫，本地存檔仍然保留。'), { status: 502 });
+  if (!res.ok || !j?.success) throw Object.assign(new Error('存檔雲端暫時無法讀寫，本地存檔仍然保留。'), { status: 502, code: 'PLAYER-D1' });
   return j.result?.[0]?.results || [];
 }
 async function ensurePlayerDb(sess) {
@@ -2957,7 +2993,11 @@ export default {
       return err('找不到這個入口。', 404);
     } catch (e) {
       const st = e.status || 500;
-      return err(st < 500 ? (e.message || '請求不正確。') : '伺服器錯誤，請稍後再試。', st);
+      const code = e.code || (st >= 500 ? 'INTERNAL' : '');
+      if (st >= 500) console.error(JSON.stringify({ event: 'request_error', code, status: st, path, name: e.name || 'Error' }));
+      const safe = st < 500 || e.code;
+      const msg = safe ? (e.message || '請求不正確。') : '伺服器錯誤，請稍後再試。';
+      return json(code ? { error: msg, code } : { error: msg }, st);
     } finally {
       if (heldSaveLock) await saveTurnUnlock(env, heldSaveLock).catch(() => {});
     }

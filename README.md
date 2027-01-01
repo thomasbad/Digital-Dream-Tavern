@@ -5,7 +5,7 @@
 入口網站：https://dreamtavern.party
 遊戲入口：https://play.dreamtavern.party
 
-目前版本：v1.3.10（版本號採語意化版本：功能更新遞增 minor，修正遞增 patch）
+目前版本：v1.3.11（版本號採語意化版本：功能更新遞增 minor，修正遞增 patch）
 
 ## 玩法
 

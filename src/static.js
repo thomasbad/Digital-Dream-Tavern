@@ -1,8 +1,8 @@
 export const APP_CSS = `
 :root{--fs:19px;--lh:1.9}
-html[data-theme="night"]{--bg:#12100e;--paper:#1b1815;--card:#221e1a;--card2:#2a251f;--ink:#e9e2d4;--mut:#a79c8a;--gold:#c9a45c;--goldink:#d8b878;--red:#c96a5a;--grn:#93b06e;--line:#3a332a;--input:#171410;--barbg:#100e0c;--shadow:rgba(0,0,0,.5);--dlg:#e8c87a;--skill:#7fd4c9;--item:#c9a7eb;--hero:#f0a868}
-html[data-theme="fog"]{--bg:#4e4f53;--paper:#5a5b60;--card:#636468;--card2:#6d6e73;--ink:#f4f1e9;--mut:#f0ead9;--gold:#e0bc7a;--goldink:#f7e3b0;--red:#ffe0d1;--grn:#e2f0c2;--line:#7c7d82;--input:#48494e;--barbg:#3f4045;--shadow:rgba(0,0,0,.35);--dlg:#ffe9b0;--skill:#b8f2e6;--item:#f0e2ff;--hero:#ffe0ba}
-html[data-theme="day"]{--bg:#f5f0e4;--paper:#fffdf6;--card:#ffffff;--card2:#faf5e9;--ink:#2c2620;--mut:#7d7263;--gold:#9a742f;--goldink:#8a6420;--red:#b04a3a;--grn:#5c7a3e;--line:#ddd0b8;--input:#ffffff;--barbg:#e8dfca;--shadow:rgba(90,70,30,.18);--dlg:#8a5a10;--skill:#0f6f63;--item:#6d3fa0;--hero:#b3541e}
+html[data-theme="night"]{--bg:#12100e;--paper:#1b1815;--card:#221e1a;--card2:#2a251f;--ink:#e9e2d4;--mut:#a79c8a;--gold:#c9a45c;--goldink:#d8b878;--red:#c96a5a;--grn:#93b06e;--line:#3a332a;--input:#171410;--barbg:#100e0c;--shadow:rgba(0,0,0,.5);--dlg:#e8c87a;--skill:#7fd4c9;--item:#c9a7eb;--hero:#f0a868;--npc:#9ecbff}
+html[data-theme="fog"]{--bg:#4e4f53;--paper:#5a5b60;--card:#636468;--card2:#6d6e73;--ink:#f4f1e9;--mut:#f0ead9;--gold:#e0bc7a;--goldink:#f7e3b0;--red:#ffe0d1;--grn:#e2f0c2;--line:#7c7d82;--input:#48494e;--barbg:#3f4045;--shadow:rgba(0,0,0,.35);--dlg:#ffe9b0;--skill:#b8f2e6;--item:#f0e2ff;--hero:#ffe0ba;--npc:#cfe6ff}
+html[data-theme="day"]{--bg:#f5f0e4;--paper:#fffdf6;--card:#ffffff;--card2:#faf5e9;--ink:#2c2620;--mut:#7d7263;--gold:#9a742f;--goldink:#8a6420;--red:#b04a3a;--grn:#5c7a3e;--line:#ddd0b8;--input:#ffffff;--barbg:#e8dfca;--shadow:rgba(90,70,30,.18);--dlg:#8a5a10;--skill:#0f6f63;--item:#6d3fa0;--hero:#b3541e;--npc:#1d5fa8}
 *{box-sizing:border-box}
 body{overflow-wrap:anywhere;margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Serif TC","Songti TC","PMingLiU",serif;font-size:var(--fs);line-height:var(--lh);transition:background .25s,color .25s}
 .topbar{position:fixed;top:0;left:0;right:0;z-index:40;background:var(--paper);border-bottom:1px solid var(--line);padding:8px 12px;display:flex;align-items:center;gap:10px}
@@ -141,6 +141,7 @@ details.changes summary{cursor:pointer;color:var(--mut);letter-spacing:.1em}
 .skillName{color:var(--skill);font-weight:700}
 .itemName{color:var(--item);font-weight:700}
 .heroName{color:var(--hero);font-weight:700}
+.npcName{color:var(--npc);font-weight:700}
 /* 入館載入畫面 */
 .enterOverlay{position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;animation:fadeUp .35s ease both}
 .enterOverlay .ring{width:64px;height:64px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--gold);border-right-color:var(--goldink);animation:enterSpin 1s linear infinite;position:relative}
@@ -463,17 +464,26 @@ function rich(text){
  var names=[];
  if(S.save&&S.save.state){
   // 名錄按 state 物件快取：唔好每段每回合重掃 150 個技能/道具名
+  var npcKey=[S.save.npc_names||[],S.save.state.knownChars||[],
+   (S.save.state.companions||[]).map(function(c){return c.name}),
+   (S.save.state.relations||[]).map(function(r){return r.name})].flat().join('\u0001');
   if(richNamesCache.state!==S.save.state||richNamesCache.hero!==S.save.char_name
-   ||richNamesCache.skills!==S.save.state.skills||richNamesCache.items!==S.save.state.items){
+   ||richNamesCache.skills!==S.save.state.skills||richNamesCache.items!==S.save.state.items
+   ||richNamesCache.npcKey!==npcKey){
    var all=[],seenName=Object.create(null);
    var addName=function(n,cls){if(n&&n.length>=2&&!seenName[n]&&
-    ['span','class','skillName','itemName','heroName','dlg','strong'].indexOf(n)<0){
+    ['span','class','skillName','itemName','heroName','npcName','dlg','strong'].indexOf(n)<0){
     seenName[n]=1;all.push([n,cls])}};
    (S.save.state.skills||[]).forEach(function(k){addName(k.name,'skillName')});
    (S.save.state.items||[]).forEach(function(i){addName(i.name,'itemName')});
    addName(S.save.char_name,'heroName');
+   // NPC：當前世界50固定角色＋已知/同伴/關係角色；技能/道具/主角同名優先（先登記）
+   (S.save.npc_names||[]).forEach(function(n){addName(n,'npcName')});
+   (S.save.state.knownChars||[]).forEach(function(n){addName(n,'npcName')});
+   (S.save.state.companions||[]).forEach(function(c){addName(c.name,'npcName')});
+   (S.save.state.relations||[]).forEach(function(r){addName(r.name,'npcName')});
    all.sort(function(a,b){return b[0].length-a[0].length});
-   richNamesCache={state:S.save.state,hero:S.save.char_name,skills:S.save.state.skills,items:S.save.state.items,names:all};
+   richNamesCache={state:S.save.state,hero:S.save.char_name,skills:S.save.state.skills,items:S.save.state.items,npcKey:npcKey,names:all};
   }
   names=richNamesCache.names.filter(function(pair){return raw.indexOf(pair[0])>=0});
  }
@@ -643,7 +653,7 @@ function viewDrawer(){function item(panel,label){return '<button class="item" da
  +'<button class="seg'+(scriptMode==='hans'?' on':'')+'" aria-pressed="'+(scriptMode==='hans')+'" data-act="setScript" data-arg="hans">簡體</button></div>'
  +'<button class="item logoutItem" data-act="logout"><span>'+(S.mode==='byok'?'登出並清除 API Token':S.mode==='oauth'?'登出 Cloudflare':'登出')+'</span><span class="mut">◇</span></button>'
  +'<a class="kofiItem" href="https://ko-fi.com/mkaaa" target="_blank" rel="noopener"><span>☕ 請館主喝杯咖啡</span><span class="mut">◇</span></a>'
- +'<div class="verTag">v1.3.9</div>'
+ +'<div class="verTag">v1.3.10</div>'
  +'</div>'}
 function openPanel(p){S.panel=p;S.drawer=false;
  if(p==='history'&&S.save){S.hist={entries:null,open:{},shown:{},q:'',expanded:null,cache:{},searchShown:50};
@@ -1627,6 +1637,7 @@ function byokUnlocks(db){var done=db.profile.completed_worlds||[];
 function byokPublic(s){return {id:s.id,note:s.note||'',char_name:s.char_name,gender:s.gender,
  world_name:s.world_name,world_id:s.state?s.state.worldId:s.world_id,custom_world_id:s.custom_world_id,
  turn_count:s.turn_count,realm:s.realm||1,realm_name:s.realm_name||'入夢',state:s.state,
+ npc_names:s.npc_names||[],
  updated_at:s.updated_at,created_at:s.created_at}}
 function byokMeta(s){var m=byokPublic(s);delete m.state;return m}
 function byokFind(db,id){return db.saves.filter(function(s){return s.id===id})[0]||null}

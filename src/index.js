@@ -743,9 +743,19 @@ async function getSave(env, id) {
 }
 // 書架列表只需 metadata（見 /api/saves 單 query），詳情先用 publicSave
 function publicSave(s) {
+  // 只回當前世界固定角色名字（供故事上色），唔回身份/性格/主線，避免劇透
+  let npcNames = [];
+  try {
+    const bible = s.custom_world_id
+      ? (s.customWorld ? getCustomBible(s.customWorld).bible : null)
+      : (() => { const w = WORLD_BY_ID.get(s.state.worldId) || WORLD_BY_ID.get(s.world_id);
+          return w ? getWorldBible(w) : null; })();
+    if (bible) npcNames = bible.characters.map(c => c.name);
+  } catch {}
   return { id: s.id, note: s.note, char_name: s.char_name, gender: s.gender, world_name: s.world_name,
     world_id: s.state.worldId || s.world_id, custom_world_id: s.custom_world_id,
     turn_count: s.turn_count, realm: s.realm, realm_name: s.realm_name, state: s.state,
+    npc_names: npcNames,
     updated_at: s.updated_at, created_at: s.created_at };
 }
 // 書架 metadata 一條 JOIN query（唔好逐槽 getSave：N 槽 = 1+2N 條 query + 逐份 parse state）

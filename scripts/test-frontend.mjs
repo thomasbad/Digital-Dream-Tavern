@@ -295,19 +295,21 @@ ok(script.includes('/ 50）') && script.includes('/ 100 格）') && script.inclu
 
 
 // 粗體/對白/技能/道具/主角分色渲染 + XSS escape
-ctx.S.save = { char_name: 'MKAA', state: { skills: [{ name: '辨潮步' }], items: [{ name: '無字船票' }], options: [] } };
-const richHtml = ctx.rich('MKAA握著無字船票，施展辨潮步，遠處**聽泉派**的人說：「走吧。」<script>alert(1)</' + 'script>');
+ctx.S.save = { char_name: 'MKAA', npc_names: ['范拾光', '林道生'], state: { skills: [{ name: '辨潮步' }], items: [{ name: '無字船票' }], options: [], knownChars: ['老鬼'], companions: [], relations: [] } };
+const richHtml = ctx.rich('范拾光與林道生看著MKAA握著無字船票，施展辨潮步，遠處**聽泉派**的人說：「走吧。」<script>alert(1)</' + 'script>');
 ok(richHtml.includes('<strong>聽泉派</strong>'), '粗體渲染');
 ok(richHtml.includes('class="dlg"') && richHtml.includes('「走吧。」'), '對白分色');
 ok(richHtml.includes('class="skillName">辨潮步<'), '技能名分色');
 ok(richHtml.includes('class="itemName">無字船票<'), '道具名分色');
 ok(richHtml.includes('class="heroName">MKAA<'), '主角名分色');
+ok(richHtml.includes('class="npcName">范拾光<') && richHtml.includes('class="npcName">林道生<'), 'NPC名分色');
+ok(ctx.rich('老鬼笑了。').includes('class="npcName">老鬼<'), '已知角色名分色');
 ok(!richHtml.includes('<script>'), 'rich XSS escape');
 // 輸入清除 + 浮動掣避讓 CSS/JS
 ok(script.includes('S.clearInput=true') && script.includes("cc.textContent='0/500'"), '成功送出清輸入欄+字數歸零');
 ok(script.includes('S.pendingAction=action'), '生成失敗保留輸入');
 ok(APP_CSS.includes('var(--dockH,98px)') && script.includes("setProperty('--dockH'"), '浮動掣跟輸入高度聯動避讓');
-ok(APP_CSS.includes('--dlg:') && APP_CSS.includes('--skill:') && APP_CSS.includes('--item:'), '三主題分色變數');
+ok(APP_CSS.includes('--dlg:') && APP_CSS.includes('--skill:') && APP_CSS.includes('--item:') && APP_CSS.includes('--npc:'), '三主題分色變數');
 
 
 // 登入頁移除自定API/教學掣 + BYOK表單(後端保留) + 頂欄額度 + 登出清除token
@@ -539,7 +541,7 @@ ok(script.includes('function startOAuth') && script.includes('oauthBusy')
 ok(/class="verTag">v\d+\.\d+\.\d+</.test(APP_JS) && APP_CSS.includes('.drawer .verTag'),
    '事務抽屜右下角有語意化版本號');
 ok(!/v\d{8}\.\d+/.test(APP_JS), '版本號唔再用年月日格式');
-ok(APP_JS.includes('v1.3.9'), '版本號v1.3.9');
+ok(APP_JS.includes('v1.3.10'), '版本號v1.3.10');
 ok(APP_JS.includes('🌙 墨色、☀️ 宣紙、⭐️ 青灰') && !APP_JS.includes('🌙 夜'), '教學主題名墨色/宣紙/青灰');
 ok(APP_CSS.includes('overflow-wrap:anywhere'), '長字串overflow-wrap唔橫溢');
 

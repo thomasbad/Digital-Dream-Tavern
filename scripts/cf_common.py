@@ -116,16 +116,19 @@ async () => {{
     return execute_code(code, label, redact=redact)
 
 
-def readme_version(root):
-    m = re.search(r"目前版本：v(\d+\.\d+\.\d+)", (root / "README.md").read_text())
-    assert m, "README version not found"
+def app_version(root):
+    """Single version source: APP_VERSION in src/static.js."""
+    m = re.search(r"APP_VERSION = '(\d+\.\d+\.\d+)'",
+                  (root / "src" / "static.js").read_text())
+    assert m, "APP_VERSION not found in src/static.js"
     return m.group(1)
 
 
 def check_version_sync(root, places):
-    """places: {label: text} each of which must carry the README version.
-    Prevents the portal footer / legal pages silently lagging a release."""
-    ver = readme_version(root)
+    """places: {label: text} each of which must carry v{APP_VERSION};
+    README is always checked too. Prevents portal/README lagging a release."""
+    ver = app_version(root)
+    places = {"README.md": (root / "README.md").read_text(), **places}
     for label, text in places.items():
-        assert f"v{ver}" in text, f"{label} does not carry v{ver} (README version)"
+        assert f"v{ver}" in text, f"{label} does not carry v{ver} (APP_VERSION)"
     return ver

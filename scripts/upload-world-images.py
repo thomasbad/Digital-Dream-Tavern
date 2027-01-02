@@ -84,7 +84,6 @@ def deploy_js():
   const bindings = [
     {type:'d1', name:'DB', id: db.uuid},
     {type:'ai', name:'AI'},
-    {type:'plain_text', name:'MODEL', text:'@cf/zai-org/glm-4.7-flash'},
     {type:'plain_text', name:'DAILY_NEURON_CAP', text:'8000'},
     {type:'secret_text', name:'IMAGE_UPLOAD_TOKEN', text: token},
   ];
@@ -160,7 +159,7 @@ def main():
     print(f"{len(uploads)} images, {sum(f.stat().st_size for _, f in uploads)//1024}KB total")
     modules = {n: (ROOT / "src" / n).read_text()
                for n in ["index.js", "worlds.js", "static.js", "bible.js"]}
-    check_version_sync(ROOT, {"src/static.js verTag": modules["static.js"]})
+    check_version_sync(ROOT, {})
     if CHECK:
         print("check ok: preflight passed, nothing deployed")
         return

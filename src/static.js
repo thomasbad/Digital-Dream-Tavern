@@ -1,4 +1,5 @@
-export const APP_VERSION = '1.3.17';
+// 版本單一來源：改版只改呢度；README/portal 由 scripts/cf_common.py 對照檢查。
+export const APP_VERSION = '1.3.19';
 export const APP_CSS = `
 :root{--fs:19px;--lh:1.9}
 html[data-theme="night"]{--bg:#12100e;--paper:#1b1815;--card:#221e1a;--card2:#2a251f;--ink:#e9e2d4;--mut:#a79c8a;--gold:#c9a45c;--goldink:#d8b878;--red:#c96a5a;--grn:#93b06e;--line:#3a332a;--input:#171410;--barbg:#100e0c;--shadow:rgba(0,0,0,.5);--dlg:#e8c87a;--skill:#7fd4c9;--item:#c9a7eb;--hero:#f0a868;--npc:#9ecbff}
@@ -209,7 +210,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .oauthErrPage{background:#0b0e14;color:#e8e2d4;font-family:sans-serif;padding:40px 22px;line-height:1.8}.oauthErrPage h1{font-size:22px;text-align:left;letter-spacing:.1em;text-indent:0}.oauthErrPage a{color:#f5c542}
 `;
 export const APP_JS = `
-var APP_VERSION='1.3.17';
+var APP_VERSION='${APP_VERSION}';
 var S={view:'login',saves:[],worlds:[],customs:[],save:null,turns:[],bookmarks:[],usage:null,profile:null,
  drawer:false,panel:null,optSheet:false,aaOpen:false,atlasTab:'starter',pendingAction:'',pro:null,
  detail:null,completedMsg:'',gate:null,resetFor:null,pendingReset:null,
@@ -662,7 +663,7 @@ function viewDrawer(){function item(panel,label){return '<button class="item" da
  +'<button class="seg'+(scriptMode==='hans'?' on':'')+'" aria-pressed="'+(scriptMode==='hans')+'" data-act="setScript" data-arg="hans">簡體</button></div>'
  +'<button class="item logoutItem" data-act="logout"><span>'+(S.mode==='byok'?'登出並清除 API Token':S.mode==='oauth'?'登出 Cloudflare':'登出')+'</span><span class="mut">◇</span></button>'
  +'<a class="kofiItem" href="https://ko-fi.com/mkaaa" target="_blank" rel="noopener"><span>☕ 請館主喝杯咖啡</span><span class="mut">◇</span></a>'
- +'<div class="verTag">v1.3.17</div>'
+ +'<div class="verTag">v${APP_VERSION}</div>'
  +'</div>'}
 function openPanel(p){S.panel=p;S.drawer=false;
  if(p==='history'&&S.save){S.hist={entries:null,open:{},shown:{},q:'',expanded:null,cache:{},searchShown:50};
@@ -1471,7 +1472,8 @@ function sanitizeLocalIds(db){
    wp2[str(k,80)]={factionRep:fr,playMetric:num(v.playMetric,0,0,100),playType:str(v.playType,10),
     playLabel:str(v.playLabel,20),choiceTags:ct,tabooBroken:num(v.tabooBroken,0,0,999),
     eventsSeen:arr(v.eventsSeen).map(function(x){return str(x,40)})
-     .filter(function(x,i,a){return x&&a.indexOf(x)===i}).slice(0,24),endingId:str(v.endingId,40)}});
+     .filter(function(x,i,a){return x&&a.indexOf(x)===i}).slice(0,24),endingId:str(v.endingId,40),
+    lastExit:['info_reveal','relationship_change','resource_change','crisis_escalate','location_change','mainline_advance'].indexOf(v.lastExit)>=0?v.lastExit:''}});
   st.worldProgress=wp2;
   st.endingCollection=cleanEndings(st.endingCollection);
   // 頂層白名單：匯入檔未知大欄位唔入本地存檔/雲端同步（同步有大小上限）

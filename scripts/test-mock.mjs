@@ -3,6 +3,7 @@ import worker from '../src/index.js';
 import { WORLDS } from '../src/worlds.js';
 import { getWorldBible, judgeWorldEnding } from '../src/bible.js';
 import { gzipSync } from 'node:zlib';
+import { APP_VERSION } from '../src/static.js';
 
 const tables = { saves: [], turns: [], bookmarks: [], custom_worlds: [], usage: [], login_attempts: [], profile: [], world_images: [], oauth_states: [], oauth_sessions: [], oauth_handoffs: [], idempotency_keys: [], rate_limits: [] };
 globalThis.__aiCalls = 0;
@@ -350,7 +351,7 @@ function aiResult(action) {
   }
   return base;
 }
-const env = { DB, GAME_PIN: '000000', SESSION_SECRET: 'mock-secret', MODEL: 'mock', DAILY_NEURON_CAP: '8000',
+const env = { DB, GAME_PIN: '000000', SESSION_SECRET: 'mock-secret', DAILY_NEURON_CAP: '8000',
   AI: { run: async (model, opts) => { globalThis.__aiCalls++;
     globalThis.__lastPrompt = opts.messages.map(m => m.content).join('\n');
     globalThis.__lastMaxTokens = opts.max_tokens;
@@ -620,7 +621,7 @@ ok((await call('/api/profile')).j.profile.custom_unlocked === true, '舊規則�
   ok(mem.memory.persona === '重情守諾', 'memory_delta persona入膠囊');
   ok(mem.capsule.includes('重情守諾') && mem.capsule.length <= 500, '跨世界膠囊<=500字');
   await call(`/api/saves/${saveId}/turn`, 'POST', { action: '去碼頭搵阿婆傾計' });
-  ok(globalThis.__lastPrompt.includes('不犯駁鐵律') && globalThis.__lastPrompt.includes('答應阿婆不再進入霧港'), '檢索注入相關帳本+不犯駁指令');
+  ok(globalThis.__lastPrompt.includes('不犯駁：') && globalThis.__lastPrompt.includes('答應阿婆不再進入霧港'), '檢索注入相關帳本+不犯駁指令');
   await call(`/api/saves/${saveId}/turn`, 'POST', { action: 'MEMRESOLVE 霧港嘅約定已經了結' });
   mem = (await call(`/api/saves/${saveId}/memory`)).j;
   ok(!mem.memory.ledger.some(e => e.text.includes('霧港')), 'ledger_resolve移除已解伏筆/承諾');
@@ -784,7 +785,9 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
       const payload = JSON.parse(opts.body);
       const user = payload.messages[payload.messages.length - 1].content;
       const action = (user.match(/【玩家行動開始[^】]*】\n([\s\S]*?)\n【玩家行動結束】/) || [])[1] || '';
-      if (payload.chat_template_kwargs?.enable_thinking !== false) throw new Error('byok enable_thinking');
+      if (payload.chat_template_kwargs !== undefined) throw new Error('byok GLM遺留enable_thinking未刪');
+      if (!String(url).includes('/ai/run/@cf/google/gemma-4-26b-a4b-it')) throw new Error('byok模型名唔係單一常數');
+      if (JSON.stringify(payload.messages).includes('/no_think')) throw new Error('byok GLM遺留/no_think未刪');
       return reply(200, { success: true, result: { response: JSON.stringify(aiResult(action)),
         usage: { neurons: 35, prompt_tokens: 2000, completion_tokens: 600 } } });
     }
@@ -805,8 +808,8 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
   ok(badAcct.status === 400, 'BYOK Account ID格式錯誤400');
   const verRes = await worker.fetch(new Request('https://x/api/version'), env);
   const verJson = await verRes.json();
-  ok(verRes.status === 200 && verJson.version === '1.3.17'
-     && (verRes.headers.get('cache-control') || '').includes('no-store'), '公開版本端點v1.3.17 no-store');
+  ok(verRes.status === 200 && verJson.version === APP_VERSION
+     && (verRes.headers.get('cache-control') || '').includes('no-store'), '公開版本端點=APP_VERSION單一來源 no-store');
   const pubWorlds = await worker.fetch(new Request('https://x/api/public/worlds'), env);
   const pubJson = await pubWorlds.json();
   ok(pubWorlds.status === 200 && pubJson.count === 95 && !JSON.stringify(pubJson).includes('mainline'),
@@ -1138,6 +1141,23 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
   const parseFail = await mkTurn(); const pfJ = await parseFail.json();
   ok(parseFail.status === 502 && pfJ.code === 'AI-PARSE' && pfJ.error.includes('格式異常'),
      '解析失敗分類顯示唔再通用伺服器錯誤');
+  // 429 分類：3040 容量限流唔可以誤報額度用完；3036 先講明早八時；未知 429 當擁擠
+  globalThis.fetch = async () => ({ ok: false, status: 429, json: async () => ({ success: false,
+    errors: [{ code: 3040, message: 'Model is out of capacity' }] }) });
+  const capRes = await mkTurn(); const capJ = await capRes.json();
+  ok(capRes.status === 429 && capJ.code === 'AI-CAPACITY' && capJ.upstream_code === 3040
+     && capJ.error.includes('夢境暫時擁擠') && !capJ.error.includes('額度已用完') && !capJ.error.includes('明早八時'),
+     '3040容量限流顯示擁擠唔誤報額度用完');
+  globalThis.fetch = async () => ({ ok: false, status: 429, json: async () => ({ success: false,
+    errors: [{ code: 3036, message: 'Daily free allocation exhausted' }] }) });
+  const quota429 = await mkTurn(); const qJ = await quota429.json();
+  ok(quota429.status === 429 && qJ.code === 'AI-QUOTA' && qJ.upstream_code === 3036
+     && qJ.error.includes('免費額度已用完') && qJ.error.includes('明早八時'),
+     '3036額度用完先顯示明早八時');
+  globalThis.fetch = async () => ({ ok: false, status: 429, json: async () => ({ success: false }) });
+  const unk429 = await mkTurn(); const uJ = await unk429.json();
+  ok(unk429.status === 429 && uJ.code === 'AI-CAPACITY' && !uJ.error.includes('額度已用完'),
+     '未知429當擁擠唔誤報額度用完');
   delete globalThis.fetch;
   const aiB = globalThis.__aiCalls;
   const [p1, p2] = await Promise.all([
@@ -1305,8 +1325,8 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
      && globalThis.__lastPrompt.includes('適度幽默與反差'),
      'prompt含文筆改善規則（開場衝突/具體名詞/段尾鈎子/禁沉悶/幽默反差）');
   ok(globalThis.__lastPrompt.includes('連貫鐵律') && globalThis.__lastPrompt.includes('減囉嗦鐵律')
-     && globalThis.__lastPrompt.includes('NPC聲音鐵律') && globalThis.__lastPrompt.includes('主角歸玩家')
-     && globalThis.__lastPrompt.includes('系統名不入戲') && globalThis.__lastPrompt.includes('遮住名字也要分得出是誰')
+     && globalThis.__lastPrompt.includes('VOICE+WARMTH') && globalThis.__lastPrompt.includes('主角歸玩家')
+     && globalThis.__lastPrompt.includes('系統名不入戲') && globalThis.__lastPrompt.includes('遮住姓名也分得出')
      && globalThis.__lastPrompt.includes('環境描寫每回合最多一句'),
      'prompt含連貫/減囉嗦/NPC聲音/不代寫主角/系統名不入戲規則');
   // mock 每回合回同一段正文，相似度應超閾值並標記 loopWarn（唔重生成）
@@ -1559,8 +1579,10 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
   const origAi3 = env.AI.run;
   env.AI.run = async (model, opts) => {
     globalThis.__lastPrompt = opts.messages.map(m => m.content).join('\n');
-    const castNames = [...globalThis.__lastPrompt.matchAll(/^- ([^：\n]{2,12})：(?!主角)/gm)].map(m => m[1]);
-    const npc = castNames.find(n => n !== '測試旅人') || '某人';
+    globalThis.__pinModel = model;
+    const castLine = (globalThis.__lastPrompt.match(/CAST LIST[^\n]*：([^\n]+)/) || [])[1] || '';
+    const npc = castLine.split('、').find(n => n && n !== '測試旅人') || '某人';
+    globalThis.__castNpc = npc;
     const narrative = `局勢推進，人物作出反應，懸念迫近，等待下一步抉擇。아닌<character name="測試旅人">我先走。</character><character name="路人甲">我是路人。</character><character name="${npc}">先坐下，慢慢說。</character><character name="${npc}">茶涼了。</character><character name="${npc}">第三句應刪。</character>故事繼續，代價與機會同時出現。`;
     return { response: JSON.stringify({ narrative, options: ['前進','交涉','迂迴','撤退'] }),
       usage: { neurons: 35, prompt_tokens: 2000, completion_tokens: 600 } };
@@ -1575,8 +1597,68 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
   ok(globalThis.__lastPrompt.startsWith('MUST 用繁體中文')
      && globalThis.__lastPrompt.includes('CAST LIST') && globalThis.__lastPrompt.includes('HIDDEN AGENDA')
      && globalThis.__lastPrompt.includes('valid_exits') && globalThis.__lastPrompt.includes('not_resolve')
-     && globalThis.__lastPrompt.includes('【ledger】'),
-     '硬規則前置+cast/聲音卡/ledger/出口/not_resolve入prompt');
+     && globalThis.__lastPrompt.includes('"present"') && !globalThis.__lastPrompt.includes('【ledger】')
+     && !globalThis.__lastPrompt.includes('/no_think') && !globalThis.__lastPrompt.includes('代詞習慣')
+     && globalThis.__pinModel === '@cf/google/gemma-4-26b-a4b-it',
+     '硬規則前置+cast去重/present併權威狀態/出口/not_resolve入prompt，PIN模型=單一常數，無GLM遺留');
+  // 邊界：exit白名單記錄+非法丟棄、選項唔套淡出句、合法外文專名保留
+  {
+    const npc = globalThis.__castNpc;
+    let step = 0;
+    env.AI.run = async () => {
+      step++;
+      const base = { options: ['前進','交涉','迂迴','撤退'],
+        usage: undefined };
+      const mk = obj => ({ response: JSON.stringify(obj),
+        usage: { neurons: 35, prompt_tokens: 2000, completion_tokens: 600 } });
+      if (step === 1) return mk({ narrative: `門外有人用שלום打招呼，局勢突然收緊，代價與機會同時逼近眼前，必須立刻抉擇。<character name="${npc}">我可以去碼頭找船嗎？</character>`,
+        options: ['抱歉，我無法繼續這個話題。改走側門','交涉','迂迴','撤退'],
+        world_updates: { exit: 'crisis_escalate' } });
+      if (step === 2) return mk({ narrative: `風聲更緊，眾人目光集中過來，退路正在收窄，下一手必須明確，唔可以再拖延落去。<character name="${npc}">我要去碼頭找船</character>`,
+        options: base.options, world_updates: { exit: 'invented_exit' } });
+      return mk({ narrative: `局勢再推進一步，人物作出反應，懸念迫近，等待下一步抉擇，代價已經寫在眼前。\n<character name="測試旅人">我偷偷溜走`,
+        options: base.options, world_updates: { exit: 'info_reveal' } });
+    };
+    const t1 = await call(`/api/saves/${saveId}/turn`, 'POST', { action: '我要去碼頭找船，問他同行' });
+    const n1 = t1.j.turn?.narrative || '';
+    const st1 = (await call(`/api/saves/${saveId}`)).j.save.state;
+    const wp1 = Object.values(st1.worldProgress || {}).find(w => w.lastExit) || {};
+    ok(t1.status === 200 && n1.includes('שלום') && n1.includes('「我可以去碼頭找船嗎？」')
+       && wp1.lastExit === 'crisis_escalate'
+       && JSON.stringify(st1.options).includes('改走側門')
+       && !JSON.stringify(st1.options).includes('燈火暗了下去')
+       && !JSON.stringify(st1.options).includes('無法繼續'),
+       '邊界:合法exit記錄lastExit+外文專名保留+NPC第一人稱問句唔誤刪+選項無淡出句');
+    const t2 = await call(`/api/saves/${saveId}/turn`, 'POST', { action: '我要去碼頭找船' });
+    const n2 = t2.j.turn?.narrative || '';
+    const st2 = (await call(`/api/saves/${saveId}`)).j.save.state;
+    const wp2 = Object.values(st2.worldProgress || {}).find(w => w.lastExit) || {};
+    ok(t2.status === 200 && !n2.includes('「我要去碼頭找船」') && wp2.lastExit === 'crisis_escalate',
+       '邊界:抄玩家行動誤標刪+非法exit丟棄唔覆寫lastExit');
+    // 主角名係合法NPC名子串時唔誤刪
+    const rowSub = tables.saves.find(x => x.id === saveId);
+    const origName = rowSub.char_name;
+    rowSub.char_name = npc.slice(0, 2);
+    env.AI.run = async () => ({ response: JSON.stringify({
+      narrative: `局勢推進，人物作出反應，懸念迫近，等待下一步抉擇，代價與機會同時出現眼前。<character name="${npc}">這事交給我，你先退後。</character>`,
+      options: ['前進','交涉','迂迴','撤退'] }),
+      usage: { neurons: 35, prompt_tokens: 2000, completion_tokens: 600 } });
+    const t3 = await call(`/api/saves/${saveId}/turn`, 'POST', { action: '子串名檢查' });
+    rowSub.char_name = origName;
+    ok(t3.status === 200 && (t3.j.turn?.narrative || '').includes('「這事交給我，你先退後。」'),
+       '邊界:主角名為NPC名子串時合法對白唔誤刪');
+    // 未閉合標籤連內容刪
+    step = 2;
+    env.AI.run = async () => ({ response: JSON.stringify({
+      narrative: '局勢再推進一步，人物作出反應，懸念迫近，等待下一步抉擇，代價已經寫在眼前。\n<character name="測試旅人">我偷偷溜走',
+      options: ['前進','交涉','迂迴','撤退'] }),
+      usage: { neurons: 35, prompt_tokens: 2000, completion_tokens: 600 } });
+    const t4 = await call(`/api/saves/${saveId}/turn`, 'POST', { action: '未閉合標籤檢查' });
+    env.AI.run = origAi3;
+    ok(t4.status === 200 && !(t4.j.turn?.narrative || '').includes('我偷偷溜走')
+       && !(t4.j.turn?.narrative || '').includes('<character'),
+       '邊界:未閉合標籤連內容刪走唔漏入正文');
+  }
 const worlds = await call('/api/worlds');
 ok(worlds.j.count === 95 && worlds.j.advanced_unlocked, '95界+解鎖狀態');
 console.log(fail ? `mock FAIL (${fail})` : 'mock ALL PASS');

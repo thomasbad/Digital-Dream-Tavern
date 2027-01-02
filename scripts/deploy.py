@@ -32,7 +32,7 @@ def build_payload():
     # schema 以分號切句部署：字串字面量入面唔可以有分號，否則切錯句
     for lit in re.findall(r"'([^']*)'", schema):
         assert ";" not in lit, f"schema string literal contains ';': {lit}"
-    check_version_sync(ROOT, {"src/static.js verTag": modules["static.js"]})
+    check_version_sync(ROOT, {})
     payload = base64.b64encode(gzip.compress(json.dumps(
         {"modules": modules, "schema": schema},
         ensure_ascii=False).encode(), 9, mtime=0)).decode()
@@ -66,7 +66,6 @@ def main():
   const bindings = [
     {type:'d1', name:'DB', id: db.uuid},
     {type:'ai', name:'AI'},
-    {type:'plain_text', name:'MODEL', text:'@cf/google/gemma-4-26b-a4b-it'},
     {type:'plain_text', name:'DAILY_NEURON_CAP', text:'8000'},
   ];
   let newPin = null;

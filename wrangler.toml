@@ -12,7 +12,7 @@ database_name = "qianjie-mengxing"
 binding = "AI"
 
 [vars]
-MODEL = "@cf/google/gemma-4-26b-a4b-it"
+# MODEL 唔使設定：模型名單一來源在 src/index.js 的 MODEL 常數
 DAILY_NEURON_CAP = "8000"
 # Secrets (set by deploy.py on first deploy only, preserved after):
 #   GAME_PIN, SESSION_SECRET

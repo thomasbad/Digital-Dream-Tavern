@@ -7,7 +7,7 @@
 入口網站：https://dreamtavern.party
 遊戲入口：https://play.dreamtavern.party
 
-目前版本：v1.3.17（版本號採語意化版本：功能更新遞增 minor，修正遞增 patch）
+目前版本：v1.3.19（版本號採語意化版本：功能更新遞增 minor，修正遞增 patch）
 
 ## 玩法
 
@@ -42,7 +42,7 @@
 
 1. 建立 D1 資料庫（例如名為 `qianjie-mengxing`），把 `schema.sql` 套用到資料庫。
 2. 建立 Worker，綁定 D1（binding 名 `DB`）與 Workers AI（binding 名 `AI`）。
-3. 設定環境變數 `MODEL`（可選）與 `DAILY_NEURON_CAP`（可選）。
+3. 設定環境變數 `DAILY_NEURON_CAP`（可選）；生成模型已在程式內定好，不用另外設定。
 4. 設定 secret：`GAME_PIN`（館主開門咒語，建議用長咒語，自己定）、`SESSION_SECRET`（任意長隨機字串）；如需 Cloudflare 登入，再設定 `OAUTH_CLIENT_SECRET`，並在 Cloudflare 後台建立 OAuth client，callback 指向你的遊戲域名 `/oauth/callback`。
 5. 把 `src/` 四個模組部署為 Worker（主模組 `index.js`）並綁定自訂域名。
 

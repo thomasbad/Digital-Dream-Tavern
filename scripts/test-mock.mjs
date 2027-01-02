@@ -1141,7 +1141,7 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
   const parseFail = await mkTurn(); const pfJ = await parseFail.json();
   ok(parseFail.status === 502 && pfJ.code === 'AI-PARSE' && pfJ.error.includes('格式異常'),
      '解析失敗分類顯示唔再通用伺服器錯誤');
-  // 429 分類：3040 容量限流唔可以誤報額度用完；3036 先講明早八時；未知 429 當擁擠
+  // 429 分類：3040 容量限流唔可以誤報額度用完；3036／4006 先講明早八時；未知 429 當擁擠
   globalThis.fetch = async () => ({ ok: false, status: 429, json: async () => ({ success: false,
     errors: [{ code: 3040, message: 'Model is out of capacity' }] }) });
   const capRes = await mkTurn(); const capJ = await capRes.json();
@@ -1154,6 +1154,12 @@ ok((await call(`/api/saves/${saveId}/history/99999`)).status === 404, '紀事不
   ok(quota429.status === 429 && qJ.code === 'AI-QUOTA' && qJ.upstream_code === 3036
      && qJ.error.includes('免費額度已用完') && qJ.error.includes('明早八時'),
      '3036額度用完先顯示明早八時');
+  globalThis.fetch = async () => ({ ok: false, status: 429, json: async () => ({ success: false,
+    errors: [{ code: 4006, message: 'error' }] }) });
+  const quota4006 = await mkTurn(); const q6J = await quota4006.json();
+  ok(quota4006.status === 429 && q6J.code === 'AI-QUOTA' && q6J.upstream_code === 4006
+     && q6J.error.includes('免費額度已用完') && q6J.error.includes('明早八時'),
+     '4006每日免費額度用完顯示額度用完訊息');
   globalThis.fetch = async () => ({ ok: false, status: 429, json: async () => ({ success: false }) });
   const unk429 = await mkTurn(); const uJ = await unk429.json();
   ok(unk429.status === 429 && uJ.code === 'AI-CAPACITY' && !uJ.error.includes('額度已用完'),

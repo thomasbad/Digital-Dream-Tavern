@@ -1474,15 +1474,15 @@ function applyMilestone(state, r, ctx) {
   return { type: 'held', turnsInWorld: ch.turnsInWorld };
 }
 const fetchTimeout = ms => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined);
-// Cloudflare 429 分兩種：3036 每日免費額度用完、3040 模型容量暫時超出。
+// Cloudflare 429 分兩種：3036／4006 每日免費額度用完、3040 模型容量暫時超出。
 // 未知 429 唔可以誤報額度用完（額度可能係 0），當擁擠處理；上游錯誤碼記錄入 log 同回應。
 function ai429Error(source) {
   const errs = Array.isArray(source?.errors) ? source.errors : [];
   const codes = errs.map(e => Number(e?.code)).filter(Number.isFinite);
   const text = [source?.message, ...errs.map(e => e?.message)].filter(Boolean).join(' ');
-  if (!codes.length) { const m = text.match(/\b(3036|3040)\b/); if (m) codes.push(Number(m[1])); }
+  if (!codes.length) { const m = text.match(/\b(3036|4006|3040)\b/); if (m) codes.push(Number(m[1])); }
   const upstreamCode = codes[0] || null;
-  const quota = codes.includes(3036) || /daily free|free allocation|neurons.*(exceed|exhaust)|quota.*(exceed|exhaust)/i.test(text);
+  const quota = codes.includes(3036) || codes.includes(4006) || /daily free|free allocation|neurons.*(exceed|exhaust)|quota.*(exceed|exhaust)/i.test(text);
   const capacity = codes.includes(3040) || /out of capacity|capacity.*(exceed|temporarily)|model.*busy/i.test(text);
   const kind = quota && !capacity ? 'quota' : 'capacity';
   console.error(JSON.stringify({ event: 'ai_429', kind, upstream_code: upstreamCode }));
@@ -1546,7 +1546,7 @@ async function aiTurn(env, save, action, excludeN, opts = {}) {
     else {
       try { out = await env.AI.run(MODEL.id, { messages: msgs, max_tokens: maxTokens, temperature: 0.85, top_p: 0.95 }); }
       catch (e) {
-        if (e?.status === 429 || /\b(3036|3040)\b|out of capacity|daily free|free allocation/i.test(String(e?.message || '')))
+        if (e?.status === 429 || /\b(3036|4006|3040)\b|out of capacity|daily free|free allocation/i.test(String(e?.message || '')))
           throw ai429Error(e);
         throw e;
       }
